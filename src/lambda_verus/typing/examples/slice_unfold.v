@@ -1,7 +1,8 @@
 From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int value_ctx own slice
   place_own place_read place_write slice_own_place.
-From lrust.typing Require Import uniq_util tyapply place_fat place_proj_cases.
+From lrust.typing Require Import uniq_util tyapply place_fat place_proj_cases uniq_bor
+  slice_uniq_place slice_elem_place.
 From lrust.lang Require Import lang notation.
 Set Default Proof Using "Type".
 
@@ -18,7 +19,10 @@ structs of their fields ([tctx_unfold_oplace_slice_struct]): the uniform slice p
   the part of one element is the array place of its element
   ([type_vplace_slice_subslice_to_array_elem_instr]), and the field [.1] of that element is read
   by the generic read rule. The slice place is then joined, the elements folded back, and the
-  box returned. *)
+  box returned.
+- [unfold_fold_uniq]: the elements of the referent of a unique borrow [a: &mut [(u64, u64)]] are
+  unfolded and folded back in [Uniq] mode ([type_vplace_slice_unfold_struct_instr],
+  [type_vplace_slice_fold_struct_instr] at [K = PUniq α PHole]). *)
 
 Section slice_unfold.
   Context `{!typeG Σ}.
@@ -151,5 +155,47 @@ Section slice_unfold.
     rewrite (drop_S xs x (Z.to_nat i) Hx) /=.
     split; [lia|]. split; [done|]. split; [done|].
     rewrite /snd_at Hx /= in Hspec. apply Hspec.
+  Qed.
+
+  (*
+  ```
+  fn unfold_fold_uniq<'a>(a: &'a mut [(u64, u64)]) -> &'a mut [(u64, u64)] {
+      a   // the elements of *a unfolded into their fields and folded back (ghost steps)
+  }
+  ```
+  *)
+  Definition unfold_fold_uniq : expr := (
+    Skip;;                                 (* a as a place *)
+    Seq Skip Skip;; Seq Skip Skip;;        (* the elements of *a unfolded and folded back *)
+    Skip;;                                 (* a as a borrow *)
+    jump: "return" ["a"])%E.
+
+  Definition ret_a : predl_trans' [uniq_borₛ (sliceₛ Pₛ)] (uniq_borₛ (sliceₛ Pₛ)) :=
+    λ post '-[a], post a.
+
+  Lemma unfold_fold_uniq_type ϝ α (k va: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} (slice_ty Pt)] } ret_a]
+        +[va ◁ᵥ &uniq{α} (slice_ty Pt)]
+        (subst "return" k (subst "a" va unfold_fold_uniq))
+        (λ post '-[a], λ mask π,
+          (∀ d g idx, post (uniq_bor_set_meta (𝔄:=sliceₛ Pₛ) a d g idx) mask π)%type).
+  Proof.
+    rewrite /unfold_fold_uniq. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      (* a as a place; the elements of its referent unfolded and folded back *)
+      tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ va α Pt). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
+          (+[u64t; u64t] : typel Pl)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_fold_struct_instr _ _ _ va PL (PUniq α PHole)
+          (+[u64t; u64t] : typel Pl)); [done|solve_typing]).
+      (* a as a borrow *)
+      tyseq (apply (type_vplace_slice_to_uniq_instr _ _ _ va α Pt); solve_typing).
+      ty_jump_ret.
+    }
+    intros post [a []] mask π Hspec.
+    rewrite /trans_upper /trans_tail /trans_lower /ret_a /=. exact Hspec.
   Qed.
 End slice_unfold.

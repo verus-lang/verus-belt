@@ -12,7 +12,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 |---|---|---|
 | 0 | audit, re-check of both designs against d7f05d15, this handover | done |
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
-| 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | in progress: `ArrayLty ⇄ SliceLty` and split/join rules at slice holes, element-wise struct unfold/fold of owned places, example done; `AsSliceLty` forms and the `Uniq`/vplace element-wise conversions remain (see "Stage 2: state") |
+| 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | in progress: `ArrayLty ⇄ SliceLty` and split/join rules at slice holes and at the slice place of an array, element-wise struct unfold/fold at any hole (`Owned`, `Uniq`, view) at slice holes and at the slice place of an array, examples done; the element-wise conversions at nested positions inside an element remain (see "Stage 2: state", "Next steps") |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | not started |
 | 4 | D3 (a), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10) | not started |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice` | not started |
@@ -287,6 +287,40 @@ Done (on `slice-unfold`, each commit at a clean `vos` + `vok`; no existing print
   the unfolded slice place through the `_elem` split rules and `ArrayLty 1 P0`, joined and
   folded back).
 
+Done in the second stage-2 round (each item checked; no existing printed statement changed):
+- `place_proj_cases.v`: `type_vplace_asslice_subslice_to_array_elem_instr`,
+  `type_vplace_asslice_array_to_subslice_elem_instr` (and `ghost_*`): the slice-hole `_elem` array
+  rules at the slice place of an array, with the same premises (`lty_colok false lte`, no
+  receipts, no blocked leaves) and the length precondition in both directions (new items).
+- **Refinement-changing hole conversions (internal).** `slice_uniq_place.v`: `rfn_conv r r'` (the
+  same metadata, denotation and masks, and the reservations of `r`), `rfn_conv_eq`,
+  `uniq_hole_conv_slice_rfn` and `vplace_conv_gen_uniq_hole_rfn` (the premise "same refinement"
+  weakened to `rfn_conv` of the refinements of the hole). `place_proj_cases.v`:
+  `uniq_hole_conv_asslice_rfn`, `vhole_conv_asslice_rfn`, `vplace_conv_gen_hole_rfn` (the owned
+  case keeps the tree: `hole_keep` from the masks), `vplace_ghost_change_hole_rfn`,
+  `vhole_conv_concats_rfn`. The old lemmas (`uniq_hole_conv_slice`, `vplace_conv_gen_uniq_hole`,
+  `uniq_hole_conv_asslice`, `vhole_conv_asslice`, `vplace_conv_gen_hole`,
+  `vplace_ghost_change_hole`, `vhole_conv_concats`) are now their instances (`rfn_conv_eq`), with
+  unchanged statements.
+- `slice_own_place.v`: `slice_struct_unfold_obown`, `slice_struct_fold_obown` (the element-wise
+  conversion at the same tree, any `o`); `slice_struct_unfold_bconv`/`_fold_bconv` use them.
+- `slice_elem_place.v` (new, after `place_proj_cases.v`): `rfn_conv_slice_fmap`,
+  `rfn_conv_in_fields`, `rfn_conv_fields_in`, `lty_rfn_slice_struct_fields`,
+  `rfn_conv_slice_struct_unfold`/`_fold`, `rfn_conv_parray_set`, `rfn_conv_asslice` (internal);
+  the rules (new items) `type_vplace_slice_unfold_struct_instr` /
+  `type_vplace_slice_fold_struct_instr` (at a slice-typed hole of any `K` with `PctxNoRes K`,
+  `pctx_hnsl K`; `Uniq` mode at the whole referent of a unique borrow, `Owned` mode otherwise, a
+  change of the view below a shared reference) and `type_vplace_asslice_unfold_struct_instr` /
+  `type_vplace_asslice_fold_struct_instr` (at the slice place of an array at any hole), with
+  their `ghost_*` forms. Both are stated at the whole slice place (`Ks = PHole`): a part of a split
+  slice place is converted after the join (a version at the hole of `Ks` needs `rfn_conv` through
+  the concatenation steps).
+- `examples/slice_unfold.v`: `unfold_fold_uniq` (the elements of the referent of
+  `a: &mut [(u64, u64)]` unfolded and folded back in `Uniq` mode); `!assumptions` line in
+  setup.txt.
+- Manifest: `@check` entries for all the new rules of stage 2 (the `_elem` split/join and array
+  rules, `tctx_unfold_oplace_slice_struct`, the vplace and asslice unfold/fold rules).
+
 Pitfalls met in stage 2:
 - write an element place type in the syntactic form the rules produce
   (`StructLty PL (hmap (λ _ ty, OfTy ty) (+[u64t; u64t] : typel Pl))`, not `StructLty PL
@@ -295,6 +329,9 @@ Pitfalls met in stage 2:
 - in a specification, `Z.to_nat i < length xs` next to `Z` arguments elaborates in `Z`; write
   `(… < …)%nat`; and `lia` may see `length xs` at two convertible element types as two atoms
   (use `exact`/`apply` there).
+- `apply rfn_conv_slice_fmap` fails to unify with a `fmap` whose element type is the unfolded
+  form of `prfn 𝔅` (from `lty_rfn_slice_ofty`): give the two functions explicitly;
+- a `∀` inside the `λ mask π` of an example's specification needs `(…)%type` (bi scope).
 
 ### Open point for stage 5 (receipts of shared columns)
 
@@ -316,20 +353,17 @@ the copy the same way), else (c).
 
 ## Next steps
 
-Stage 2, in this order:
-1. The rest of the `AsSliceLty n ty (SliceLty lt)` forms: `_elem` versions of
-   `type_vplace_asslice_subslice_to_array_instr`/`_array_to_subslice_instr` (as the slice-hole
-   `_elem` array rules, with the length precondition in both directions), and the element-wise
-   struct unfold/fold below `AsSliceLty` (check whether `tctx_unfold_oplace_slice_struct` applies
-   at `K := pctx_app K' (PAsSlice n ty PHole)`, i.e. whether `pctx_hnsl` holds there; otherwise
-   an asslice form through `asslice_concats_bconv`-style lemmas). The `AsArrayLty` rules stay at
-   `OfTy` (their refinement lemmas are `OfTy`-specific).
-2. The element-wise conversions in `Uniq` mode and at any `K` with `PctxNoRes` (the vplace
-   form, shr-fold style): a `vplace_conv_pre`-style conversion with `hole_keep` (the tree does
-   not change, see `slice_struct_unfold_bconv`) and, at the whole referent of a unique
-   borrow, `cpd_rebody` with the new contents (as `uniq_hole_conv_slice`, but with the
-   refinement changing from `PlaceIn` to the fields: the `prfn_den` are equal); nested element
-   positions (a field context inside the element).
-3. Interface: manifest entries for the new rules (`@check` lines), regenerated at the closing.
+Stage 2, remaining:
+1. **Nested positions inside an element** (e.g. `SliceLty (StructLty L +[OfTy (struct_ty L' tyl');
+   OfTy u64])` with the inner struct unfolded in every element). Plan: an element-level
+   conversion `elem_conv lte lte'` (the owned element interpretation at the same tree, at any
+   `bk iv m`, path-free refinements with `rfn_conv`, `lty_colok`, no blocked leaves), a generic
+   slice rule for `SliceLty lte ⇄ SliceLty lte'` from it (the proofs of `slice_elem_place.v` with
+   `slice_struct_unfold_obown` replaced by the element conversion under `ltype_obown_slice_elem`),
+   and the instances: the struct unfold/fold of the element (today's rules), and a field of a
+   struct element (`ltype_obown_gstruct_field`, pctx_tree.v: the child tree is unchanged, so the
+   struct tree is; `rfn_conv` of the struct refinement from that of the field).
+2. Optional: the element-wise rules at the hole of concatenation steps `Ks` (`rfn_conv` through
+   `ConcatLty`, `Forall2` on `prfn_list`).
 
 Then stage 3 onward per the staged plan.

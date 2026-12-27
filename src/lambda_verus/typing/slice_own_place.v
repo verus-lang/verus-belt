@@ -534,6 +534,39 @@ Section slice_own_place.
     iApply (Hc with "BK H"). by intros [].
   Qed.
 
+  (** The elements of a slice place unfolded into the structs of their fields, and back, at
+      the same tree. *)
+  Lemma slice_struct_unfold_obown {iv: bool} {o bk} m {𝔄l} L (tyl: typel 𝔄l) ys ζm q tπ d g tid l :
+    ltype_obownb bk o false false iv (SliceLty (OfTy (struct_ty L tyl))) m
+      (lty_pat (SliceLty (OfTy (struct_ty L tyl))))
+      (lty_rfn (SliceLty (OfTy (struct_ty L tyl))) ys ζm q) tπ d g tid l ⊢
+    ltype_obownb bk o false false iv (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl))) m
+      (lty_pat (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl))))
+      (lty_rfn (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl))) ys ζm q) tπ d g tid l.
+  Proof.
+    rewrite ltype_obown_slice ltype_obown_slice_elem; [|apply pat_blk_lfts_ofty_fields].
+    iDestruct 1 as (tπs Ht) "B". iExists tπs. iSplit; [done|].
+    iApply (big_sepL2_mono with "B"). iIntros (j x tπ' _ _) "(%bπ & %Ht' & %x' & %fb & -> & %Hb & B)".
+    rewrite lty_rfn_struct_ofty.
+    have -> : tπ' = λ _, bt_leaf fb. { fun_ext=> π. by rewrite Ht' Hb. }
+    iApply struct_ofty_frz_bown. iFrame.
+  Qed.
+
+  Lemma slice_struct_fold_obown {iv: bool} {o bk} m {𝔄l} L (tyl: typel 𝔄l) ys ζm q tπ d g tid l :
+    ltype_obownb bk o false false iv (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl))) m
+      (lty_pat (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl))))
+      (lty_rfn (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl))) ys ζm q) tπ d g tid l ⊢
+    ltype_obownb bk o false false iv (SliceLty (OfTy (struct_ty L tyl))) m
+      (lty_pat (SliceLty (OfTy (struct_ty L tyl))))
+      (lty_rfn (SliceLty (OfTy (struct_ty L tyl))) ys ζm q) tπ d g tid l.
+  Proof.
+    rewrite ltype_obown_slice ltype_obown_slice_elem; [|apply pat_blk_lfts_ofty_fields].
+    iDestruct 1 as (tπs Ht) "B". iExists tπs. iSplit; [done|].
+    iApply (big_sepL2_mono with "B"). iIntros (j x tπ' _ _) "H".
+    rewrite lty_rfn_struct_ofty. iDestruct (struct_bown_ofty_frz with "H") as (fb Ht') "[B G]".
+    iExists (λ _, fb). iSplit; [done|]. iExists x, fb. by iFrame.
+  Qed.
+
   Lemma slice_struct_unfold_bconv v m {𝔄l} L (tyl: typel 𝔄l) :
     hole_bconv v m (SliceLty (OfTy (struct_ty L tyl)))
       (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl))) (=).
@@ -542,12 +575,7 @@ Section slice_own_place.
     iIntros (bk iv ys ζm q tπ d g tid l _) "_ H !>". iExists ys, tπ. iSplit; [done|]. iSplit.
     { iPureIntro. apply hole_keep_bytes; [done| |apply hole_rpin_same].
       intros n π. by rewrite prfn_bmask_slice_fields_in prfn_bmask_slice_in. }
-    rewrite ltype_obown_slice ltype_obown_slice_elem; [|apply pat_blk_lfts_ofty_fields].
-    iDestruct "H" as (tπs Ht) "B". iExists tπs. iSplit; [done|].
-    iApply (big_sepL2_mono with "B"). iIntros (j x tπ' _ _) "(%bπ & %Ht' & %x' & %fb & -> & %Hb & B)".
-    rewrite lty_rfn_struct_ofty.
-    have -> : tπ' = λ _, bt_leaf fb. { fun_ext=> π. by rewrite Ht' Hb. }
-    iApply struct_ofty_frz_bown. iFrame.
+    by iApply slice_struct_unfold_obown.
   Qed.
 
   Lemma slice_struct_fold_bconv v m {𝔄l} L (tyl: typel 𝔄l) :
@@ -558,11 +586,7 @@ Section slice_own_place.
     iIntros (bk iv ys ζm q tπ d g tid l _) "_ H !>". iExists ys, tπ. iSplit; [done|]. iSplit.
     { iPureIntro. apply hole_keep_bytes; [done| |apply hole_rpin_same].
       intros n π. by rewrite prfn_bmask_slice_fields_in prfn_bmask_slice_in. }
-    rewrite ltype_obown_slice ltype_obown_slice_elem; [|apply pat_blk_lfts_ofty_fields].
-    iDestruct "H" as (tπs Ht) "B". iExists tπs. iSplit; [done|].
-    iApply (big_sepL2_mono with "B"). iIntros (j x tπ' _ _) "H".
-    rewrite lty_rfn_struct_ofty. iDestruct (struct_bown_ofty_frz with "H") as (fb Ht') "[B G]".
-    iExists (λ _, fb). iSplit; [done|]. iExists x, fb. by iFrame.
+    by iApply slice_struct_fold_obown.
   Qed.
 
   Lemma lty_wfg_slice_unfold_struct s {𝔄l} L (tyl: typel 𝔄l) :

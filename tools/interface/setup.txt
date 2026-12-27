@@ -100,6 +100,7 @@
 !assumptions lrust.typing.examples.box_slice.set_mut_type -- boxes of slices as places: `&mut b[i]`
 !assumptions lrust.typing.examples.slice_unfold.unfold_fold_type -- the elements of a `Box<[(u64, u64)]>` unfolded into their fields and folded back
 !assumptions lrust.typing.examples.slice_unfold.get_snd_type -- `b[i].1` read in the unfolded slice place of a `Box<[(u64, u64)]>`
+!assumptions lrust.typing.examples.slice_unfold.unfold_fold_uniq_type -- the elements of the referent of a `&mut [(u64, u64)]` unfolded into their fields and folded back (`Uniq` mode)
 !assumptions lrust.typing.examples.slice.raw_len_type -- raw slice pointers
 !assumptions lrust.typing.examples.tstruct.get_type -- a struct with a slice tail behind `&S`
 !assumptions lrust.typing.examples.tstruct.bx_type -- a struct with a slice tail in a `Box<S>`

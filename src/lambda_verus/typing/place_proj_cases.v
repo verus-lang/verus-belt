@@ -25,13 +25,16 @@ Section proj_cases.
 
   (** ** The slice place of an array at the referent of a nested unique borrow *)
 
-  (** As [uniq_hole_conv_slice], for the slice place [AsSliceLty n ty (Ks[X])] of an array. *)
-  Lemma uniq_hole_conv_asslice {𝔄 ℭl} κ n `{!ArrayLen n} (ty: type 𝔄)
+  (** As [uniq_hole_conv_slice_rfn], for the slice place [AsSliceLty n ty (Ks[X])] of an
+      array. *)
+  Lemma uniq_hole_conv_asslice_rfn {𝔄 ℭl} κ n `{!ArrayLen n} (ty: type 𝔄)
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
     lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] →
-    (∀ xl ys ζm q, Q xl → P ys xl → lty_rfn X' ys ζm q = lty_rfn X ys ζm q) →
+    (∀ xl y ζm q, Q xl → P (pctx_get Ks (array_to_list y)) xl →
+      rfn_conv (lty_rfn (AsSliceLty n ty (pctx_plug Ks X)) y ζm q)
+        (lty_rfn (AsSliceLty n ty (pctx_plug Ks X')) y ζm q)) →
     (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, P ys xl →
       ltype_obown false false false false X 0 (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
@@ -41,9 +44,7 @@ Section proj_cases.
     intros HKs HX HX' Hf Hp Hr Hc.
     set lt := AsSliceLty n ty (pctx_plug Ks X). set lt' := AsSliceLty n ty (pctx_plug Ks X').
     iIntros (Huok xl x ζm q0 ξi d g tid l G E HQ HP ? HE Hvl) "#LFT #PROPH #UNIQ #Gk G £ H".
-    have Hrfn: ∀ ζm q, lty_rfn lt' x ζm q = lty_rfn lt x ζm q.
-    { intros. change lt' with (pctx_plug (PAsSlice n ty Ks) X').
-      change lt with (pctx_plug (PAsSlice n ty Ks) X). by rewrite !lty_rfn_plug (Hr xl _ _ _ HQ HP). }
+    destruct (Hr xl x ζm q0 HQ HP) as (Hpm & Hden & Hrsv & _).
     have ?: ↑NllftG ⊆ E. { trans lazyE; [apply lazyE_NllftG|done]. }
     have ?: ↑Nllft ∪ ↑prophN ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|done]. }
     rewrite ltype_own_cp_uniq_cpd //. iDestruct "H" as "[[%Hfeq C] U]".
@@ -70,14 +71,14 @@ Section proj_cases.
     iDestruct (ltype_obown_split with "N") as "[N U]".
     iAssert (⟨π, sem_pmeta (prfn_den (lty_rfn lt' x ζm q0) π) =
       sem_pmeta (prfn_den (lty_rfn lt x ζm q0) π)⟩)%I as "#Hsem".
-    { iApply prfn_sem_den=> π. by rewrite Hrfn. }
-    iDestruct (prfn_mobs_change with "Hsem Mo") as "#Mo'"; [by rewrite Hrfn|].
+    { iApply prfn_sem_den=> π. by rewrite Hden. }
+    iDestruct (prfn_mobs_change with "Hsem Mo") as "#Mo'"; [done|].
     iMod (ltype_bown_obs_keep lt' UIn false with "Mo' N") as "(#Ob & %Hbd & N)";
       [done|by apply lty_uok_bok|apply lty_rok_rfn|].
     iMod ("Close" $! (lty_pat lt') (lty_rfn lt' x ζm q0) bπ' d g with "[%] [%] Hsem Ob [//] [] [N]")
       as "[C' H1]".
-    { intros ζl. by rewrite Hrfn. }
-    { by rewrite Hrfn. }
+    { exact Hrsv. }
+    { exact Hpm. }
     { iNext. rewrite /lt /lt' (lty_pat_plug (PAsSlice n ty Ks) X')
         (lty_pat_plug (PAsSlice n ty Ks) X).
       iApply (pat_ok_plug with "Ok"). by rewrite /pat_ok Hp. }
@@ -87,6 +88,26 @@ Section proj_cases.
     iMod (fupd_mask_mono with "(Back H1 H2)") as "G"; [done|].
     iModIntro. iSplit; [done|]. iFrame "G". iEval (rewrite ltype_own_cp_uniq_cpd // utok_false).
     iFrame "C' U". iPureIntro. by apply lty_feq_ufeq, (lty_uok_feq _ URoot).
+  Qed.
+
+  (** The same for a slice place of the same refinement. *)
+  Lemma uniq_hole_conv_asslice {𝔄 ℭl} κ n `{!ArrayLen n} (ty: type 𝔄)
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
+      (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
+    pctx_concats Ks → lty_sshape X → lty_sshape X' →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] →
+    (∀ xl ys ζm q, Q xl → P ys xl → lty_rfn X' ys ζm q = lty_rfn X ys ζm q) →
+    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, P ys xl →
+      ltype_obown false false false false X 0 (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
+      ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
+    uniq_hole_conv κ (AsSliceLty n ty (pctx_plug Ks X)) (AsSliceLty n ty (pctx_plug Ks X'))
+      Q (λ y xl, P (pctx_get Ks (array_to_list y)) xl) R.
+  Proof.
+    intros HKs HX HX' Hf Hp Hr. apply uniq_hole_conv_asslice_rfn; [done..|].
+    intros xl y ζm q HQ HP. apply rfn_conv_eq.
+    change (AsSliceLty n ty (pctx_plug Ks X')) with (pctx_plug (PAsSlice n ty Ks) X').
+    change (AsSliceLty n ty (pctx_plug Ks X)) with (pctx_plug (PAsSlice n ty Ks) X).
+    by rewrite !lty_rfn_plug (Hr xl _ _ _ HQ HP).
   Qed.
 
   (** ** A conversion at any hole below no shared reference
@@ -103,26 +124,55 @@ Section proj_cases.
       ltype_obownb bk false false false (pctx_hinv K false) lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obownb bk false false false (pctx_hinv K false) lt' m (lty_pat lt') (lty_rfn lt' y ζm q) tπ d g tid l).
 
-  Lemma vplace_conv_gen_hole {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
+  Lemma vplace_conv_gen_hole_rfn {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
-    (∀ xl y ζm q, Q xl → P y xl → lty_rfn lt' y ζm q = lty_rfn lt y ζm q) →
+    (∀ xl y ζm q, Q xl → P y xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
     vhole_conv K lt lt' Q P R → vplace_conv_gen K lt lt' Q P R.
   Proof.
     intros Hr [Hcu Hco]. destruct (pctx_uend K) as [κ|] eqn:Hu.
-    { by apply (vplace_conv_gen_uniq_hole K κ), Hcu. }
+    { by apply (vplace_conv_gen_uniq_hole_rfn K κ), Hcu. }
     destruct (Hco eq_refl) as (Hn & Hn' & Hx & Hc). split; [by intros _|].
     iIntros (_ xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ????) "_ _ _ _ _ _ G _ _ _ H".
+    destruct (Hr xl _ ζm (pctx_vpath K) HQ HP) as (_ & Hden & Hrsv & Hmk).
+    have Hk : hole_keep (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K))
+      (lty_rfn lt' (pctx_get K x) ζm (pctx_vpath K)) tπh tπh.
+    { apply hole_keep_bytes; [done| |apply hole_rpin_same]. intros n π. apply Hmk. }
     rewrite (pctx_kind_owned K) //. cbn [hole_bown hole_ok].
     destruct (pctx_vfat K); rewrite ?(ltype_bown_nonleaf false lt Hn) ?(ltype_bown_nonleaf false lt' Hn');
     (iMod (Hc xl HQ bkh E _ ζm (pctx_get K x) (pctx_vpath K) tπh dh gh tid lh HP with "H") as "[$ H]";
      iModIntro; iExists [], 1%Qp, tπh;
-     iSplitR; [iApply prfn_sem_den; intros π; by rewrite (Hr xl _ _ _ HQ HP)|];
-     iSplit; [iPureIntro; intros ζl; by rewrite app_nil_r (Hr xl _ _ _ HQ HP)|];
-     iSplit; [iPureIntro; rewrite (Hr xl _ _ _ HQ HP); split; [apply hole_cond_same|apply hole_ucond_same]|];
+     iSplitR; [iApply prfn_sem_den; intros π; by rewrite Hden|];
+     iSplit; [iPureIntro; intros ζl; rewrite app_nil_r; apply Hrsv|];
+     iSplit; [iPureIntro; split; [by apply hole_keep_cond|by apply hole_keep_ucond]|];
      iSplitR; [done|]; iIntros "_ !>"; by iFrame).
   Qed.
 
-  (** The rule: a change of the place at the hole of [K]. *)
+  Lemma vplace_conv_gen_hole {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
+    (∀ xl y ζm q, Q xl → P y xl → lty_rfn lt' y ζm q = lty_rfn lt y ζm q) →
+    vhole_conv K lt lt' Q P R → vplace_conv_gen K lt lt' Q P R.
+  Proof. intros Hr. apply vplace_conv_gen_hole_rfn. intros. apply rfn_conv_eq. eauto. Qed.
+
+  (** The rule: a change of the place at the hole of [K], whose refinement can replace the old
+      one ([rfn_conv]). *)
+  Lemma vplace_ghost_change_hole_rfn {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
+      `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
+    lctx_lft_alive E L (pctx_lft K) →
+    lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
+    lty_blk_ok E L K lt lt' → pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
+    (∀ xl y ζm q, Q xl → P y xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
+    (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
+    vhole_conv K lt lt' Q P R →
+    (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
+    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' 2
+      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) xl ∧ (Q xl → post (x -:: f) mask π)).
+  Proof.
+    intros Alv Hf Hnrc Hp Hh Hto Hr HQ Hc HT'.
+    apply (vplace_ghost_change_gen E L p K lt lt' T T' f Q P R Alv Hf eq_refl Hnrc Hp
+      Hh Hto HQ (vplace_conv_gen_hole_rfn K lt lt' Q P R Hr Hc) HT').
+  Qed.
+
   Lemma vplace_ghost_change_hole {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
@@ -136,9 +186,8 @@ Section proj_cases.
     vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' 2
       (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) xl ∧ (Q xl → post (x -:: f) mask π)).
   Proof.
-    intros Alv Hf Hnrc Hp Hh Hto Hr HQ Hc HT'.
-    apply (vplace_ghost_change_gen E L p K lt lt' T T' f Q P R Alv Hf eq_refl Hnrc Hp
-      Hh Hto HQ (vplace_conv_gen_hole K lt lt' Q P R Hr Hc) HT').
+    intros Alv Hf Hnrc Hp Hh Hto Hr. apply vplace_ghost_change_hole_rfn; [done..|].
+    intros. apply rfn_conv_eq. eauto.
   Qed.
 
   (** The exclusive bytes of a part of a split slice are those of its hole. *)
@@ -151,6 +200,28 @@ Section proj_cases.
 
   (** The slice place of an array: as [uniq_hole_conv_asslice] in [Uniq] mode, as
       [asslice_concats_bconv] in [Owned] mode. *)
+  Lemma vhole_conv_asslice_rfn {𝔅 𝔄 ℭl} n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅) (ty: type 𝔄)
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
+      (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
+    pctx_concats Ks → lty_sshape X → lty_sshape X' →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_excl X' = lty_excl X →
+    (∀ xl y ζm q, Q xl → P (pctx_get Ks (array_to_list y)) xl →
+      rfn_conv (lty_rfn (AsSliceLty n ty (pctx_plug Ks X)) y ζm q)
+        (lty_rfn (AsSliceLty n ty (pctx_plug Ks X')) y ζm q)) →
+    (∀ xl, Q xl → ∀ bk iv E m ζm ys q tπ d g tid l, P ys xl →
+      ltype_obownb bk false false false iv X m (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
+      ⌜R⌝ ∗ ltype_obownb bk false false false iv X' m (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
+    vhole_conv K (AsSliceLty n ty (pctx_plug Ks X)) (AsSliceLty n ty (pctx_plug Ks X'))
+      Q (λ y xl, P (pctx_get Ks (array_to_list y)) xl) R.
+  Proof.
+    intros HKs HX HX' Hf Hp Hx Hr Hc. split.
+    - intros κ _. apply (uniq_hole_conv_asslice_rfn κ n ty Ks X X'); [done..|].
+      intros xl Hq E ζm ys q tπ d g tid l Hy. by apply (Hc xl Hq [] false E 0).
+    - intros _. split_and!; [done|done|by apply (lty_excl_plug_concats Ks X X')|]. intros xl Hq bk E m ζm y q tπ d g tid l Hy.
+      exact (asslice_concats_bconv n ty Ks X X' (λ ys, P ys xl) R m E HKs HX HX'
+        (λ ζm' ys q tπ d g tid l HPy, Hc xl Hq bk _ E m ζm' ys q tπ d g tid l HPy) y ζm q tπ d g tid l Hy).
+  Qed.
+
   Lemma vhole_conv_asslice {𝔅 𝔄 ℭl} n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅) (ty: type 𝔄)
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
@@ -163,12 +234,11 @@ Section proj_cases.
     vhole_conv K (AsSliceLty n ty (pctx_plug Ks X)) (AsSliceLty n ty (pctx_plug Ks X'))
       Q (λ y xl, P (pctx_get Ks (array_to_list y)) xl) R.
   Proof.
-    intros HKs HX HX' Hf Hp Hx Hr Hc. split.
-    - intros κ _. apply (uniq_hole_conv_asslice κ n ty Ks X X'); [done..|].
-      intros xl Hq E ζm ys q tπ d g tid l Hy. by apply (Hc xl Hq [] false E 0).
-    - intros _. split_and!; [done|done|by apply (lty_excl_plug_concats Ks X X')|]. intros xl Hq bk E m ζm y q tπ d g tid l Hy.
-      exact (asslice_concats_bconv n ty Ks X X' (λ ys, P ys xl) R m E HKs HX HX'
-        (λ ζm' ys q tπ d g tid l HPy, Hc xl Hq bk _ E m ζm' ys q tπ d g tid l HPy) y ζm q tπ d g tid l Hy).
+    intros HKs HX HX' Hf Hp Hx Hr. apply vhole_conv_asslice_rfn; [done..|].
+    intros xl y ζm q HQ HP. apply rfn_conv_eq.
+    change (AsSliceLty n ty (pctx_plug Ks X')) with (pctx_plug (PAsSlice n ty Ks) X').
+    change (AsSliceLty n ty (pctx_plug Ks X)) with (pctx_plug (PAsSlice n ty Ks) X).
+    by rewrite !lty_rfn_plug (Hr xl _ _ _ HQ HP).
   Qed.
 
   Lemma pctx_concats_noshr {𝔅 𝔄} (Ks: pctx 𝔅 𝔄) : pctx_concats Ks → pctx_no_shr Ks.
@@ -628,6 +698,129 @@ Section proj_cases.
       + { intros post [a []] mask π Hpost. split; [done|]. by intros _. }
   Qed.
 
+  (** The same at any element place type of a uniform slice ([lty_colok]) without blocked
+      leaves and receipts: the refinements agree at the length of the array, which both
+      directions require. *)
+  Lemma ghost_vplace_asslice_subslice_to_array_elem {𝔄 𝔅} E L p n `{!ArrayLen n}
+      (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) (lte: lty 𝔄) k :
+    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty lte)) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (ArrayLty k lte)) in
+    lty_colok false lte = true → (∀ e mm, lty_ncol lte e mm = 0) →
+    pat_blk_lfts (lty_pat lte) = [] →
+    pctx_concats Ks →
+    lctx_lft_alive E L (pctx_lft K) →
+    vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
+      (λ post '-[a], λ mask π,
+        length (pctx_get Ks (array_to_list (pctx_get K a.1))) = k ∧ post -[a] mask π).
+  Proof.
+    intros lt lt' Hc Hn Hb HKs Alv. eapply vplace_ghost_tr;
+      [|apply (vplace_ghost_change_hole E L p K lt lt' +[] +[] -[] (λ _, True)
+      (λ y _, length (pctx_get Ks (array_to_list y)) = k) True)].
+    - intros post [a []] mask π [Hk Hpost]. split; [done|]. by intros _.
+    - done.
+    - done.
+    - apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. intros e mm. by rewrite (lty_num_receipts_array_slice_elem lte k Hn).
+    - apply (lty_blk_ok_plug_nil _ _ _ (PAsSlice n ty Ks)); [by apply (pctx_concats_noshr Ks)|by apply pat_blk_array_elem].
+    - by apply pctx_hnsl_nslice.
+    - intros ? ?. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. apply lty_wfg_slice_to_array_elem.
+    - intros xl y ζm q _ Hy. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_array_slice_elem.
+    - by iIntros.
+    - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ ys (_: plist (~~) []), length ys = k));
+        [done|done|done|done|by apply pat_blk_array_elem|by rewrite lty_excl_array_elem| |].
+      + intros _ ys ζm q _ Hy. by apply lty_rfn_array_slice_elem.
+      + intros xl _ ? ? E' ? ζm ys q tπ d g tid l Hy. by apply (slice_to_array_bconv false).
+    - by iIntros.
+  Qed.
+
+  Lemma type_vplace_asslice_subslice_to_array_elem_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
+      (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) (lte: lty 𝔄) k :
+    let lt := AsSliceLty n ty (pctx_plug Ks (SliceLty lte)) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (ArrayLty k lte)) in
+    lty_colok false lte = true → (∀ e mm, lty_ncol lte e mm = 0) →
+    pat_blk_lfts (lty_pat lte) = [] →
+    pctx_concats Ks →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
+      (λ post '-[a], λ mask π,
+        length (pctx_get Ks (array_to_list (pctx_get K a.1))) = k ∧ post -[a] mask π).
+  Proof.
+    intros lt lt' Hc Hn Hb HKs Alv. apply (type_change_vplace_view_ctx _ _ _ _ K lt lt' +[] +[] -[] (λ _, True) (λ y _, length (pctx_get Ks (array_to_list y)) = k) True).
+    - intros ?. apply typed_instr_of_ghost2. by eapply ghost_vplace_asslice_subslice_to_array_elem.
+    - intros _. split_and!.
+      + exact Alv.
+      + { done. }
+      + { apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. intros e mm. by rewrite (lty_num_receipts_array_slice_elem lte k Hn). }
+      + { intros ? ?. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. apply lty_wfg_slice_to_array_elem. }
+      + { by iIntros. }
+      + intros xl y Hq HP Hy. subst lt lt'. apply (lty_vin_plug (PAsSlice n ty Ks)) in Hy as (Hk & Hvh & Hfe).
+        split; [done|]. apply (lty_vin_plug (PAsSlice n ty Ks)). split_and!; [done| |erewrite (pctx_feq_fold (PAsSlice n ty Ks)); [exact Hfe|done]].
+        by split.
+      + { by iIntros. }
+      + { intros post [a []] mask π [Hk Hpost]. split; [done|]. by intros _. }
+  Qed.
+
+  Lemma ghost_vplace_asslice_array_to_subslice_elem {𝔄 𝔅} E L p n `{!ArrayLen n}
+      (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) (lte: lty 𝔄) k :
+    let lt := AsSliceLty n ty (pctx_plug Ks (ArrayLty k lte)) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty lte)) in
+    lty_colok false lte = true → (∀ e mm, lty_ncol lte e mm = 0) →
+    pat_blk_lfts (lty_pat lte) = [] →
+    pctx_concats Ks →
+    lctx_lft_alive E L (pctx_lft K) →
+    vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2
+      (λ post '-[a], λ mask π,
+        length (pctx_get Ks (array_to_list (pctx_get K a.1))) = k ∧ post -[a] mask π).
+  Proof.
+    intros lt lt' Hc Hn Hb HKs Alv. eapply vplace_ghost_tr;
+      [|apply (vplace_ghost_change_hole E L p K lt lt' +[] +[] -[] (λ _, True)
+      (λ y _, length (pctx_get Ks (array_to_list y)) = k) True)].
+    - intros post [a []] mask π [Hk Hpost]. split; [done|]. by intros _.
+    - done.
+    - done.
+    - apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. intros e mm. by rewrite (lty_num_receipts_array_slice_elem lte k Hn).
+    - apply (lty_blk_ok_plug_nil _ _ _ (PAsSlice n ty Ks)); [by apply (pctx_concats_noshr Ks)|by apply pat_blk_slice_elem].
+    - by apply pctx_hnsl_nslice.
+    - intros ? ?. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. by apply lty_wfg_array_to_slice_elem.
+    - intros xl y ζm q _ Hy. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_array_slice_elem.
+    - by iIntros.
+    - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ ys (_: plist (~~) []), length ys = k));
+        [done|done|done|done|by apply pat_blk_slice_elem|by rewrite lty_excl_array_elem| |].
+      + intros _ ys ζm q _ Hy. symmetry. by apply lty_rfn_array_slice_elem.
+      + intros xl _ ? ? E' ? ζm ys q tπ d g tid l _. by apply (array_to_slice_bconv false).
+    - by iIntros.
+  Qed.
+
+  Lemma type_vplace_asslice_array_to_subslice_elem_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
+      (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (ty: type 𝔄) (lte: lty 𝔄) k :
+    let lt := AsSliceLty n ty (pctx_plug Ks (ArrayLty k lte)) in
+    let lt' := AsSliceLty n ty (pctx_plug Ks (SliceLty lte)) in
+    lty_colok false lte = true → (∀ e mm, lty_ncol lte e mm = 0) →
+    pat_blk_lfts (lty_pat lte) = [] →
+    pctx_concats Ks →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
+      (λ post '-[a], λ mask π,
+        length (pctx_get Ks (array_to_list (pctx_get K a.1))) = k ∧ post -[a] mask π).
+  Proof.
+    intros lt lt' Hc Hn Hb HKs Alv. apply (type_change_vplace_view_ctx _ _ _ _ K lt lt' +[] +[] -[] (λ _, True) (λ y _, length (pctx_get Ks (array_to_list y)) = k) True).
+    - intros ?. apply typed_instr_of_ghost2. by eapply ghost_vplace_asslice_array_to_subslice_elem.
+    - intros _. split_and!.
+      + exact Alv.
+      + { done. }
+      + { apply lty_num_receipts_le_of_eq, lty_num_receipts_asslice_concats. intros e mm. by rewrite (lty_num_receipts_array_slice_elem lte k Hn). }
+      + { intros ? ?. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n ty Ks)); [done|]. intros s'. by apply lty_wfg_array_to_slice_elem. }
+      + { by iIntros. }
+      + intros xl y Hq HP Hy. subst lt lt'. apply (lty_vin_plug (PAsSlice n ty Ks)) in Hy as (Hk & Hvh & Hfe).
+        split; [done|]. apply (lty_vin_plug (PAsSlice n ty Ks)). split_and!; [done| |erewrite (pctx_feq_fold (PAsSlice n ty Ks)); [exact Hfe|done]].
+        exact (proj2 Hvh).
+      + { by iIntros. }
+      + { intros post [a []] mask π [Hk Hpost]. split; [done|]. by intros _. }
+  Qed.
+
   (** ** A nonempty sub-slice seen as an array
 
       The sub-slice at the hole of [Ks] ([SliceLty (OfTy ty)], of [k > 0] elements) is seen as the
@@ -803,6 +996,27 @@ Section proj_cases.
       [K] (of a slice type): in [Uniq κ] mode if it is the whole referent of a unique borrow (as
       [uniq_hole_conv_slice]), in [Owned] mode otherwise (the tail of a struct, the pointee of an
       owned pointer, [concats_bconv]). *)
+  Lemma vhole_conv_concats_rfn {𝔄 𝔅 ℭl} `{!Sized 𝔄} (K: pctx (sliceₛ 𝔄) 𝔅)
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
+      (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
+    pctx_concats Ks → lty_sshape X → lty_sshape X' →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_excl X' = lty_excl X →
+    (∀ xl xs ζm q, Q xl → P (pctx_get Ks xs) xl →
+      rfn_conv (lty_rfn (pctx_plug Ks X) xs ζm q) (lty_rfn (pctx_plug Ks X') xs ζm q)) →
+    (∀ xl, Q xl → ∀ bk iv E m ζm ys q tπ d g tid l, P ys xl →
+      ltype_obownb bk false false false iv X m (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
+      ⌜R⌝ ∗ ltype_obownb bk false false false iv X' m (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
+    vhole_conv K (pctx_plug Ks X) (pctx_plug Ks X') Q (λ y xl, P (pctx_get Ks y) xl) R.
+  Proof.
+    intros HKs HX HX' Hf Hp Hx Hr Hc. split.
+    - intros κ _. apply (uniq_hole_conv_slice_rfn κ Ks X X'); [done..|].
+      intros xl Hq E ζm ys q tπ d g tid l Hy. by apply (Hc xl Hq [] false E 0).
+    - intros _. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by apply (lty_excl_plug_concats Ks X X')|].
+      intros xl Hq bk E m ζm y q tπ d g tid l Hy.
+      exact (concats_bconv Ks X X' (λ ys, P ys xl) R m E ζm HKs HX HX'
+        (λ ys q tπ d g tid l HPy, Hc xl Hq bk _ E m ζm ys q tπ d g tid l HPy) y q tπ d g tid l Hy).
+  Qed.
+
   Lemma vhole_conv_concats {𝔄 𝔅 ℭl} `{!Sized 𝔄} (K: pctx (sliceₛ 𝔄) 𝔅)
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
@@ -814,13 +1028,8 @@ Section proj_cases.
       ⌜R⌝ ∗ ltype_obownb bk false false false iv X' m (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
     vhole_conv K (pctx_plug Ks X) (pctx_plug Ks X') Q (λ y xl, P (pctx_get Ks y) xl) R.
   Proof.
-    intros HKs HX HX' Hf Hp Hx Hr Hc. split.
-    - intros κ _. apply (uniq_hole_conv_slice κ Ks X X'); [done..|].
-      intros xl Hq E ζm ys q tπ d g tid l Hy. by apply (Hc xl Hq [] false E 0).
-    - intros _. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by apply (lty_excl_plug_concats Ks X X')|].
-      intros xl Hq bk E m ζm y q tπ d g tid l Hy.
-      exact (concats_bconv Ks X X' (λ ys, P ys xl) R m E ζm HKs HX HX'
-        (λ ys q tπ d g tid l HPy, Hc xl Hq bk _ E m ζm ys q tπ d g tid l HPy) y q tπ d g tid l Hy).
+    intros HKs HX HX' Hf Hp Hx Hr. apply vhole_conv_concats_rfn; [done..|].
+    intros xl xs ζm q HQ HP. apply rfn_conv_eq. by rewrite !lty_rfn_plug (Hr xl _ _ _ HQ HP).
   Qed.
 
   (** Rules 2–5 at a slice-typed hole of any context [K] below no shared reference that is not

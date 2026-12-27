@@ -377,6 +377,7 @@ src/lambda_verus/typing/place_opened.v
 src/lambda_verus/typing/place_shrblk_conv.v
 src/lambda_verus/typing/place_proj_base.v
 src/lambda_verus/typing/place_proj_cases.v
+src/lambda_verus/typing/slice_elem_place.v
 src/lambda_verus/typing/place_proj.v
 src/lambda_verus/typing/place_proj_rules.v
 src/lambda_verus/typing/tstruct_fields.v
