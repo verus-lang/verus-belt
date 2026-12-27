@@ -12,7 +12,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 |---|---|---|
 | 0 | audit, re-check of both designs against d7f05d15, this handover | done |
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
-| 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | not started |
+| 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | in progress: interpretation lemmas done (see "Stage 2: state") |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | not started |
 | 4 | D3 (a), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10) | not started |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice` | not started |
@@ -232,20 +232,34 @@ alternative in parentheses); in inductions name the 12th case `𝔄 lte IHe` and
 `ArrayLty` bullet without the length; a lemma at a fixed `o` whose `SliceLty` case uses the
 induction hypothesis needs `revert o` (elements at `o = true`).
 
+## Stage 2: state
+
+Done (on `slice-unfold`, clean `vos` + `vok`, no printed change):
+- `lty_wf.v`: `lty_colok_no_open: lty_colok b lt = true → lty_no_open lt` (the elements of a
+  uniform slice have no opened nodes at any pattern) and `ltype_obownb_colok_o` (their
+  interpretation does not depend on `o`, from `ltype_obown_split` and `otoks_nil`).
+- `place_slice.v`: `ltype_obown_array_slice` (`ArrayLty n lt` at any `o` ⊣⊢ `SliceLty lt` at
+  any `o'`, for `lty_colok b lt` and `length = n`); `slice_to_array_bconv` and
+  `array_to_slice_bconv` are now at any element with `lty_colok b lt` (the `OfTy` rules of
+  place_proj_cases.v use them at `b = false`); `ltype_obown_array_ofty` is gone.
+
 ## Next steps
 
-Stage 2 (not started on `slice-unfold`). Proved on a `/tmp` copy, to be added to `lty_wf.v`:
-`lty_colok_no_open: lty_colok b lt = true → lty_no_open lt` (the elements have no opened
-nodes at any pattern); with `ltype_obown_split` (ltype.v) and `otoks_nil` it gives that the
-interpretation of an element does not depend on `o` (`ltype_obownb bk o false v iv lt ≡
-ltype_obownb bk true false v iv lt`), which `ArrayLty n lt ⇄ SliceLty lt` needs (the array
-elements are at the node's `o`, the slice elements at `o = true`). Then, in this order:
-1. `ArrayLty n lt ⇄ SliceLty lt` at `length = n` (generalize `slice_to_array_bconv`,
-   `array_to_slice_bconv`, `lty_wfg_slice_to_array`, `lty_wfg_array_to_slice`, place_slice.v,
-   and the `_subslice_to_array_`/`_array_to_subslice_` rules of place_proj_cases.v: their
-   `lty_rfn` are equal at that length, so they stay `vhole_conv` rules);
-2. the general split/join of `SliceLty lt` for `lt` without `UniqBlocked` (`lty_has_ublk lt =
-   false`), next to the `OfTy` rules (D10);
-3. `AsSliceLty n ty (SliceLty lt)`;
-4. the element-wise conversions (hole changes of the `tctx_oplace_change_bhole` kind, E§1.8);
-5. the example `Box<[(u64,u64)]>` unfold/fold.
+Stage 2, in this order:
+1. `ArrayLty n lt ⇄ SliceLty lt` rules at any `lt` (generalize
+   `type_vplace_slice_subslice_to_array_instr`/`_array_to_subslice_instr` and the
+   `ghost_vplace_*`/`tctx_*` forms in place_proj_cases.v). `vhole_conv_concats` needs
+   `lty_rfn X' ys = lty_rfn X ys` for every `ys`; for `ArrayLty n lt` with `lt` not `OfTy`
+   the elements beyond `n` are refined by a dummy, so the equality holds only at `length ys =
+   n`: give `vhole_conv_concats` (and `uniq_hole_conv_slice`) the equality under `P ys xl`,
+   or add a variant. It also needs `pat_blk_lfts (lty_pat X') = []` (no `UniqBlocked` leaf in
+   `lt`, `lty_has_ublk lt = false` should give it) and `lty_excl` equal (both `[]` for
+   `lty_colok` elements without unions; check `lty_excl (ArrayLty n lt)`).
+   `lty_wfg_slice_to_array`/`_array_to_slice` (place_slice.v) generalize directly: the
+   `lty_wfg` cases differ only by `lty_colok false lt`, which the array case does not have, so
+   the way back needs it as a premise (or a `lty_colok` conjunct in the `ArrayLty` case).
+2. The general split/join of `SliceLty lt` for `lt` without `UniqBlocked` (`lty_has_ublk lt =
+   false`), next to the `OfTy` rules (D10).
+3. `AsSliceLty n ty (SliceLty lt)`.
+4. The element-wise conversions (hole changes of the `tctx_oplace_change_bhole` kind, E§1.8).
+5. The example `Box<[(u64,u64)]>` unfold/fold.

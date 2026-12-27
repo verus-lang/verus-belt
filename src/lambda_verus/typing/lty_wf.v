@@ -375,6 +375,50 @@ Section lty_wf.
     | _ => false
     end.
 
+  Local Lemma concat_imap_nil {A B} (fs: list (A → list B)) (h: nat → A) :
+    (∀ f, f ∈ fs → ∀ a, f a = []) → concat (imap (λ j f, f (h j)) fs) = [].
+  Proof.
+    induction fs as [|f fs IH] in h |- *; [done|]. intros Hf. simpl.
+    rewrite (Hf f) /=; [|by left]. apply (IH (λ j, h (S j))). intros f' ? a. apply Hf. by right.
+  Qed.
+
+  (** The place types of the elements of a uniform slice place have no opened nodes. *)
+  Lemma lty_colok_no_open b {𝔄} (lt: lty 𝔄) : lty_colok b lt = true → lty_no_open lt.
+  Proof.
+    rewrite /lty_no_open. revert b.
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty κ|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt κ IH|𝔄l EL tyl i lt IH|
+      𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|
+      𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|
+      𝔄 φM tyM IHMo IHMm] using lty_ind'; intros b Hc p; simpl in Hc |- *; try done.
+    - by apply (IH false).
+    - by apply (IH true).
+    - apply andb_true_iff in Hc as [_ Hc]. apply concat_imap_nil.
+      clear p. induction IH as [|𝔅 𝔅l lt lts Hlt _ IHl]; [by intros ? ?%elem_of_nil|].
+      simpl in Hc. apply andb_true_iff in Hc as [Hc1 Hc2]. intros f [->| ?]%elem_of_cons a.
+      + by apply (Hlt b).
+      + by apply IHl.
+    - apply andb_true_iff in Hc as [_ Hc]. apply concat_nil_Forall, Forall_fmap,
+        Forall_forall=> j _ /=. by apply (IH false).
+    - apply andb_true_iff in Hc as [[_ Hc1]%andb_true_iff Hc2]. by rewrite (IH1 true) // (IH2 true).
+    - apply andb_true_iff in Hc as [_ Hc]. by apply (IH true).
+    - apply concat_imap_nil.
+      clear p tyl. induction IH as [|𝔅 𝔅l ol lts Hlt _ IHl]; [by intros ? ?%elem_of_nil|].
+      simpl in Hc. apply andb_true_iff in Hc as [Hc1 Hc2]. intros f [->| ?]%elem_of_cons a.
+      + destruct ol as [lt|]; [|done]. by apply (Hlt lt eq_refl false).
+      + by apply IHl.
+    - apply andb_true_iff in Hc as [_ Hc]. by apply (IHa true).
+  Qed.
+
+  (** The interpretation of an element of a uniform slice place does not depend on [o]. *)
+  Lemma ltype_obownb_colok_o {iv: bool} bk o v b {𝔄} (lt: lty 𝔄) m p r tπ d g tid l :
+    lty_colok b lt = true →
+    ltype_obownb bk o false v iv lt m p r tπ d g tid l ⊣⊢
+      ltype_obownb bk true false v iv lt m p r tπ d g tid l.
+  Proof.
+    intros Hc. destruct o; [done|].
+    by rewrite ltype_obown_split (lty_colok_no_open b lt Hc p) otoks_nil right_id.
+  Qed.
+
   (** Well-formedness at a position. *)
   Fixpoint lty_wfg (s: wpos) {𝔄} (lt: lty 𝔄) {struct lt} : Prop :=
     (if wp_part s then lty_snode lt else True) ∧

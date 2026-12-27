@@ -185,42 +185,46 @@ Section concats.
     rewrite take_app_length' // drop_app_length' //. iFrame.
   Qed.
 
-  Lemma ltype_obown_array_ofty {iv: bool} {o bk 𝔄} n (ty: type 𝔄) m xs ζm q tπ d g tid l :
-    length xs = n →
-    ltype_obownb bk o false false iv (ArrayLty n (OfTy ty)) m (lty_pat (ArrayLty n (OfTy ty)))
-      (lty_rfn (ArrayLty n (OfTy ty)) xs ζm q) tπ d g tid l ⊣⊢
-    ∃ tπs, ⌜∀ π, tπ π = elems_tree tπs π⌝ ∗
-      [∗ list] j ↦ x; tπ' ∈ xs; tπs, bleaf (leaf_bownb bk false m ty PatLeaf) (inl (PlaceIn x)) tπ' d g tid
-        (l +ₗ (j * syn_bsize 𝔄)%nat).
+  (** An array of [n] elements of a uniform slice place ([lty_colok]) and the slice of them: the
+      elements of the array are at the [o] of its node, those of the slice at [o = true]. *)
+  Lemma ltype_obown_array_slice {iv: bool} {bk 𝔄} o o' b n (lt: lty 𝔄) m (xs: list (~~𝔄)) ζm q
+      tπ d g tid l :
+    lty_colok b lt = true → length xs = n →
+    ltype_obownb bk o false false iv (ArrayLty n lt) m (lty_pat (ArrayLty n lt))
+      (lty_rfn (ArrayLty n lt) xs ζm q) tπ d g tid l ⊣⊢
+    ltype_obownb bk o' false false iv (SliceLty lt) m (lty_pat (SliceLty lt))
+      (lty_rfn (SliceLty lt) xs ζm q) tπ d g tid l.
   Proof.
-    intros Hn. rewrite /= /array_bnode /elems_bnode.
-    rewrite take_ge ?drop_ge ?Hn // app_nil_r length_imap Hn. rewrite (bi.pure_True (n = n)) // left_id.
-    rewrite (imap_ext _ (const (λ x: ~~𝔄, (inl (PlaceIn x) : prfn 𝔄)))) // imap_const.
-    setoid_rewrite big_sepL2_fmap_l. do 3 f_equiv. apply big_sepL2_proper=> j x tπ' _ _.
-    have -> : pat_nth (PatStruct (replicate n PatLeaf)) j = PatLeaf.
-    { rewrite /pat_nth /=. destruct (replicate n PatLeaf !! j) eqn:Hj; [|done].
-      by apply lookup_replicate in Hj as [-> _]. }
-    done.
+    intros Hc Hn. cbn [ltype_obownb lty_rfn lty_pat]. rewrite /array_bnode /slice_bnode /elems_bnode.
+    rewrite take_ge ?drop_ge ?Hn // app_nil_r length_imap Hn (bi.pure_True (n = n)) // left_id.
+    do 3 f_equiv. apply big_sepL2_proper=> j x tπ' Hj _.
+    have Hjn : (j < n)%nat. { apply lookup_lt_Some in Hj. rewrite length_imap in Hj. lia. }
+    have -> : pat_nth (PatStruct (replicate n (lty_pat lt))) j = lty_pat lt.
+    { by rewrite /pat_nth /= lookup_replicate_2. }
+    rewrite /pat_nth /=. by rewrite !(ltype_obownb_colok_o _ _ _ b).
   Qed.
 
-  Lemma slice_to_array_bconv {iv: bool} {bk 𝔄} (ty: type 𝔄) n m E ζm ys q tπ d g tid l :
-    length ys = n →
-    ltype_obownb bk false false false iv (SliceLty (OfTy ty)) m (lty_pat (SliceLty (OfTy ty)))
-      (lty_rfn (SliceLty (OfTy ty)) ys ζm q) tπ d g tid l ={E}=∗
-    ⌜True⌝ ∗ ltype_obownb bk false false false iv (ArrayLty n (OfTy ty)) m (lty_pat (ArrayLty n (OfTy ty)))
-      (lty_rfn (ArrayLty n (OfTy ty)) ys ζm q) tπ d g tid l.
-  Proof. intros Hn. rewrite ltype_obown_slice ltype_obown_array_ofty //. by iIntros "$ !>". Qed.
+  Lemma slice_to_array_bconv {iv: bool} {bk 𝔄} b (lt: lty 𝔄) n m E ζm (ys: list (~~𝔄)) q tπ d g
+      tid l :
+    lty_colok b lt = true → length ys = n →
+    ltype_obownb bk false false false iv (SliceLty lt) m (lty_pat (SliceLty lt))
+      (lty_rfn (SliceLty lt) ys ζm q) tπ d g tid l ={E}=∗
+    ⌜True⌝ ∗ ltype_obownb bk false false false iv (ArrayLty n lt) m (lty_pat (ArrayLty n lt))
+      (lty_rfn (ArrayLty n lt) ys ζm q) tπ d g tid l.
+  Proof. intros Hc Hn. rewrite (ltype_obown_array_slice false false b) //. by iIntros "$ !>". Qed.
 
-  Lemma array_to_slice_bconv {iv: bool} {bk 𝔄} (ty: type 𝔄) n m E ζm ys q tπ d g tid l :
-    ltype_obownb bk false false false iv (ArrayLty n (OfTy ty)) m (lty_pat (ArrayLty n (OfTy ty)))
-      (lty_rfn (ArrayLty n (OfTy ty)) ys ζm q) tπ d g tid l ={E}=∗
-    ⌜True⌝ ∗ ltype_obownb bk false false false iv (SliceLty (OfTy ty)) m (lty_pat (SliceLty (OfTy ty)))
-      (lty_rfn (SliceLty (OfTy ty)) ys ζm q) tπ d g tid l.
+  Lemma array_to_slice_bconv {iv: bool} {bk 𝔄} b (lt: lty 𝔄) n m E ζm (ys: list (~~𝔄)) q tπ d g
+      tid l :
+    lty_colok b lt = true →
+    ltype_obownb bk false false false iv (ArrayLty n lt) m (lty_pat (ArrayLty n lt))
+      (lty_rfn (ArrayLty n lt) ys ζm q) tπ d g tid l ={E}=∗
+    ⌜True⌝ ∗ ltype_obownb bk false false false iv (SliceLty lt) m (lty_pat (SliceLty lt))
+      (lty_rfn (SliceLty lt) ys ζm q) tπ d g tid l.
   Proof.
-    iIntros "H". iAssert ⌜length ys = n⌝%I as %Hn.
-    { rewrite /= /array_bnode. iDestruct "H" as "[%Hl _]". iPureIntro.
+    iIntros (Hc) "H". iAssert ⌜length ys = n⌝%I as %Hn.
+    { cbn [ltype_obownb lty_rfn]. rewrite /array_bnode. iDestruct "H" as "[%Hl _]". iPureIntro.
       move: Hl. rewrite length_app length_imap length_fmap -length_app take_drop //. }
-    rewrite ltype_obown_slice ltype_obown_array_ofty //. by iFrame.
+    rewrite (ltype_obown_array_slice false false b) //. by iFrame.
   Qed.
 
   Lemma asslice_concats_bconv {iv: bool} {bk 𝔄} n `{!ArrayLen n} (ty: type 𝔄) (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄))
