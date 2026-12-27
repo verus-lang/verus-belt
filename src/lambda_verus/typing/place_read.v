@@ -1459,10 +1459,10 @@ Section read_acc.
   Definition view_cred (M: nat) : nat := 6 * M * M + 14 * M + 6.
 
   Lemma wp_view_racc {ℭ 𝔅} E (K: pctx ℭ 𝔅) `{!pctx_read K} `{!PctxSized K} κ (lt: lty ℭ) (ty: type ℭ) κs
-      `{!Copy ty} m z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ) (r: place_expr) (Φ: val → iProp Σ) :
+      `{!Copy ty} m segs z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ) (r: place_expr) (Φ: val → iProp Σ) :
     ↑NllftG ⊆ E → pe_nonval r → pctx_mok K false → Timeless G → pctx_rleaf K lt ty κs → d ≤ M → g ≤ M →
     ptr_valid_range l (syn_vbsize z) →
-    let V := lty_view (pctx_plug K lt) κ m (pctx_pat K (lty_pat lt))
+    let V := lty_view (pctx_plug K lt) κ m segs (pctx_pat K (lty_pat lt))
       (pctx_rfn K z ζm q (lty_rfn lt (pctx_get K z) ζm (pctx_path K q))) d g tid l in
     (G &&{↑NllftG}&&> @[pctx_lft' K κ ⊓ κs]) -∗ G -∗ £(view_cred M) -∗ V -∗
     pe_wp false E r (λ l0 _, ⌜l0 = l⌝ ∗ R) -∗
@@ -1488,7 +1488,7 @@ Section read_acc.
       iDestruct (view_pctx_acc K κ lt m (lty_pat lt) _ z ζm q d g tid l G with "Gs1 V")
         as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
       set rh := lty_rfn lt (pctx_get K z) ζm (pctx_path K q).
-      iAssert (lty_view lt (pctx_slft K κ) (pctx_hmode K m) (lty_pat lt) rh dh gh tid
+      iAssert (lty_view lt (pctx_slft K κ) (pctx_hmode K m) segsh (lty_pat lt) rh dh gh tid
           (pctx_thin_ptr K (lty_size lt) z l) ∗
         □ shr_view (pctx_slft K κ ⊓ κs) ty (pctx_get K z) dh gh tid (pctx_thin_ptr K (lty_size lt) z l))%I
         with "[Vh]" as "[Vh #Vs]".

@@ -185,8 +185,8 @@ Section view_rd.
   (** *** Leaves and pointers *)
 
   (** A leaf of a sized type guards its frozen bytes; an unsized type has no valid reads. *)
-  Lemma view_leaf_rd {𝔄} κ m (ty: type 𝔄) p r d g tid l :
-    pat_tok p → view_leaf κ m ty p r d g tid l ⊢ view_rd (@[κ]) (g+1) (syn_pbytes 𝔄) (syn_bsize 𝔄) l.
+  Lemma view_leaf_rd {𝔄} κ m segs (ty: type 𝔄) p r d g tid l :
+    pat_tok p → view_leaf κ m segs ty p r d g tid l ⊢ view_rd (@[κ]) (g+1) (syn_pbytes 𝔄) (syn_bsize 𝔄) l.
   Proof.
     intros Hp. destruct (decide (syn_sized 𝔄)) as [Hs|Hs]; last first.
     { iIntros "_". iApply view_rdd_noread. intros. by apply pb_read_unsized. }
@@ -254,13 +254,13 @@ Section view_rd.
   Qed.
 
   Definition view_rd_stmt {𝔄} (lt: lty 𝔄) : Prop :=
-    ∀ κ m p r d g tid l, lty_forget lt → pat_tok p →
-      lty_view lt κ m p r d g tid l ⊢ view_rd (@[κ]) (g+1) (syn_pbytes 𝔄) (syn_bsize 𝔄) l.
+    ∀ κ m segs p r d g tid l, lty_forget lt → pat_tok p →
+      lty_view lt κ m segs p r d g tid l ⊢ view_rd (@[κ]) (g+1) (syn_pbytes 𝔄) (syn_bsize 𝔄) l.
 
-  Local Lemma fields_view_rd κ m {𝔅l} (lts: hlist lty 𝔅l) offsets ps rs d g tid l :
+  Local Lemma fields_view_rd κ m segs {𝔅l} (lts: hlist lty 𝔅l) offsets ps rs d g tid l :
     HForall (λ _ lt, view_rd_stmt lt) lts → ltys_forget lts → Forall (λ p, pat_tok p) ps →
     length offsets = length 𝔅l →
-    fields_node offsets (hmap (λ _ lt, lty_view lt κ m) lts) ps rs d g tid l ⊢
+    fields_node offsets (hmap (λ _ lt, lty_view lt κ m segs) lts) ps rs d g tid l ⊢
     [∗ list] f ∈ zip offsets (syn_pbytes <$> 𝔅l),
       view_rd (@[κ]) (g+1) f.2 (pb_size f.2) (l +ₗ Z.of_nat f.1).
   Proof.
@@ -277,7 +277,7 @@ Section view_rd.
   Proof.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind';
-      intros κ m p r d g tid l Hf Hp; try done; cbn [lty_view]; try (by iIntros "[]").
+      intros κ m segs p r d g tid l Hf Hp; try done; cbn [lty_view]; try (by iIntros "[]").
     - (* OfTy *) by apply view_leaf_rd.
     - (* UniqLty *)
       rewrite /view_uniq. destruct r as [?|[[l' r'] ξi]]; [by iIntros "[]"|].
@@ -313,10 +313,10 @@ Section view_rd.
   Qed.
 
   (** The payload of a sum place that owns its bytes. *)
-  Lemma view_sum_rd {EL 𝔄l} κ m (tyl: typel 𝔄l) (j: fin (length 𝔄l)) (lt: lty (𝔄l !!ₗ j)) r d g
+  Lemma view_sum_rd {EL 𝔄l} κ m segs (tyl: typel 𝔄l) (j: fin (length 𝔄l)) (lt: lty (𝔄l !!ₗ j)) r d g
       tid l :
     lty_forget lt →
-    lty_view (SumLty EL tyl j lt) κ m (lty_pat (SumLty EL tyl j lt)) r d g tid l ⊢
+    lty_view (SumLty EL tyl j lt) κ m segs (lty_pat (SumLty EL tyl j lt)) r d g tid l ⊢
     view_rd (@[κ]) (g+1) (syn_pbytes (𝔄l !!ₗ j)) (syn_bsize (𝔄l !!ₗ j)) (l +ₗ enum_offset EL 𝔄l j).
   Proof.
     intros Hf. cbn [lty_view lty_pat]. rewrite /view_sum. iIntros "V".

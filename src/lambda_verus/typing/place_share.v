@@ -962,10 +962,10 @@ Section share.
       rest of the context ([shr_pctx_view]). The base address [e] is evaluated first; [R] is
       what its evaluation keeps. The view is given back at once. *)
   Lemma wp_view_sacc {ℭ 𝔅} `{!Sized ℭ} E (K: pctx ℭ 𝔅) `{!PctxSized K} `{!pctx_read K} κ (lt: lty ℭ) (ty: type ℭ)
-      El Ll α m z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ) (r: place_expr) (t b: bool) (Φ: val → iProp Σ) :
+      El Ll α m segs z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ) (r: place_expr) (t b: bool) (Φ: val → iProp Σ) :
     (syn_kind 𝔅 = MKThin → pe_kind r = MKThin) → ↑NllftG ⊆ E → pe_nonval r → pctx_mok K false → Timeless G → pctx_vsleaf El Ll K α lt ty ∨ pctx_vcsleaf El Ll K α lt ty →
     d ≤ M → g ≤ M → ptr_valid_range l (syn_vbsize z) → thin_ptr_aligned l (syn_align 𝔅) →
-    let V := lty_view (pctx_plug K lt) κ m (pctx_pat K (lty_pat lt))
+    let V := lty_view (pctx_plug K lt) κ m segs (pctx_pat K (lty_pat lt))
       (pctx_rfn K z ζm q (lty_rfn lt (pctx_get K z) ζm (pctx_path K q))) d g tid l in
     (G &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗ G -∗ £(view_cred M) -∗ V -∗
     pe_wp false E r (λ l0 _, ⌜l0 = l⌝ ∗ R) -∗

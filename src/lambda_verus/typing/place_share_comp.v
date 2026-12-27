@@ -477,8 +477,8 @@ Section shrin_share.
   (** The view of a sized exactly shareable place of [lty_vcl] at the refinement of a value
       [y]: [y] is the shared value of the refinement (the enums are at the variant of [y]). *)
   Lemma lty_vcl_view_sval {𝔄} (lt: lty 𝔄) :
-    lty_vcl lt → lty_shrin lt → syn_sized 𝔄 → ∀ κ m y ζm q d g tid l,
-    lty_view lt κ m (lty_pat lt) (lty_rfn lt y ζm q) d g tid l -∗
+    lty_vcl lt → lty_shrin lt → syn_sized 𝔄 → ∀ κ m segs y ζm q d g tid l,
+    lty_view lt κ m segs (lty_pat lt) (lty_rfn lt y ζm q) d g tid l -∗
       ⌜prfn_sval (lty_rfn lt y ζm q) y⌝.
   Proof.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
@@ -522,7 +522,7 @@ Section shrin_share.
       { rewrite /prfn_dummy. cbn [lty_view]. rewrite /view_union. by iIntros "[]". }
       have Hsome : ∀ j, is_Some (ys -!! j) ↔ is_Some (lts +!! j).
       { intros j. move: (proj1 (upat_p_eq _ _) Hpx j). done. }
-      cbn [lty_view fst snd]. rewrite /view_union. iIntros "(_ & %X & %fbs & _ & _ & _ & Vs)".
+      cbn [lty_view fst snd]. rewrite /view_union. iIntros "(_ & %X & %fbs & %bπu & _ & _ & _ & Vs)".
       iAssert ⌜∀ j: fin (length 𝔄l), match ys -!! j with
         | Some yj => ∃ r, uentries_rfn lts ζm q ys -!! j = Some r ∧ prfn_sval r yj
         | None => uentries_rfn lts ζm q ys -!! j = None end⌝%I with "[Vs]" as %Hj.
@@ -549,11 +549,11 @@ Section shrin_share.
     lazyE ⊆ F → lty_vcl lt → lty_shrin lt → ptr_valid_range l (syn_bsize (uniq_borₛ 𝔄)) →
     ⊢ llft_ctx -∗ bk_wf bk -∗ α ⊑ ty_lft (uniq_ty κ (lty_fold lt)) -∗ α ⊑ lty_rlft lt -∗
       res_bnodeb bk m κ (lty_fold lt) (Some false)
-        (λ r' d' g' tid l', lty_view lt κ 0 (lty_pat lt) r' d' g' tid l')
+        (λ r' d' g' tid l', lty_view lt κ 0 [] (lty_pat lt) r' d' g' tid l')
         (inr (l', lty_rfn lt x0 ζm q, ξi)) tπ d g tid l ={F}=∗
       |={F}▷=>^m shr_proc F α d
         (([†α] ={lazyB}=∗ res_bnodeb bk m κ (lty_fold lt) (Some false)
-            (λ r' d' g' tid l', lty_view lt κ 0 (lty_pat lt) r' d' g' tid l')
+            (λ r' d' g' tid l', lty_view lt κ 0 [] (lty_pat lt) r' d' g' tid l')
             (inr (l', lty_rfn lt x0 ζm q, ξi)) tπ d g tid l) ∗
           node_xsview α (uniq_ty κ (lty_fold lt)) (inr (l', lty_rfn lt x0 ζm q, ξi)) tπ d g tid l).
   Proof.
