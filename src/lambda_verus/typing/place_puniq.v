@@ -177,6 +177,14 @@ Section puniq.
     - iIntros "Ptrs". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. done.
     - iIntros "(%Hk & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. intros Hl.
       apply IH. simpl in Hl |- *. by rewrite syn_bsize_array -Hk.
+    - iIntros "([_ %Hk] & Ptrs)". iDestruct (IHK with "Ptrs") as %IH. iPureIntro. intros Hl.
+      simpl in Hl. apply IH.
+      match type of Hl with ptr_valid_range _ (_ * syn_bsize ?A)%nat =>
+        match type of Hk with px_len ?p 0 < _ =>
+          have Hv : ptr_valid_range (l +ₗ (px_len p 0 * syn_bsize A)%nat) (syn_bsize A)
+            by (eapply ptr_valid_range_shift; [exact Hl|];
+              rewrite -Nat.mul_succ_l; apply Nat.mul_le_mono_r; exact Hk) end end.
+      rewrite syn_vbsize_sized; [exact Hv|]. exact (ptr_valid_range_sized _ _ Hv).
   Qed.
 
   (** The same from the pointer cells of an access to a place rooted at a value. *)

@@ -181,7 +181,7 @@ metadata only if it is the unsized tail of a struct (`widen`), the other steps d
 
 The place expressions of the place contexts of the typing rules are in [Place expressions of contexts](#place-expressions-of-contexts).
 
-@print place_expr -- MiniRust's place expressions for VerusBelt's places (`Local`, `Deref`, `Field`, `Downcast`, and four slice steps); `design_docs/place-expressions.md`
+@print place_expr -- MiniRust's place expressions for VerusBelt's places (`Local`, `Deref`, `Field`, `Downcast`, `Index`, and the slice steps); `design_docs/place-expressions.md`
 @minirust lang/syntax.md:242
 @print pe_kind -- the metadata kind of a place
 @minirust lang/types.md:183
@@ -1876,6 +1876,9 @@ records those of its node (`lty_ufeq`).
 @check tctx_unfold_oplace_slice_struct_at -- the elements' structs unfolded at a position `Ke` inside every element (`pctx_fields Ke`, the element without blocked leaves): `SliceLty (pctx_plug Ke (OfTy (struct_ty L tyl)))` to `SliceLty (pctx_plug Ke (StructLty L (hmap OfTy tyl)))`, at a slice-typed hole of an owned path; also `tctx_fold_oplace_slice_struct_at` (back)
 @check type_vplace_slice_unfold_struct_at_instr -- the same at a slice-typed hole of any context that is not a part of a slice place (`pctx_hnsl K`); also `type_vplace_slice_fold_struct_at_instr` (back)
 @check type_vplace_asslice_unfold_struct_at_instr -- the same at the slice place of an array at any hole; also `type_vplace_asslice_fold_struct_at_instr` (back)
+@check type_vplace_slice_focus_path_instr -- the element `k` of a uniform slice place of elements `lte` (`lty_colok`, without blocked leaves and receipts) focused at a path `p ◁ᵥ usize` (consumed; precondition: `k < len`): `SliceLty lte` to `SliceAtLty lte (VariableLength p) lte`, whose element `k` is the hole of `PSliceAt` (the place `PEIndex`), at a slice-typed hole of any context that is not a part of a slice place (`pctx_hnsl K`; below a shared reference a change of the view; in `Uniq` mode at the whole referent of a unique borrow), at the hole of concatenation steps (`pctx_concats Ks`); also `type_vplace_slice_focus_const_instr` (at a constant index `k`)
+@check type_vplace_slice_unfocus_instr -- … and back (unconditional)
+@check type_vplace_asslice_focus_path_instr -- the same at the slice place of an array at any hole; also `type_vplace_asslice_focus_const_instr`, `type_vplace_asslice_unfocus_instr`
 
 ## Case analysis on enums
 

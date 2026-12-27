@@ -1866,7 +1866,7 @@ Section place_fat.
   Proof.
     induction K in bk, iv, v, m, x, q, r, tπh, tπ, d, l |- *; cbn [pctx_obgownb pctx_fat pctx_hfat pctx_get];
       intros Hpm;
-      [iIntros "_"; iPureIntro; by intros ->| | | |by iIntros "[]"|by iIntros "[]"|by iIntros "[]"| | | | | | |].
+      [iIntros "_"; iPureIntro; by intros ->| | | |by iIntros "[]"|by iIntros "[]"|by iIntros "[]"| | | | | | | |].
     - iIntros "(% & % & % & % & _ & _ & _ & A & _)". iDestruct (IHK with "A") as %IH; [done|].
       iPureIntro. intros Hf Hh.
       destruct u, (hnilb la), v; simpl in *; apply IH; rewrite ?pctx_fat_false; done.
@@ -1893,6 +1893,8 @@ Section place_fat.
     - iIntros "(_ & A)". by iDestruct (IHK with "A") as %IH.
     - iIntros "(_ & A)". iDestruct (IHK with "A") as %IH; [done|]. iPureIntro. intros _ Hh.
       apply IH; [apply pctx_fat_false|done].
+    - iIntros "(_ & %tπs & %tπk & _ & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH; [done|].
+      iPureIntro. intros _ Hh. apply IH; [apply pctx_fat_false|done].
   Qed.
 
   Lemma vroot_bframe_hfat_pm {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm x ζm r tπh Xh bkh bs d g tid l :
@@ -1929,6 +1931,7 @@ Section place_fat.
       iPureIntro. intros [Hr Hx]%orb_false_iff. specialize (IH Hx). by rewrite Hr in IH |- *.
     - iIntros "(_ & A)". by iApply IHK.
     - iIntros "(% & A)". by iApply IHK.
+    - iIntros "(_ & %tπs & %tπk & _ & _ & _ & _ & A)". by iApply IHK.
   Qed.
 
   Lemma vroot_bframe_xunseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm x ζm r tπh Xh bkh bs d g tid l :

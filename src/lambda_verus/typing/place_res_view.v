@@ -98,6 +98,33 @@ Section view_laws.
       (l +ₗ (j * syn_bsize 𝔄)%nat).
   Proof. rewrite /slice_bnode /elems_bnode /=. f_equiv=> bπs. f_equiv. by rewrite big_sepL2_imap_l'. Qed.
 
+  (** The same for a focused slice place: the focused element at [lt_x]. *)
+  Lemma sliceat_node_rfn {𝔄} (lt lt_x: lty 𝔄) px
+      (C Cx: prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ) xs ζm q d g tid l :
+    sliceat_node px C Cx (lty_rfn (SliceAtLty lt px lt_x) xs ζm q) d g tid l ⊣⊢
+    ⌜px_ok px ∧ px_len px 0 < length xs⌝ ∗
+    [∗ list] j ↦ x ∈ xs, if decide (j = px_len px 0)
+      then Cx (lty_rfn lt_x x ζm (fcode j ++ q)) d g tid (l +ₗ (j * syn_bsize 𝔄)%nat)
+      else C (lty_rfn lt x ζm (fcode j ++ q)) d g tid (l +ₗ (j * syn_bsize 𝔄)%nat).
+  Proof.
+    rewrite /sliceat_node /elems_node /= length_imap big_sepL_imap'. apply bi.sep_proper; [done|].
+    apply big_sepL_proper=> j x _. by case_decide.
+  Qed.
+
+  Lemma sliceat_bnode_rfn {𝔄} (lt lt_x: lty 𝔄) px
+      (C Cx: prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
+      xs ζm q bπ d g tid l :
+    sliceat_bnode px C Cx (lty_rfn (SliceAtLty lt px lt_x) xs ζm q) bπ d g tid l ⊣⊢
+    ⌜px_ok px ∧ px_len px 0 < length xs⌝ ∗
+    ∃ bπs, ⌜∀ π, bπ π = elems_tree bπs π⌝ ∗
+    [∗ list] j ↦ x; bπ' ∈ xs; bπs, if decide (j = px_len px 0)
+      then Cx (lty_rfn lt_x x ζm (fcode j ++ q)) bπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat)
+      else C (lty_rfn lt x ζm (fcode j ++ q)) bπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat).
+  Proof.
+    rewrite /sliceat_bnode /elems_bnode /= length_imap. apply bi.sep_proper; [done|].
+    f_equiv=> bπs. apply bi.sep_proper; [done|]. rewrite big_sepL2_imap_l'. apply big_sepL2_proper=> j x bπ' _ _. by case_decide.
+  Qed.
+
   Lemma array_bnode_rfn {𝔄} n (lt: lty 𝔄)
       (C: lpat → prfn 𝔄 → proph btree → nat → nat → thread_id → thin_ptr → iProp Σ)
       xs ζm q bπ d g tid l :
@@ -234,6 +261,15 @@ Section view_laws.
     destruct Hs as [_ Hk]. try unfold lty_wknode in *; destruct (wp_uk s); simpl in Hu; naive_solver.
   Qed.
 
+  Lemma lty_wfg_in_sliceat {𝔄} s (lt lt_x: lty 𝔄) px :
+    wpos_in s → lty_wfg s (SliceAtLty lt px lt_x) →
+    lty_fold lt_x = lty_fold lt ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt ∧
+      lty_wfg (wpos_child s (uk_in (wp_uk s))) lt_x.
+  Proof.
+    intros (_ & Hk & _) (_ & _ & Hu & _ & Hw & _ & Hwx). split_and!; [|exact Hw|exact Hwx].
+    move: Hu Hk. rewrite /lty_wknode /lty_uknode. destruct (wp_uk s); simpl; naive_solver.
+  Qed.
+
   (** A slice place type at an empty value: its refinement is the empty slice. *)
   Lemma lty_rfn_sshape_nil {𝔄} (lt: lty (sliceₛ 𝔄)) ζm q :
     lty_sshape lt → lty_rfn lt [] ζm q = inr [].
@@ -308,6 +344,9 @@ Section view_laws.
       iSplitR; [iApply (enum_rest_grd_later_mono with "G1"); lia|].
       iApply (HForall_hlookup _ _ j IHs with "C"); lia.
     - by iIntros "[]".
+    - destruct r as [|es]; [done|]. rewrite /sliceat_node. iIntros "[$ V]".
+      iApply (elems_node_mono with "V"). intros j e tid' l'.
+      case_decide; [by apply IHX|by apply IHS].
   Qed.
 
   (** ** The guarded prophecy of a view
@@ -422,7 +461,7 @@ Section view_laws.
     | UnionLty _ _ lts => lft_intersect_list (hcmap (λ _ ol,
         match ol with Some lt => lty_sbl lt | None => static end) lts)
     | SliceLty lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' | AsArrayLty _ _ _ lt' => lty_sbl lt'
-    | ConcatLty lt1 lt2 _ => lty_sbl lt1 ⊓ lty_sbl lt2
+    | ConcatLty lt1 lt2 _ | SliceAtLty lt1 _ lt2 => lty_sbl lt1 ⊓ lty_sbl lt2
     | _ => static
     end.
 
@@ -863,6 +902,29 @@ Section view_laws.
     - (* MaybeMoved: not in a view *)
       exfalso. destruct Hs as (_ & Hk & _). destruct Hv as (_ & _ & Hn & _). simpl in Hn.
       by destruct (wp_uk s).
+    - (* A focused slice place: the elements, the focused one at its place type. *)
+      destruct (lty_wfg_in_sliceat s ltS ltX pxS Hs Hv) as (Hf & HvS & HvX).
+      cbn [lty_view]. rewrite (sliceat_node_rfn ltS ltX pxS).
+      iDestruct "V" as "[%Hk V]".
+      iEval (rewrite slice_ty_lfts) in "Incl".
+      iAssert (κ ⊑ ty_lft (lty_fold ltX))%I as "#InclX"; [by rewrite Hf|].
+      iDestruct (elems_view_guard_proph x
+        (λ j y, if decide (j = px_len pxS 0) then lty_rfn ltX y ζm (fcode j ++ q)
+          else lty_rfn ltS y ζm (fcode j ++ q))
+        (λ j y, if decide (j = px_len pxS 0)
+          then lty_view ltX κ m (lty_pat ltX) (lty_rfn ltX y ζm (fcode j ++ q)) d g tid
+            (l +ₗ (j * syn_bsize 𝔄)%nat)
+          else lty_view ltS κ m (lty_pat ltS) (lty_rfn ltS y ζm (fcode j ++ q)) d g tid
+            (l +ₗ (j * syn_bsize 𝔄)%nat))
+        (κ ⊓ (lty_sbl ltS ⊓ lty_sbl ltX)) d g with "[] V") as "[V #T]".
+      { iIntros "!>" (j y _) "V". case_decide.
+        - iDestruct (IHX with "LFT InclX V") as "[$ T]"; [by apply wpos_in_in|exact HvX|].
+          iApply (view_pgrd_mono with "[] T"); [lia|lia|]. iApply lft_incl_inter_mono_r.
+        - iDestruct (IHS with "LFT Incl V") as "[$ T]"; [by apply wpos_in_in|exact HvS|].
+          iApply (view_pgrd_mono with "[] T"); [lia|lia|]. iApply lft_incl_inter_mono_l. }
+      iSplitL "V"; [by iFrame|].
+      cbn [lty_rfn prfn_rsv prfn_den].
+      iApply (view_pgrd_map _ _ _ id with "T"); done.
   Qed.
 End view_laws.
 
@@ -1304,7 +1366,7 @@ Section lty_share_view.
   Definition lty_vsize {𝔄} (lt: lty 𝔄) (x: ~~𝔄) : nat :=
     match lt with
     | SliceLty _ | ArrayLty _ _ | ConcatLty _ _ _ | GStructLty _ true _ | OpenedLty _ _ _ _
-    | AsArrayLty _ _ _ _ => syn_vbsize x
+    | AsArrayLty _ _ _ _ | SliceAtLty _ _ _ => syn_vbsize x
     | ShrBlocked lt' _ => if lty_ofty lt' then lty_size lt else syn_vbsize x
     | _ => lty_size lt
     end.
@@ -3271,6 +3333,57 @@ Section lty_share_view4.
     by iDestruct (big_sepL2_const_sepL_l with "V") as "[_ $]".
   Qed.
 
+  Lemma share_view_sliceat {𝔄} (lt lt_x: lty 𝔄) px :
+    lty_fold lt_x = lty_fold lt → share_view_bstmt lt → share_view_bstmt lt_x →
+    share_view_stmt (SliceAtLty lt px lt_x).
+  Proof.
+    iIntros (Hf IH IHx bk iv κ m xs ζm q bπ d g g' tid l G E ??? Hl)
+      "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
+    have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
+    cbn [ltype_obownb].
+    iDestruct (llftl_bor_equiv _ _ _
+      (sliceat_bnode_rfn lt lt_x px (ltype_obownb bk true false false iv lt m (lty_pat lt))
+        (ltype_obownb bk true false false iv lt_x m (lty_pat lt_x)) xs ζm q bπ d g tid l)
+      with "Bor") as "Bor".
+    iMod (llftl_sep_split with "LFT Bor") as "[Bk Bor]"; [done|].
+    iMod (llftl_bor_guarded_pers with "LFT Gκ G Bk") as "[G >%Hk]"; [done|].
+    iMod (llftl_bor_freeze with "LFT Bor") as (bπs) "Bor"; [done|].
+    iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
+    iEval (rewrite slice_ty_lfts) in "Incl".
+    iAssert (κ ⊑ ty_lft (lty_fold lt_x))%I as "#InclX"; [by rewrite Hf|].
+    cbn [lty_view].
+    rewrite (sliceat_node_rfn lt lt_x px (lty_view lt κ m (lty_pat lt)) (lty_view lt_x κ m (lty_pat lt_x))
+      xs ζm q).
+    iMod (bor_big_sepL2_share E κ G (m + 2 * d + 3)
+      (λ j x bπ', if decide (j = px_len px 0)
+        then ltype_obownb bk true false false iv lt_x m (lty_pat lt_x) (lty_rfn lt_x x ζm (fcode j ++ q))
+          bπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat)
+        else ltype_obownb bk true false false iv lt m (lty_pat lt) (lty_rfn lt x ζm (fcode j ++ q))
+          bπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat))
+      (λ j x bπ', if decide (j = px_len px 0)
+        then lty_view lt_x κ m (lty_pat lt_x) (lty_rfn lt_x x ζm (fcode j ++ q)) d g' tid
+          (l +ₗ (j * syn_bsize 𝔄)%nat) ∗ lty_sv κ (g' + 1) lt_x x bπ' (l +ₗ (j * syn_bsize 𝔄)%nat)
+        else lty_view lt κ m (lty_pat lt) (lty_rfn lt x ζm (fcode j ++ q)) d g' tid
+          (l +ₗ (j * syn_bsize 𝔄)%nat) ∗ lty_sv κ (g' + 1) lt x bπ' (l +ₗ (j * syn_bsize 𝔄)%nat))%I
+      with "LFT [] Gκ G Bor") as "Upd";
+      [trans lazyE; [apply lazyE_NllftG|done]|done| |].
+    { iIntros "!>" (j x bπ' Hh Hj _ ?) "#Hκ H B". case_decide.
+      - iApply (IHx with "LFT PROPH UNIQ W Hκ InclX H B"); [done..|].
+        apply ptr_valid_range_vsize. apply (ptr_valid_range_elem _ (length xs)); [|done].
+        by eapply lookup_lt_Some.
+      - iApply (IH with "LFT PROPH UNIQ W Hκ Incl H B"); [done..|].
+        apply ptr_valid_range_vsize. apply (ptr_valid_range_elem _ (length xs)); [|done].
+        by eapply lookup_lt_Some. }
+    iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ V] !>". iSplit; [done|].
+    iAssert ([∗ list] j ↦ x; bπ' ∈ xs; bπs, if decide (j = px_len px 0)
+      then lty_view lt_x κ m (lty_pat lt_x) (lty_rfn lt_x x ζm (fcode j ++ q)) d g' tid
+        (l +ₗ (j * syn_bsize 𝔄)%nat)
+      else lty_view lt κ m (lty_pat lt) (lty_rfn lt x ζm (fcode j ++ q)) d g' tid
+        (l +ₗ (j * syn_bsize 𝔄)%nat))%I with "[V]" as "V".
+    { iApply (big_sepL2_mono with "V"). intros j x bπ' _ _. case_decide; by iIntros "[$ _]". }
+    by iDestruct (big_sepL2_const_sepL_l with "V") as "[_ $]".
+  Qed.
+
   Lemma share_view_array {𝔄} n (lt: lty 𝔄) : share_view_bstmt lt → share_view_bstmt (ArrayLty n lt).
   Proof.
     iIntros (IH bk iv κ m xs ζm q bπ d g g' tid l G E ??? Hl) "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
@@ -3446,6 +3559,16 @@ Section lty_share_view4.
       { iIntros "!> !>". cbn [lty_pat]. rewrite (ltype_obownb_asarray bk false false). iSplit; by iIntros "H". }
       iMod (llftl_sep_split with "LFT Bor") as "[Bl _]"; [done|].
       iMod (llftl_bor_guarded_pers with "LFT Gκ G Bl") as "[G >%Hl]"; [done|]. iExFalso. iPureIntro. simpl in Hk. lia.
+    - (* A focused slice place: not at the empty value. *)
+      intros _ xs κ m ζm q bπ d g g' tid l G E Hxs ??. iIntros "#LFT #Gκ G Bor".
+      cbn [ltype_obownb].
+      iDestruct (llftl_bor_equiv _ _ _
+        (sliceat_bnode_rfn ltS ltX pxS (ltype_obownb bk true false false iv ltS m (lty_pat ltS))
+          (ltype_obownb bk true false false iv ltX m (lty_pat ltX)) xs ζm q bπ d g tid l) with "Bor")
+        as "Bor".
+      iMod (llftl_sep_split with "LFT Bor") as "[Bk _]"; [done|].
+      iMod (llftl_bor_guarded_pers with "LFT Gκ G Bk") as "[G >[_ %Hk]]"; [done|].
+      iExFalso. iPureIntro. lia.
   Qed.
 
   Lemma share_view_sshape_nil {iv: bool} {𝔄} bk (lt: lty (sliceₛ 𝔄)) κ m ζm q bπ d g g' tid l G E :
@@ -3644,7 +3767,8 @@ Section lty_share_view4.
         - by destruct Hu as [[] _].
         - by apply Hcpd.
         - by apply Hcpd.
-        - by destruct Hu as [[] _]. }
+        - by destruct Hu as [[] _].
+        - by apply Hcpd. }
       split; [intros s Hs _ ? ?; apply share_view_stmt_bstmt; [by left|by apply (Hst s)]|].
       intros Hc Hw Hn. apply share_view_fstmt_nonleaf; [done|done|]. by apply (Hst wpos_uref).
     - (* An owned pointer. *)
@@ -3767,6 +3891,15 @@ Section lty_share_view4.
     - (* MaybeMoved: not in a view *)
       split; [|by intros []]. intros s Hs _ Hv _. exfalso. destruct Hs as (_ & Hk & _). destruct Hv as (_ & _ & Hn & _). simpl in Hn.
       by destruct (wp_uk s).
+    - (* A focused slice place. *)
+      have Hst : ∀ s, wpos_in s → lty_wfg s (SliceAtLty ltS pxS ltX) →
+          lty_no_opened (SliceAtLty ltS pxS ltX) = true → share_view_stmt (SliceAtLty ltS pxS ltX).
+      { intros s Hs Hw Hn. destruct (lty_wfg_in_sliceat s ltS ltX pxS Hs Hw) as (Hf & HwS & HwX).
+        simpl in Hn. apply andb_true_iff in Hn as [HnS HnX]. destruct (wpos_in_in_nroot s Hs).
+        apply share_view_sliceat; [done|by apply (proj1 IHS (wpos_child s (uk_in (wp_uk s))))|
+          by apply (proj1 IHX (wpos_child s (uk_in (wp_uk s))))]. }
+      split; [intros s Hs _ ? ?; apply share_view_stmt_bstmt; [by left|by apply (Hst s)]|].
+      intros Hc Hw Hn. apply share_view_fstmt_nonleaf; [done|done|]. by apply (Hst wpos_uref).
   Qed.
 
   (** The view of the referent [lt] of a unique borrow ([lty_wfg wpos_uref lt], from the

@@ -1104,6 +1104,11 @@ Section proj_whole.
       have W := IHa (wpos_child s (uk_in (wp_uk s))) ltac:(by rewrite /= Hv) Hw (parray_set ka wa x) ζm (fcode 0 ++ q).
       apply vmagree_struct in W as [_ W]. apply vmagrees_parray in W.
       rewrite parray_to_list_set in W; [|done]. by rewrite array_to_list_parray.
+    - (* SliceAtLty *)
+      destruct Hw as (_ & _ & _ & _ & HwS & _ & HwX). cbn [lty_rfn prfn_wit vmagree].
+      apply Forall2_lookup=> j. rewrite list_lookup_fmap list_lookup_imap.
+      destruct (x !! j) as [i|] eqn:Ej; rewrite Ej /=; constructor.
+      case_decide; [eapply IHX; [|exact HwX]|eapply IHS; [|exact HwS]]; by rewrite /= Hv.
   Qed.
 
   (** Values that agree along [K] ([pctx_agree]), with the same metadata at their structs

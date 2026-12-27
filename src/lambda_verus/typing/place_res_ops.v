@@ -570,6 +570,48 @@ Section view_acc.
     cbn beta. destruct (decide (px_len px 0 = px_len px 0)); [iExact "V"|done].
   Qed.
 
+  (** A big separating conjunction whose element [k] is trivial, with another element at [k]. *)
+  Lemma big_sepL_insert_triv {A} (Φ: nat → A → iProp Σ) (xs: list A) k v :
+    (∀ x, Φ k x ⊣⊢ emp) → ([∗ list] j ↦ x ∈ <[k := v]> xs, Φ j x) ⊣⊢ [∗ list] j ↦ x ∈ xs, Φ j x.
+  Proof.
+    induction xs as [|x xs IH] in k, Φ |- *; intros HΦ; [done|].
+    destruct k as [|k]; simpl; [by rewrite !HΦ|]. f_equiv. by apply (IH (λ j, Φ (S j)) k).
+  Qed.
+
+  (** The focused element of a focused slice node at an [imap] refinement, and the node with
+      another focused element (any value [y'] at the index of the focus, a new child and
+      refinement there, the other elements weakened by [c ⊢ c']). *)
+  Lemma sliceat_node_acc {𝔅 A} px (c cx: prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (f fx: nat → A → prfn 𝔅) (xs: list A) w d g tid l :
+    sliceat_node px c cx (inr (imap (λ j y, if decide (j = px_len px 0) then fx j y else f j y) xs))
+      d g tid l ⊢
+    ⌜px_ok px ∧ px_len px 0 < length xs⌝ ∗
+    cx (fx (px_len px 0) (nth (px_len px 0) xs w)) d g tid (l +ₗ (px_len px 0 * syn_bsize 𝔅)%nat) ∗
+    (∀ (c' cx': prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ) (fx': nat → A → prfn 𝔅)
+        dn gn xs' y', ⌜∀ e tid' l', c e d g tid' l' ⊢ c' e dn gn tid' l'⌝ -∗
+      ⌜xs' = <[px_len px 0 := y']> xs⌝ -∗
+      cx' (fx' (px_len px 0) y') dn gn tid (l +ₗ (px_len px 0 * syn_bsize 𝔅)%nat) -∗
+      sliceat_node px c' cx' (inr (imap (λ j y, if decide (j = px_len px 0) then fx' j y else f j y)
+        xs')) dn gn tid l).
+  Proof.
+    rewrite /sliceat_node /elems_node. iIntros "[[%Hok %Hk] V]". rewrite length_imap in Hk.
+    iDestruct (big_sepL_delete _ _ (px_len px 0) (fx (px_len px 0) (nth (px_len px 0) xs w))
+      with "V") as "[Vk Vs]".
+    { rewrite list_lookup_imap (nth_lookup_lt _ _ w Hk) /=. by case_decide. }
+    cbn beta. destruct (decide (px_len px 0 = px_len px 0)) as [_|]; [|done].
+    iSplit; [done|]. iFrame "Vk". iIntros (c' cx' fx' dn gn xs' y' Hc ->) "Vk".
+    iSplit; [iPureIntro; by rewrite length_imap length_insert|].
+    have Hl' : imap (λ j y, if decide (j = px_len px 0) then fx' j y else f j y)
+      (<[px_len px 0 := y']> xs) !! px_len px 0 = Some (fx' (px_len px 0) y').
+    { rewrite list_lookup_imap list_lookup_insert //=. by case_decide. }
+    iEval (rewrite (big_sepL_delete _ _ _ _ Hl')).
+    cbn beta. destruct (decide (px_len px 0 = px_len px 0)) as [_|]; [|done]. iFrame "Vk".
+    rewrite !big_sepL_imap' big_sepL_insert_triv; last first.
+    { intros ?. cbn beta. by destruct (decide (px_len px 0 = px_len px 0)). }
+    iApply (big_sepL_mono with "Vs"). intros j y _. cbn beta.
+    destruct (decide (j = px_len px 0)); [done|]. apply Hc.
+  Qed.
+
   Lemma view_pctx_umsep_pure {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r
       x ζm q d g tid l :
     prfn_lshape lt r →
@@ -759,6 +801,15 @@ Section view_acc.
           !smask_arr_split /R1 /R0 IHa //.
       + intros π. by rewrite !prfn_den_arr_split IHb.
       + by rewrite !prfn_pmeta_slice !length_arr_split.
+    - (* the focused element of a slice *)
+      split_and!.
+      + intros n π. rewrite !prfn_bmask_slice /smask. f_equal. apply list_eq=> j.
+        rewrite !list_lookup_imap. destruct ((x: list (~~𝔄s)) !! j) as [y|]; [|done].
+        cbn [fmap option_fmap option_map]. case_decide; [|done].
+        destruct (IH y (fcode j ++ q) r r' Hsw Hpm Hm Hd) as (IHa & _ & _). by rewrite IHa.
+      + intros π. cbn [prfn_den]. rewrite !fmap_imap. apply imap_ext=> j y _. cbn beta. case_decide; [|done].
+        destruct (IH y (fcode j ++ q) r r' Hsw Hpm Hm Hd) as (_ & IHb & _). apply IHb.
+      + by rewrite !prfn_pmeta_slice !length_imap.
   Qed.
 
   (** ** Byte facts through a context *)
@@ -1954,6 +2005,27 @@ Section view_acc.
           [|apply lty_rshape_array|by apply pctx_rfn_lshape].
         iSplit; [done|]. iApply ("Cl" with "[//] [//] [//] [//] [//] [%] [//] [//] [%] Gfb GBf V'"); [lia|].
         simpl in Hval |- *. by rewrite syn_bsize_array -Hl.
+    - (* The focused element of a slice. *)
+      iDestruct (sliceat_node_acc _ _ _ _ _ _ wS with "V") as "([%Hok %Hk] & Vk & Clk)".
+      iDestruct (IH with "GR Vk") as (dh gh) "(% & Vh & Gs & Cl)"; [done..|].
+      iExists dh, gh. iFrame "Vh". iSplit; [iPureIntro; naive_solver|].
+      iSplitL "Gs"; [iFrame "Gs"; iPureIntro; naive_solver|]. iSplit.
+      + iDestruct "Cl" as "[Cl _]".
+        iIntros (lt' p' r' dh' gh' dn gn Hsz Hf Hb Hpm Hlsh' Hle Heq) "V'".
+        iApply ("Clk" $! _ _ _ _ _ _ (nth (px_len pxS 0) x wS) with "[%] [%] [Cl V']").
+        * intros e tid' l'. apply lty_view_depth_mono; lia.
+        * by rewrite list_insert_nth_id.
+        * iApply ("Cl" with "[//] [//] [//] [//] [//] [%] [//] V'"); lia.
+      + iDestruct "Cl" as "[_ Cl]".
+        iIntros (lt' p' r' dh' gh' dn gn fb Hsz Hf Hb Hpm Hlsh' Hle Hbok Hpm0 Hval) "#Gfb #GBf V'".
+        iApply ("Clk" with "[%] [%] [Cl V']").
+        * intros e tid' l'. apply lty_view_depth_mono; lia.
+        * done.
+        * iApply ("Cl" with "[//] [//] [//] [//] [//] [%] [//] [//] [%] Gfb GBf V'"); [lia|].
+          simpl in Hval.
+          have Hv : ptr_valid_range (l +ₗ (px_len pxS 0 * syn_bsize 𝔄s)%nat) (syn_bsize 𝔄s).
+          { eapply ptr_valid_range_shift; [exact Hval|]. nia. }
+          rewrite syn_vbsize_sized; [exact Hv|]. exact (ptr_valid_range_sized _ _ Hv).
   Qed.
 
   (** [view_pctx_acc_gen] with closers at a hole of the same [lty_tokleafb] at the whole
@@ -2138,8 +2210,10 @@ Section view_acc.
       iPureIntro. by apply H.
     - iDestruct (sliceat_node_at _ _ _ _ _ _ wS with "V") as "[[%Hok %Hk] V]". rewrite /pat_nth /=.
       iIntros ((_ & _ & Hin)). iDestruct (IH with "V") as %H; [done..| |].
-      { rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_shift; [exact Hl|]. simpl.
-        rewrite -Nat.mul_succ_l. apply Nat.mul_le_mono_r. exact Hk. }
+      { have Hv : ptr_valid_range (l +ₗ (px_len pxS 0 * syn_bsize 𝔄s)%nat) (syn_bsize 𝔄s).
+        { eapply ptr_valid_range_shift; [exact Hl|]. simpl.
+          rewrite -Nat.mul_succ_l. apply Nat.mul_le_mono_r. exact Hk. }
+        rewrite syn_vbsize_sized; [exact Hv|]. exact (ptr_valid_range_sized _ _ Hv). }
       iPureIntro. by apply H.
   Qed.
 
@@ -3850,6 +3924,15 @@ Section den.
       rewrite parray_set_array_to_list !prfn_den_arr_split. f_equal.
       apply IH; [done..| |done|done].
       intros Hr. destruct (Hreg Hr) as (n & [_ Hf] & Hs & Hms). by eexists.
+    - (* the focused element of a slice *)
+      destruct Hin as (Hok & Hk & Hin). cbn [pctx_rfn pctx_bset pctx_get] in *.
+      cbn [prfn_den]. apply list_eq=> j. rewrite !list_lookup_fmap !list_lookup_imap.
+      destruct (decide (j = px_len pxS 0)) as [->|Hj].
+      + rewrite list_lookup_insert // (nth_lookup_lt x _ wS Hk). cbn [fmap option_fmap option_map].
+        destruct (decide (px_len pxS 0 = px_len pxS 0)) as [_|]; [|done]. f_equal.
+        apply IH; [done..| |done|done].
+        intros Hr. destruct (Hreg Hr) as (n & [_ Hf] & Hs & Hms). by eexists.
+      + by rewrite list_lookup_insert_ne.
   Qed.
 End den.
 

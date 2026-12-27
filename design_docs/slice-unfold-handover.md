@@ -13,7 +13,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 0 | audit, re-check of both designs against d7f05d15, this handover | done |
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
-| 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | in progress on `slice-unfold-wip` (does not build): all `.vos` build; the proofs up to `place_resolve.v` pass; focus/unfocus rules in `slice_focus_place.v`; remaining proofs listed in "Next steps" |
+| 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
 | 4 | D3 (a), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10) | not started |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice` | not started |
 | 6 | boxes in elements | not started |
@@ -147,6 +147,8 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `lty_excl (SliceAtLty lt px lt_x)`, `pctx_excl (PSliceAt …)` | the focused element's exclusive bytes at its offset (as `PConcatR`), not the plan's `[]` | new item (case of a new constructor; orchestrator decision (a), 2026-12-27; revisit in stage 4) |
 | `lty_vin (SliceAtLty lt px lt_x)`, `lty_mfreeb (SliceAtLty _ _ _)` | `lty_vin` also records `lty_fold lt_x = lty_fold lt` (as `ConcatLty`); `lty_mfreeb` is `false` (unfocus before free) | new items (cases of a new constructor; internal) |
 | `type_vplace_slice_focus_path_instr`, `type_vplace_slice_focus_const_instr`, `type_vplace_slice_unfocus_instr` (and `ghost_*`) | new rules (stage 3: elements without blocked leaves and receipts) | new items |
+| `type_vplace_asslice_focus_path_instr`, `type_vplace_asslice_focus_const_instr`, `type_vplace_asslice_unfocus_instr` (and `ghost_*`) | new rules (the same at the slice place of an array) | new items |
+| `lty_sbl (SliceAtLty lt1 _ lt2)` | `lty_sbl lt1 ⊓ lty_sbl lt2` (as `ConcatLty`) | new item (case of a new constructor; internal) |
 | focus, unfocus, absorb, share-absorb, column freeze, column unblock, element-wise conversions, `ArrayLty ⇄ SliceLty`, generalized split/join, column box/enum/uniq/union conversions, column give-up | new rules | new items (M§3.4, E§3–7) |
 | `lty_rfn (UniqBlocked)`, `oplace_blk_fin`, `vplace_blk_fin` (and `_finb`), `blk_lookup` use | a default (current value) at paths without an entry; the unblock conclusions strengthen vacuously | approved (D3 (a)) |
 | `lty_rshape (UniqBlocked)` | new shape (`PlaceIn` or prophetic) | approved (D3 (a)) |
@@ -578,40 +580,37 @@ element (`lty_wfg` of the focused element `lt_x` allows it). Options:
 
 ## Next steps
 
-Stage 3, continuing on `slice-unfold-wip` (state of 2026-12-27): **all `.vos` build** (`make -j16
-vos`), with the `PSliceAt`/`SliceAtLty` cases of every fixpoint. The proofs pass on /tmp copies
-(`~/vb-scratch/dt/allerr.py`) up to `place_resolve.v` and in `vplace.v`, `place_ghost.v`,
-`place_own.v`, `place_shr.v`, `bown_frepr.v`, `place_raw.v`, `place_write.v`, `place_pshr.v`,
-`place_read.v`, `place_view.v`, `place_slice.v`, `place_share_comp.v`, `slice_elem_place.v`,
-`slice_focus_place.v`. The intro patterns are extended (lty inductions end in
-`|𝔄 ltS pxS ltX IHS IHX`, pctx inductions in `|𝔅 𝔄s ltS0 pxS wS K IH`, 14-branch `destruct K`
-in `…|Ba Aa ka Hka tya wa Ka|]`). The remaining failing proofs known:
-- `place_res_ops.v`: `pctx_rfn_ext` (as `PElem`, with `imap_ext` + `case_decide`),
-  `view_pctx_acc_gen` (the closing wands rebuild the focused node: `sliceat_node` with the new
-  element, `big_sepL_insert_acc`), the `PSliceAt` case of `view_pctx_valid_pure` (line 2141: the
-  element type is not known to be sized there; check the goal), `pctx_rfn_den_unblock`; the helper
-  `sliceat_node_at` (the focused element of a `sliceat_node` at an `imap` refinement) gives
-  the other view lemmas (`view_pctx_umsep_pure`, `view_pctx_dfits_pure` pass);
-- `place_res_view.v`: `lty_view_depth_mono` (a `sliceat_node` monotonicity, as
-  `slice_node_mono`), `lty_view_guard_proph` (as the `SliceLty` case with
-  `elems_view_guard_proph` and a `decide` per element), lines 1320/1324 (a goal-selector list),
-  `share_view_sshape_nil_gen`, line 3647 (a bullet structure);
-- `place_fat.v`: line 1867 (a goal-selector list needs one more entry),
-  `pctx_obgownb_xunseen_bk`; `place_puniq.v`: `pctx_ptrs_hvalid`; `place_proj_rules.v`:
-  `lty_rfn_wit_vmagree`.
-Then the later files (the `make -k vok` run stopped at their first errors; rerun it), and the
-examples: `slice_focus_place.v` (new, after `slice_elem_place.v`; its proofs pass) has
-`type_vplace_slice_focus_path_instr`, `type_vplace_slice_focus_const_instr`,
-`type_vplace_slice_unfocus_instr` (and `ghost_*`), at a slice-typed hole of any `K` with
-`PctxNoRes K`, `pctx_hnsl K`, at the hole of concatenation steps `Ks`, for elements with
-`lty_colok false lte`, no blocked leaves and no receipts (**internal choice:** the focus needs
-`∀ e mm, lty_ncol lte e mm = 0` in stage 3, so no receipts are minted; stage 4 drops it and mints
-the `lty_ncol lt` receipts of the copy with the `Skip`s). Not done yet: the focus at the slice place
-of an array (`AsSliceLty`, via `vhole_conv_asslice_rfn`). A draft of the two examples (`a[k].1
-+= 1` in `Box<[(u64, u64)]>` and `&mut [(u64, u64)]`, file `examples/slice_focus.v`) is in
-`~/vb-scratch/su/slice_focus_example_draft.v` (not committed; the final specification step is
-still open). Manifest `@check` entries for the three rules and `!assumptions` lines for the
-examples are still to be added. Then stage 4.
+Stage 3 is done (clean `make -j16 vos && make -j16 vok`, on `slice-unfold`); see "Stage 3: state"
+below the table of printed changes. Next: stage 4 (D3 (a), D4 filter, column unblock, D6 (a)
+fact, absorb, column freeze; see the staged plan), which must also revisit the stage-3 internal
+choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_excl` of
+`SliceAtLty` counts only the focused element).
+
+### Stage 3: last round (done)
+
+- `place_res_ops.v`: the `PSliceAt` cases of `pctx_rfn_ext`, `view_pctx_acc_gen`,
+  `view_pctx_valid_pure`, `pctx_rfn_den_unblock`; helpers `big_sepL_insert_triv` and
+  `sliceat_node_acc` (the focused element of a `sliceat_node` at an `imap` refinement and the
+  node rebuilt with another focused element at `<[k := y']> xs`, the other elements weakened).
+- `place_res_view.v`: `sliceat_node_rfn`, `sliceat_bnode_rfn`, `lty_wfg_in_sliceat` (inside a
+  referent the focused element has the folded type of the others, from `lty_uknode`),
+  `share_view_sliceat` (the share view of a focused slice place, element-wise as
+  `share_view_slice`), the `SliceAtLty` cases of `lty_view_depth_mono`, `lty_view_guard_proph`,
+  `share_view_sshape_nil_gen`, `lty_share_view_gen`. **Cases of a new constructor (internal):**
+  `lty_vsize (SliceAtLty _ _ _) = syn_vbsize x` (as `SliceLty`); printed `lty_sbl (SliceAtLty
+  lt1 _ lt2) = lty_sbl lt1 ⊓ lty_sbl lt2` (as `ConcatLty`; the focused element may hold
+  shared-blocked leaves).
+- `place_fat.v`, `place_puniq.v`, `place_proj_rules.v`: the `PSliceAt`/`SliceAtLty` cases.
+- `slice_focus_place.v`: the focus at the slice place of an array (new items):
+  `type_vplace_asslice_focus_path_instr`, `type_vplace_asslice_focus_const_instr`,
+  `type_vplace_asslice_unfocus_instr` (and `ghost_*`), at `AsSliceLty n ty (pctx_plug Ks
+  (SliceLty lte))` at any hole, by `vhole_conv_asslice` (no `Sized` premise: the array gives it).
+- `examples/slice_focus.v` (new; `!assumptions` lines in setup.txt): `incr_snd` (`b[k].1 += 1` at
+  a run-time `k` in a `Box<[(u64, u64)]>`) and `incr_snd_uniq` (the same in the referent of a
+  `&mut [(u64, u64)]`, `Uniq` mode): the elements unfolded, the element `k` focused, its field
+  read and written at the place `PEIndex`, unfocused, folded back.
+- Manifest: `@check` entries for the focus/unfocus rules (slice-typed hole and slice place of an
+  array); the `place_expr` description names `Index`.
 
 Typical `PSliceAt` case: as `PElem`/`PConcatR` with the hole at `nth (px_len px 0) xs w` (helpers in `lpath.v`,
 `bmask_plug.v`, `pctx_tree.v`, `pctx_acc.v`, `place_res_ops.v` `sliceat_node_at`), `imap_ext` +
