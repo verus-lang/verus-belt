@@ -127,7 +127,7 @@ Section pctx_retype.
     pctx_obgown o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
     ⌜pctx_in_region K → ∀ π, length (bt_bytes (tπ π)) = syn_bsize 𝔄⌝.
   Proof.
-    destruct K as [|? ? ? ? L u lb K la| | | | | | | | | | | |Ba Aa ka Hka tya wa Ka]; simpl; intros Hns Hh; try done;
+    destruct K as [|? ? ? ? L u lb K la| | | | | | | | | | | |Ba Aa ka Hka tya wa Ka| ]; simpl; intros Hns Hh; try done;
       try (iIntros "_"; by iPureIntro).
     - iIntros ([-> _]). iPureIntro. intros _. by apply Hh.
     - destruct u; [done|]. iIntros "(%tπsb & %tπk & %tπsa & %bs & %Htπ & _ & _ & _ & _ & P)".

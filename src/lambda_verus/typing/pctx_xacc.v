@@ -535,6 +535,7 @@ Section xframe.
     | @PUnionF _ _ _ 𝔄l UL _ _ i _ K => union_offset UL 𝔄l i + pctx_hoffset K
     | POpened _ _ _ K | PConcatL K _ _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_hoffset K
     | @PConcatR _ _ _ 𝔄' _ K px => px_len px 0 * syn_bsize 𝔄' + pctx_hoffset K
+    | @PSliceAt _ _ _ 𝔄' _ px _ K => px_len px 0 * syn_bsize 𝔄' + pctx_hoffset K
     end%nat.
 
   Lemma pctx_hole_offset_hoffset {𝔅 𝔄} (K: pctx 𝔅 𝔄) x :
@@ -559,7 +560,7 @@ Section xframe.
         (∀ j, j < n → (pctx_hoffset K + j)%nat ∉ pctx_excl K []) ∧ pctx_xfree K n
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
     | GPField _ _ _ K _ | PSum _ _ _ _ K | POpened _ _ _ K | PConcatL K _ _ | PConcatR _ K _
-    | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_xfree K n
+    | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_xfree K n
     end.
 
   (** The fits of [pctx_xfree]. *)
@@ -569,7 +570,7 @@ Section xframe.
     | @PUnionF _ _ _ 𝔄l UL _ _ i _ K => (pctx_hoffset K + n ≤ syn_bsize (𝔄l !!ₗ i))%nat ∧ pctx_ufit K n
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
     | GPField _ _ _ K _ | PSum _ _ _ _ K | POpened _ _ _ K | PConcatL K _ _ | PConcatR _ K _
-    | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_ufit K n
+    | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_ufit K n
     end.
 
   Lemma pctx_xfree_ufit {𝔅 𝔄} (K: pctx 𝔅 𝔄) n : pctx_xfree K n → pctx_ufit K n.
