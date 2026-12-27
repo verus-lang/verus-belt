@@ -492,6 +492,18 @@ On `slice-unfold-wip` only (`slice-unfold` is at the end of stage 2):
 
 ## Next steps
 
+Stage 3, continuing on `slice-unfold-wip` (at the commit that adds this paragraph): `place_expr.v`,
+`lpath.v`, `lty_wf.v`, `bown_obs.v` pass on /tmp copies and their `.vos` are built; next are the
+files in build order (73 files depend on `lpath.v`): `bmask_plug.v` (failing: the `induction K
+as [...]` patterns at lines 688, 806, 909, 1329 need a 15th branch for `PSliceAt`, and
+`pctx_hole_offset_bset` (884) a case), then `pctx_tree.v`, `pctx_retype.v`, `pctx_acc.v`,
+`pctx_xacc.v`, `vplace.v`, `place_own.v`, … A typical `PSliceAt` case: as `PElem`/`PConcatR`
+with the hole at `nth (px_len px 0) xs w` (helpers in `lpath.v`), `imap_ext` +
+`case_decide` for refinements, `big_sepL2_delete` for the siblings of `pctx_obgownb`. When a
+`decide` sits under the `λ j` of an element child, `cbn beta` first (else `case_decide` and
+`destruct (decide …)` do not see it). After stage 3's files: focus/unfocus rules, the
+examples, then stage 4.
+
 Stage 3 per the staged plan (`SliceAtLty`, `PSliceAt`, `PEIndex`, focus, unfocus), see
 "Stage 3: plan" below once started. The optional split-part version of the element-wise rules
 (at the hole of concatenation steps `Ks`: `rfn_conv` through `ConcatLty`, `Forall2` on
