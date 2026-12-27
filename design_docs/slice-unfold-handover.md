@@ -452,6 +452,27 @@ On `slice-unfold-wip` only (`slice-unfold` is at the end of stage 2):
   `destruct (decide _)` (IH `IHX` at the focused element, `IHS` elsewhere), or for lemmas that
   move resources of the focused element only, `sliceat_bnode_sep`.
 - Pitfall: `||` in an intro pattern is the `||` token; write `| |`.
+- `lpath.v`: the proofs of the `SliceAtLty` cases pass (`lty_rfn_sshape_gen`,
+  `lty_rfn_rpshape_gen`, `lty_uniq_bor_ok_unone`). The step `PSliceAt lt px w K` (last
+  constructor of `pctx`) and its cases in every `pctx` fixpoint: `pctx_get`/`pctx_set`/
+  `pctx_reset`/`pctx_bget` at `nth (px_len px 0) xs w` (`pctx_set`, `pctx_bset`: `<[k := …]>`),
+  `pctx_path` at `fcode k ++ q`, `pctx_in` (`px_ok`, `k < length`), `pctx_thin_ptr` and
+  `pctx_hole_offset` at `k * syn_bsize 𝔄`, `pctx_rfn` (`imap`, as `lty_rfn` of `SliceAtLty`),
+  `pctx_pat` (`PatStruct [lty_pat lt; _]`), `pctx_nrc = lty_ncol lt + pctx_nrc K`,
+  `pctx_excl = []` (as `lty_excl`), `pctx_nend`/`pctx_mokb`: `px_end px = false`,
+  `pctx_pclosed`: `px_closed px`, `pctx_sstep = True`, `pctx_no_sum = False`, `pctx_okeys`
+  (the pattern of the siblings), `pctx_otoks K`, `pctx_ctx` (`concatr_ctx false` unless
+  `px_end`), `pctx_place` (`PEIndex px (syn_bsize 𝔄) r`), `pctx_obgownb` (the siblings
+  `[∗ list] j ↦ x; tπj ∈ xs; tπs, if decide (j = k) then emp else ltype_obownb bk true false
+  false iv lt …`, as `big_sepL2_delete` gives, and the hole at `tπs !! k`); instances
+  `PctxSwf`, `PctxNoShr`, `PctxOwnedPath`, `PctxSized` (`Sized` of the element, as `PElem`).
+- `place_expr.v` (all proofs pass): `PEIndex px sz p` (last constructor), MiniRust's `Index`
+  (`@minirust` permalink at 063d7841 in its comment): thin, at `+ px_len px 0 * sz` (the
+  `PESubR` address program, `px_expr`; junk `pe_place_a p` at `EndLength`), `pe_wp` with
+  `⌜px_closed px ∧ px_end px = false⌝` and `px_ok`. **Deviation (recorded in
+  minirust-ops.md, "Index places"; the user is asked whether to keep it):** no bounds check (the
+  focus rule's `i < length` keeps typed programs in bounds); a check can be added in `pe_wp`
+  at the flag `true` (the metadata of the slice), as `PESubR` reads it.
 
 ## Next steps
 

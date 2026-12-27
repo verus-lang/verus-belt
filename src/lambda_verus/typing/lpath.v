@@ -531,6 +531,7 @@ Section lty_rfn.
     - simpl in IH1, IH2 |- *. intros [H1 H2] xs ζm q. split; [done|].
       rewrite length_app (proj2 (IH1 H1 _ _ _)) (proj2 (IH2 H2 _ _ _)) -length_app take_drop //.
     - intros _ xs ζm q. split; [done|]. apply length_arr_rfn.
+    - intros _ xs ζm q. split; [done|]. by rewrite /= length_imap.
   Qed.
 
   Lemma lty_rfn_sshape {𝔄} (lt: lty (sliceₛ 𝔄)) xs ζm q :
@@ -567,6 +568,7 @@ Section lty_rfn.
     - simpl in IH1, IH2 |- *. intros [H1 H2] xs ζm q. split; [done|].
       rewrite length_app (proj2 (IH1 H1 _ _ _)) (proj2 (IH2 H2 _ _ _)) -length_app take_drop //.
     - intros _ xs ζm q. split; [done|]. apply length_arr_rfn.
+    - intros _ xs ζm q. split; [done|]. by rewrite /= length_imap.
   Qed.
 
   Lemma length_lty_rfn_rpshape {𝔄} (lt: lty (sliceₛ 𝔄)) xs ζm q :
@@ -978,7 +980,11 @@ Section pctx.
      default array value, used by [pctx_get] for slices of other lengths, which are not
      owned. *)
   | PAsArray {𝔅 𝔄} (k: nat) `{!ArrayLen k} (ty: type 𝔄) (w: ~~(arrayₛ k 𝔄))
-      (K: pctx 𝔅 (arrayₛ k 𝔄)) : pctx 𝔅 (sliceₛ 𝔄).
+      (K: pctx 𝔅 (arrayₛ k 𝔄)) : pctx 𝔅 (sliceₛ 𝔄)
+  (* The focused element [px_len px 0] of a slice place whose other elements are at [lt]
+     ([SliceAtLty]); [w] is a default value of the element, used by [pctx_get] for slices
+     without that element, which are not owned. *)
+  | PSliceAt {𝔅 𝔄} (lt: lty 𝔄) (px: plen) (w: ~~𝔄) (K: pctx 𝔅 𝔄) : pctx 𝔅 (sliceₛ 𝔄).
 
   Notation POwn n K := (GPOwn false n K).
   Notation PLocal n K := (GPOwn true n K).
@@ -1005,6 +1011,7 @@ Section pctx.
         (hlist_set os i (Some (pctx_plug K lt)))
     | POpened ty κo κl K => λ lt, OpenedLty (pctx_plug K lt) ty κo κl
     | PAsArray k ty w K => λ lt, AsArrayLty k ty w (pctx_plug K lt)
+    | PSliceAt lt0 px _ K => λ lt, SliceAtLty lt0 px (pctx_plug K lt)
     end.
 
   Fixpoint pctx_get {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔅 :=
@@ -1023,6 +1030,7 @@ Section pctx.
     | PUnionF _ _ _ i w K => λ x, pctx_get K (union_get i x w)
     | POpened _ _ _ K => pctx_get K
     | PAsArray k _ w K => λ xs, pctx_get K (parray_set k w xs)
+    | PSliceAt _ px w K => λ xs, pctx_get K (nth (px_len px 0) xs w)
     end.
 
   Fixpoint pctx_set {𝔅 𝔄} (K: pctx 𝔅 𝔄) : ~~𝔄 → ~~𝔅 → ~~𝔄 :=
@@ -1043,6 +1051,7 @@ Section pctx.
     | POpened _ _ _ K => pctx_set K
     | PAsArray k _ w K => λ xs y,
         take (length xs) (array_to_list (pctx_set K (parray_set k w xs) y)) ++ drop k xs
+    | PSliceAt _ px w K => λ xs y, <[px_len px 0 := pctx_set K (nth (px_len px 0) xs w) y]> xs
     end.
 
   (** The path of the hole, from a place at path [q]. *)
@@ -1057,6 +1066,7 @@ Section pctx.
     | PConcatL K _ _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_path K (fcode 0 ++ q)
     | PConcatR _ K _ => pctx_path K (fcode 1 ++ q)
     | POpened _ _ _ K => pctx_path K q
+    | PSliceAt _ px _ K => pctx_path K (fcode (px_len px 0) ++ q)
     end.
 
   (** The size of the place, for a hole of size [n]. *)
@@ -1069,7 +1079,8 @@ Section pctx.
     | @PSum _ 𝔄l EL _ _ _ _ => enum_size EL 𝔄l
     | @PUnionF _ 𝔄l UL _ _ _ _ _ => union_size UL 𝔄l
     | @PUniq _ 𝔄' _ _ | @PResUniq _ 𝔄' _ _ => syn_bsize (uniq_borₛ 𝔄')
-    | @PConcatL _ 𝔄' _ _ _ | @PConcatR _ 𝔄' _ _ _ | @PElem _ 𝔄' _ _ => syn_bsize (sliceₛ 𝔄')
+    | @PConcatL _ 𝔄' _ _ _ | @PConcatR _ 𝔄' _ _ _ | @PElem _ 𝔄' _ _ | @PSliceAt _ 𝔄' _ _ _ _ =>
+        syn_bsize (sliceₛ 𝔄')
     | @PAsSlice _ 𝔄' n _ _ _ => syn_bsize (arrayₛ n 𝔄')
     | @POpened _ 𝔄' _ _ _ _ => syn_bsize 𝔄'
     | @PAsArray _ 𝔄' _ _ _ _ _ => syn_bsize (sliceₛ 𝔄')
@@ -1079,7 +1090,7 @@ Section pctx.
       see [pctx_swf]). *)
   Fixpoint pctx_sstep {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
     match K with
-    | PConcatL _ _ _ | PConcatR _ _ _ | PElem _ _ | PAsArray _ _ _ _ => True
+    | PConcatL _ _ _ | PConcatR _ _ _ | PElem _ _ | PAsArray _ _ _ _ | PSliceAt _ _ _ _ => True
     | POpened _ _ _ K => pctx_sstep K
     | _ => False
     end.
@@ -1093,7 +1104,7 @@ Section pctx.
     | GPField _ u _ K _ => if u then False else pctx_no_sum K
     | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_no_sum K
     | PSum _ _ _ _ _ | PUnionF _ _ _ _ _ _ | PConcatL _ _ _ | PConcatR _ _ _ | PElem _ _ | PAsSlice _ _ _
-    | PAsArray _ _ _ _ => False
+    | PAsArray _ _ _ _ | PSliceAt _ _ _ _ => False
     (* Nor in an opened node (whose folded type is fixed). *)
     | POpened _ _ _ _ => False
     end.
@@ -1108,7 +1119,7 @@ Section pctx.
     match K with
     | PHole => True
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K
-    | PElem _ K | POpened _ _ _ K | PUnionF _ _ _ _ _ K => pctx_swf K
+    | PElem _ K | POpened _ _ _ K | PUnionF _ _ _ _ _ K | PSliceAt _ _ _ K => pctx_swf K
     | PConcatL K r _ => pctx_sstep K ∧ lty_pshape r ∧ pctx_swf K
     | PConcatR l K _ => lty_pshape l ∧ pctx_sstep K ∧ pctx_swf K
     | PAsSlice _ _ K => pctx_sstep K ∧ pctx_swf K
@@ -1120,7 +1131,8 @@ Section pctx.
     match K with
     | PHole => true
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
-    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K => pctx_no_shr K
+    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_no_shr K
     | PUniq _ K => pctx_no_shr K
     | PShr _ _ | PResUniq _ _ => false
     end.
@@ -1133,7 +1145,8 @@ Section pctx.
     match K with
     | PHole | PShr _ _ => true
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
-    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K => pctx_no_res K
+    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_no_res K
     | PUniq _ K => pctx_no_res K
     | PResUniq _ _ => false
     end.
@@ -1144,7 +1157,7 @@ Section pctx.
     match K with
     | PHole => true
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
-    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_owned K
+    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_owned K
     (* An opened node is only below a unique borrow. *)
     | PUniq _ _ | PShr _ _ | PResUniq _ _ | POpened _ _ _ _ => false
     end.
@@ -1161,7 +1174,7 @@ Section pctx.
     match K with
     | PHole => b
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
-    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_gmovable K b
+    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_gmovable K b
     | PUniq _ K => pctx_gmovable K false
     | POpened _ _ _ K => pctx_gmovable K true
     | PShr _ _ | PResUniq _ _ => false
@@ -1177,7 +1190,7 @@ Section pctx.
     | PHole => k
     | GPField _ u _ K la => pctx_gukpos K (uk_field k u (hnilb la))
     | GPOwn _ _ K => pctx_gukpos K (uk_own k)
-    | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K => pctx_gukpos K (uk_in k)
+    | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PSliceAt _ _ _ K => pctx_gukpos K (uk_in k)
     | PUniq _ K | PResUniq _ K => pctx_gukpos K URoot
     | PShr _ K => pctx_gukpos K UNone
     | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K => pctx_gukpos K (uk_slice k)
@@ -1194,7 +1207,8 @@ Section pctx.
     match K with
     | PHole | PShr _ _ => λ _, True
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PResUniq _ K
-    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K => pctx_uok K
+    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_uok K
     | PUniq _ K => λ lt, lty_uok URoot (pctx_plug K lt) ∧ pctx_uok K lt
     end.
   (** It follows from the well-formedness of the place ([pctx_uok_of_wf] in
@@ -1220,6 +1234,7 @@ Section pctx.
     - intros [_ H]. split; [done|]. by eapply IHa.
     - intros [_ H]. split; [done|]. revert H. rewrite !foldr_and_hcmap !HForall_hlookup_iff.
       intros H j. exact (HForall_hlookup _ _ j IHs _ (H j)).
+    - intros [_ [HS HX]]. split; [done|]. split; [by eapply IHS|by eapply IHX].
   Qed.
 
   (** At an owned position, the byte observation is the fold condition. *)
@@ -1242,6 +1257,7 @@ Section pctx.
     - intros [_ H]. split; [done|]. by apply IHa.
     - intros [_ H]. split; [done|]. revert H. rewrite !foldr_and_hcmap !HForall_hlookup_iff.
       intros H j. by apply (HForall_hlookup _ _ j IHs), H.
+    - intros [_ [HS HX]]. split; [done|]. split; [by apply IHS|by apply IHX].
   Qed.
 
   Lemma lty_uok_unone {𝔄} (lt: lty 𝔄) k : lty_uok k lt → lty_uok UNone lt.
@@ -1264,6 +1280,7 @@ Section pctx.
     - intros [_ H]. split; [done|]. by eapply IHa.
     - intros [_ H]. split; [done|]. revert H. rewrite !foldr_and_hcmap !HForall_hlookup_iff.
       intros H j. exact (HForall_hlookup _ _ j IHs _ (H j)).
+    - intros [_ [HS HX]]. split; [done|]. split; [by eapply IHS|by eapply IHX].
   Qed.
 
   (** [K] has no split at [EndLength] and no tail of a trait-object kind ([syn_kind] [MKVtable])
@@ -1272,7 +1289,7 @@ Section pctx.
   Fixpoint pctx_nend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
     match K with
     | PHole | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
-    | PConcatL K _ px | PConcatR _ K px => px_end px = false ∧ pctx_nend K
+    | PConcatL K _ px | PConcatR _ K px | PSliceAt _ px _ K => px_end px = false ∧ pctx_nend K
     | @GPField _ _ 𝔄 _ _ u _ K la => ¬ (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable)) ∧ pctx_nend K
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PAsSlice _ _ K
     | POpened _ _ _ K | PAsArray _ _ _ K => pctx_nend K
@@ -1289,7 +1306,7 @@ Section pctx.
     | PUnionF _ _ _ _ _ K => pctx_nend K ∧ pctx_tpmok K
     | GPOwn _ _ K | PSum _ _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
-    | PAsArray _ _ _ K => pctx_tpmok K
+    | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_tpmok K
     end.
 
   (** The value [x] is of the variants of the sums of [K], has the valid entries of the valid
@@ -1313,6 +1330,7 @@ Section pctx.
     | PElem w K => λ xs, length xs = 1 ∧ pctx_in K (hd w xs)
     | PAsSlice _ _ K => λ xs, pctx_sstep K ∧ pctx_in K (array_to_list xs)
     | PAsArray k _ w K => λ xs, length xs = k ∧ pctx_in K (parray_set k w xs)
+    | PSliceAt _ px w K => λ xs, px_ok px ∧ px_len px 0 < length xs ∧ pctx_in K (nth (px_len px 0) xs w)
     end.
 
   (** The location of the hole (of size [n]), in a place at [l] with value [x]. *)
@@ -1336,6 +1354,8 @@ Section pctx.
     | PElem w K => λ xs l, pctx_thin_ptr K n (hd w xs) l
     | PAsSlice _ _ K => λ xs l, pctx_thin_ptr K n (array_to_list xs) l
     | PAsArray k _ w K => λ xs l, pctx_thin_ptr K n (parray_set k w xs) l
+    | @PSliceAt _ 𝔄' _ px w K => λ xs l,
+        pctx_thin_ptr K n (nth (px_len px 0) xs w) (l +ₗ (px_len px 0 * syn_bsize 𝔄')%nat)
     end.
 
   (** The number of laters of the hole, in a place with [m] laters. (Only meaningful
@@ -1344,7 +1364,8 @@ Section pctx.
     match K with
     | PHole => m
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_mode K m
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_mode K m
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_mode K m
     | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_mode K (m + 1)
     end.
 
@@ -1353,7 +1374,8 @@ Section pctx.
     match K with
     | PHole => d
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_depth K d
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_depth K d
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_depth K d
     | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_depth K (pred d)
     end.
 
@@ -1372,6 +1394,7 @@ Section pctx.
     | PConcatL K r _ => PatStruct [pctx_pat K p; lty_pat r]
     | PConcatR l K _ => PatStruct [lty_pat l; pctx_pat K p]
     | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => PatStruct [pctx_pat K p]
+    | PSliceAt lt0 _ _ K => PatStruct [lty_pat lt0; pctx_pat K p]
     end.
 
   (** The refinement of the place (at path [q], with current value [x] and blocking
@@ -1422,6 +1445,10 @@ Section pctx.
        [lty_rfn]. *)
     | PAsArray k _ w K => λ xs ζm q r,
         inr (arr_rfn k xs (pctx_rfn K (parray_set k w xs) ζm (fcode 0 ++ q) r))
+    (* The focused element at the path of the element, as in [lty_rfn]. *)
+    | PSliceAt lt0 px _ K => λ xs ζm q r,
+        inr (imap (λ j x, if decide (j = px_len px 0) then pctx_rfn K x ζm (fcode j ++ q) r
+          else lty_rfn lt0 x ζm (fcode j ++ q)) xs)
     end.
 
   (** ** The bytes recorded in the values of a place
@@ -1436,7 +1463,7 @@ Section pctx.
     | PHole => true
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => false
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PConcatL K _ _ | PConcatR _ K _
-    | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K => pctx_in_region K
+    | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_in_region K
     end.
 
   (** The offset of the hole in the region of the root of [K] (for [pctx_in_region K]), in a place
@@ -1456,6 +1483,8 @@ Section pctx.
     | PElem w K => λ xs, pctx_hole_offset K (hd w xs)
     | PAsSlice _ _ K => λ xs, pctx_hole_offset K (array_to_list xs)
     | PAsArray k _ w K => λ xs, pctx_hole_offset K (parray_set k w xs)
+    | @PSliceAt _ 𝔄' _ px w K => λ xs,
+        (px_len px 0 * syn_bsize 𝔄' + pctx_hole_offset K (nth (px_len px 0) xs w))%nat
     end.
 
   (** [pctx_bset K x o fb]: the bytes [fb] at the offset [o] of the hole written into the box
@@ -1489,6 +1518,7 @@ Section pctx.
     | POpened _ _ _ K => pctx_bset K
     | PAsArray k _ w K => λ xs o fb,
         if decide (length xs = k) then array_to_list (pctx_bset K (parray_set k w xs) o fb) else xs
+    | PSliceAt _ px w K => λ xs o fb, <[px_len px 0 := pctx_bset K (nth (px_len px 0) xs w) o fb]> xs
     end.
 
   (** The bytes of the hole (of size [n]) recorded in the nearest box above it, if the hole
@@ -1509,6 +1539,7 @@ Section pctx.
     | PAsSlice _ _ K => λ xs, pctx_bget K n (array_to_list xs)
     | POpened _ _ _ K => pctx_bget K n
     | PAsArray k _ w K => λ xs, pctx_bget K n (parray_set k w xs)
+    | PSliceAt _ px w K => λ xs, pctx_bget K n (nth (px_len px 0) xs w)
     end.
 
   (** A write of the value [y] with the bytes [fb] at the hole. *)
@@ -1661,7 +1692,7 @@ Section pctx.
     | _ => λ _, True
     end K.
   Proof.
-    induction K as [| | | | | | |𝔅 𝔄 K IH r0 px|𝔅 𝔄 l0 K IH px|𝔅 𝔄 w K IH| | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
+    induction K as [| | | | | | |𝔅 𝔄 K IH r0 px|𝔅 𝔄 l0 K IH px|𝔅 𝔄 w K IH| | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄 ltS pxS wS K IH];
       try done; try (destruct 𝔄; done).
     - by destruct 𝔅.
     - simpl in IH |- *. intros _ (Hs & Hsh & Hw) xs ζm q r. split; [done|].
@@ -1672,6 +1703,7 @@ Section pctx.
       by rewrite -length_app take_drop.
     - intros _ _ [|x xs] ζm q r; [done|]. split; [done|]. by rewrite /= length_fmap.
     - intros _ _ xs ζm q r. split; [done|]. apply length_arr_rfn.
+    - intros _ _ xs ζm q r. split; [done|]. by rewrite /= length_imap.
   Qed.
 
   (** The metadata of the refinement of a plugged place, given the metadata [pm] of the
@@ -1741,13 +1773,16 @@ Section pctx.
     | PConcatL K r _ => pctx_nrc K e mm + lty_num_receipts r e mm
     | PConcatR l K _ => lty_num_receipts l e mm + pctx_nrc K e mm
     | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_nrc K e mm
+    (* The other elements: one batch for the column ([lty_ncol]). *)
+    | PSliceAt lt0 _ _ K => lty_ncol lt0 e mm + pctx_nrc K e mm
     end.
 
   Fixpoint pctx_ne {𝔅 𝔄} (K: pctx 𝔅 𝔄) (e mm: nat) : nat :=
     match K with
     | PHole => e
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_ne K e mm
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_ne K e mm
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_ne K e mm
     | GPOwn _ _ K | PShr _ K => pctx_ne K e (S mm)
     | PUniq _ K | PResUniq _ K => pctx_ne K (e + mm + 1) 0
     end.
@@ -1756,7 +1791,8 @@ Section pctx.
     match K with
     | PHole => mm
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_nmm K e mm
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_nmm K e mm
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_nmm K e mm
     | GPOwn _ _ K | PShr _ K => pctx_nmm K e (S mm)
     | PUniq _ K | PResUniq _ K => pctx_nmm K (e + mm + 1) 0
     end.
@@ -1794,6 +1830,9 @@ Section pctx.
   Global Instance pctx_swf_opened {𝔅 𝔄} (ty: type 𝔄) κo κl (K: pctx 𝔅 𝔄) :
     PctxSwf K → PctxSwf (POpened ty κo κl K).
   Proof. done. Qed.
+  Global Instance pctx_swf_sliceat {𝔅 𝔄} lt px w (K: pctx 𝔅 𝔄) :
+    PctxSwf K → PctxSwf (PSliceAt lt px w K).
+  Proof. done. Qed.
   Global Instance pctx_swf_elem {𝔅 𝔄} w (K: pctx 𝔅 𝔄) : PctxSwf K → PctxSwf (PElem w K).
   Proof. done. Qed.
   Global Instance pctx_swf_concat_l {𝔅 𝔄} (K: pctx 𝔅 (sliceₛ 𝔄)) r px :
@@ -1808,6 +1847,25 @@ Section pctx.
 
   (** ** Basic laws *)
 
+  (** Lists at an index (the focused element of [PSliceAt]). *)
+  Lemma nth_list_insert {A} (xs: list A) k v w : k < length xs → nth k (<[k := v]> xs) w = v.
+  Proof. intros Hk. by rewrite nth_lookup list_lookup_insert. Qed.
+  Lemma nth_list_insert_ne {A} (xs: list A) j k v w : j ≠ k → nth j (<[k := v]> xs) w = nth j xs w.
+  Proof. intros Hjk. by rewrite !nth_lookup list_lookup_insert_ne. Qed.
+  Lemma imap_list_insert {A B} (f: nat → A → B) (L: list A) i x :
+    imap f (<[i := x]> L) = <[i := f i x]> (imap f L).
+  Proof. induction L as [|y L IH] in i, f |- *; destruct i; simpl; rewrite ?IH; done. Qed.
+  Lemma list_insert_nth_id {A} (xs: list A) k w : k < length xs → <[k := nth k xs w]> xs = xs.
+  Proof.
+    intros Hk. destruct (lookup_lt_is_Some_2 xs k Hk) as [x Hx].
+    rewrite (nth_lookup_Some _ _ _ _ Hx). by apply list_insert_id.
+  Qed.
+  Lemma nth_lookup_lt {A} (xs: list A) k w : k < length xs → xs !! k = Some (nth k xs w).
+  Proof.
+    intros Hk. destruct (lookup_lt_is_Some_2 xs k Hk) as [x Hx].
+    by rewrite (nth_lookup_Some _ _ _ _ Hx).
+  Qed.
+
   (** Setting the hole of a well-formed slice place keeps its length. *)
   Local Lemma pctx_set_length_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
     match 𝔄 return pctx 𝔅 𝔄 → Prop with
@@ -1815,13 +1873,14 @@ Section pctx.
     | _ => λ _, True
     end K.
   Proof.
-    induction K; try done; [by destruct 𝔅| | | |destruct 𝔄; try done; by intros []|].
+    induction K; try done; [by destruct 𝔅| | | |destruct 𝔄; try done; by intros []| |].
     - intros _ xs y (_ & Hk & Hs & _ & Hin). simpl in IHK.
       rewrite /= length_app IHK // -length_app take_drop //.
     - intros _ xs y (_ & Hk & _ & Hs & Hin). simpl in IHK.
       rewrite /= length_app IHK // -length_app take_drop //.
     - intros _ xs y [Hl _]. destruct xs as [|x xs]; [done|]. done.
     - intros _ xs y _. apply length_take_pad', length_array_to_list.
+    - intros _ xs y _. by rewrite /= length_insert.
   Qed.
 
   Lemma pctx_set_length {𝔅 𝔄} (K: pctx 𝔅 (sliceₛ 𝔄)) xs y :
@@ -1898,6 +1957,7 @@ Section pctx.
     - intros (_ & Hin). rewrite union_get_put IHK //. rewrite /union_get. by case_match.
     - intros. by apply IHK.
     - intros [Hl Hin]. by rewrite take_pad_eq ?length_array_to_list // parray_set_array_to_list IHK.
+    - intros (_ & Hk & Hin). by rewrite nth_list_insert // IHK.
   Qed.
 
   (** ** Insertions and fills of masks and bytes (for the plug laws of the masks) *)
@@ -1959,11 +2019,12 @@ Section pctx.
     | _ => λ _, True
     end K.
   Proof.
-    induction K; try done; [by destruct 𝔅| | | |destruct 𝔄; try done; by intros|].
+    induction K; try done; [by destruct 𝔅| | | |destruct 𝔄; try done; by intros| |].
     - intros xs o fb. simpl in IHK. rewrite /= length_app IHK -length_app take_drop //.
     - intros xs o fb. simpl in IHK. rewrite /= length_app IHK -length_app take_drop //.
     - intros [|x xs] o fb; done.
     - intros xs o fb. simpl. case_decide; [by rewrite length_array_to_list|done].
+    - intros xs o fb. by rewrite /= length_insert.
   Qed.
 
   Lemma pctx_bset_length {𝔅 𝔄} (K: pctx 𝔅 (sliceₛ 𝔄)) xs o fb :
@@ -2007,13 +2068,16 @@ Section pctx.
       rewrite /= (pset_lookup (F:=λ 𝔄, option (~~𝔄))) /=. by rewrite IHK.
     - by apply IHK.
     - case_decide; [|done]. by rewrite parray_set_array_to_list IHK.
+    - destruct (decide (px_len px 0 < length x)) as [Hk|Hk].
+      + by rewrite nth_list_insert // IHK.
+      + rewrite list_insert_ge; [done|by apply Nat.nlt_ge].
   Qed.
 
   Lemma pctx_set_get {𝔅 𝔄} (K: pctx 𝔅 𝔄) x : pctx_in K x → pctx_set K x (pctx_get K x) = x.
   Proof.
     induction K in x |- *; simpl;
       [by intros| |intros; by rewrite IHK // -surjective_pairing| | |
-       intros; by rewrite IHK // -surjective_pairing| | | | | | |intros; by apply IHK|].
+       intros; by rewrite IHK // -surjective_pairing| | | | | | |intros; by apply IHK| |].
     - intros Hin. rewrite IHK //.
       have -> : phd (psepr x) -:: ptl (psepr x) = psepr x by destruct (psepr x).
       apply psep_app.
@@ -2030,6 +2094,7 @@ Section pctx.
       rewrite (union_get_Some _ _ _ _ Hs) IHK //. rewrite -{1}(union_get_Some i x _ w Hs).
       by eapply union_put_get.
     - intros [Hl Hin]. rewrite IHK // array_to_list_parray parray_to_list_set // -Hl take_drop //.
+    - intros (_ & Hk & Hin). by rewrite IHK // list_insert_nth_id.
   Qed.
 
   Lemma pctx_mode_add {𝔅 𝔄} (K: pctx 𝔅 𝔄) m : pctx_mode K m = m + pctx_mode K 0.
@@ -2047,7 +2112,7 @@ Section pctx.
 
   Lemma pctx_path_app {𝔅 𝔄} (K: pctx 𝔅 𝔄) q : pctx_path K q = pctx_path K [] ++ q.
   Proof.
-    induction K in q |- *; simpl; [done| | | | | | | | | | | |apply IHK|].
+    induction K in q |- *; simpl; [done| | | | | | | | | | | |apply IHK| |].
     - rewrite IHK (IHK (fcode _ ++ [])) app_nil_r -app_assoc. done.
     - rewrite IHK (IHK [false]) -app_assoc. done.
     - rewrite IHK (IHK [false]) -app_assoc. done.
@@ -2060,6 +2125,7 @@ Section pctx.
     - rewrite IHK (IHK (_ :: _)) -app_assoc. done.
     - rewrite IHK (IHK (fcode _ ++ [])) app_nil_r -app_assoc. done.
     - rewrite IHK (IHK (_ :: _)) -app_assoc. done.
+    - rewrite IHK (IHK (fcode _ ++ [])) app_nil_r -app_assoc. done.
   Qed.
 
   Lemma lty_size_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt : lty_size (pctx_plug K lt) = pctx_size K (lty_size lt).
@@ -2112,6 +2178,8 @@ Section pctx.
         simpl. by rewrite IHK.
       + rewrite hlookup_hlist_set_ne // pset_lookup_ne // uentries_rfn_lookup.
         by destruct (os +!! j), (x.2 -!! j).
+    - f_equal. apply imap_ext=> j y Hj. case_decide as Hjk; [|done]. subst j.
+      by rewrite IHK (nth_lookup_Some _ _ _ _ Hj).
   Qed.
 
   Lemma pctx_rfn_union {UL 𝔅 𝔄l} (tyl: typel 𝔄l) os i w (K: pctx 𝔅 (𝔄l !!ₗ i))
@@ -2138,7 +2206,7 @@ Section pctx.
     | _ => λ _, True
     end K.
   Proof.
-    induction K; try done; [by destruct 𝔅| | | |destruct 𝔄; try done; by intros []|].
+    induction K; try done; [by destruct 𝔅| | | |destruct 𝔄; try done; by intros []| |].
     - intros _ (Hs & Hr & Hw) xs ζm q r'. simpl in IHK. split; [done|].
       rewrite /= length_app (proj2 (IHK Hs Hw _ _ _ _)) length_lty_rfn_pshape //.
       rewrite -length_app take_drop //.
@@ -2148,6 +2216,7 @@ Section pctx.
     - intros _ _ xs ζm q r'. destruct xs as [|x xs]; [done|]. split; [done|].
       by rewrite /= length_fmap.
     - intros _ _ xs ζm q r'. split; [done|]. apply length_arr_rfn.
+    - intros _ _ xs ζm q r'. split; [done|]. by rewrite /= length_imap.
   Qed.
 
   Lemma pctx_rfn_sstep {𝔅 𝔄} (K: pctx 𝔅 (sliceₛ 𝔄)) xs ζm q r :
@@ -2195,6 +2264,8 @@ Section pctx.
       rewrite /union_get Hy0 /= in Hin |- *. by rewrite IHK.
     - intros [Hl Hin]. rewrite take_pad_eq ?length_array_to_list // parray_set_array_to_list IHK //.
       by rewrite !arr_rfn_len ?length_array_to_list.
+    - intros (_ & Hk & Hin). f_equal. rewrite imap_list_insert decide_True // IHK //.
+      apply list_insert_id. rewrite list_lookup_imap (nth_lookup_lt _ _ w) //= decide_True //.
   Qed.
 
   (** Adding an entry for the path of the hole does not change the refinements of
@@ -2212,7 +2283,7 @@ Section pctx.
     pctx_rfn K x ((pctx_path K q, ζi) :: ζm) q r = pctx_rfn K x ζm q r.
   Proof.
     induction K in x, q, r |- *; simpl;
-      [done| |by rewrite IHK| |by rewrite IHK|done|by rewrite IHK| | | |by rewrite IHK| |by rewrite IHK|by rewrite IHK].
+      [done| |by rewrite IHK| |by rewrite IHK|done|by rewrite IHK| | | |by rewrite IHK| |by rewrite IHK|by rewrite IHK|].
     - rewrite IHK pctx_path_app !fields_rfn_blk_cons_other; [done|lia..].
     - destruct (psum_proj i x); [by rewrite IHK|done].
     - by rewrite IHK pctx_path_app (lty_rfn_blk_cons_other _ _ _ _ _ _ 0 1).
@@ -2223,6 +2294,8 @@ Section pctx.
       rewrite !pset_lookup_ne // !uentries_rfn_lookup. destruct (os +!! j); [|done].
       case_match; [|done]. rewrite pctx_path_app. f_equal.
       apply (lty_rfn_blk_cons_other _ _ _ _ _ _ (fin_to_nat i) (fin_to_nat j)). intros E. apply Hj. symmetry. by apply (inj fin_to_nat).
+    - f_equal. apply imap_ext=> j y _. case_decide as Hj; [subst j; by rewrite IHK|].
+      rewrite pctx_path_app. apply lty_rfn_blk_cons_other. by apply not_eq_sym.
   Qed.
 
   (** The reservation of the refinement of an array viewed as a slice is that of its
@@ -2350,6 +2423,12 @@ Section pctx.
       have IHj := HForall_hlookup _ _ j IH. cbn beta in Hbj, IHj.
       destruct (lts +!! j) as [lt|]; [|done]. revert Hj. case_match; [|done]. intros [= <-].
       by apply (IHj lt eq_refl).
+    - destruct Hb as [HbS HbX]. cbn [lty_rfn prfn_rsv] in Hr. apply prfn_den_slice_dep.
+      apply Forall_lookup=> j e Hj. rewrite list_lookup_imap in Hj.
+      destruct (x !! j) as [y|] eqn:Hy; rewrite Hy /= in Hj; [|done].
+      injection Hj as <-. pose proof (proj1 (Forall_lookup _ _) Hr j) as Hrj.
+      rewrite list_lookup_imap Hy /= in Hrj. specialize (Hrj _ eq_refl).
+      case_decide; [by apply IHX|by apply IHS].
   Qed.
 
   (** The chunks of the elements [s] to [s + k] of bytes [l]. *)
@@ -2510,7 +2589,7 @@ Section pctx.
     prfn_rsv (pctx_rfn K x ζm q r) ζl → prfn_rsv (pctx_rfn K x ζm q r') ζl'.
   Proof.
     intros HK Hfit Hin. induction K in HK, x, q, r, r', Hfit |- *; [done|simpl in HK..];
-      [|simpl..|cbn [pctx_rfn]|simpl|simpl|simpl].
+      [|simpl..|cbn [pctx_rfn]|simpl|simpl|simpl|simpl].
     - cbn [pctx_rfn]. rewrite !prfn_rsv_struct. intros H H1.
       apply pforall_app in H1 as [H1 [H2 H3]]. apply pforall_app.
       split; [|split]; [revert H1| |revert H3];
@@ -2551,6 +2630,11 @@ Section pctx.
       { apply Forall_fmap, Forall_true=> ?. apply prfn_rsv_in. }
       apply arr_split_rsv_l. eapply IHK; [done|done|exact H|].
       apply arr_split_rsv_r in H1; [done|]. by apply pctx_rfn_fit.
+    - intros H H1. apply Forall_lookup=> j e Hj. rewrite list_lookup_imap in Hj.
+      destruct (x !! j) as [y|] eqn:Hy; rewrite Hy /= in Hj; [|done]. injection Hj as <-.
+      pose proof (proj1 (Forall_lookup _ _) H1 j) as Hrj.
+      rewrite list_lookup_imap Hy /= in Hrj. specialize (Hrj _ eq_refl).
+      case_decide; [by eapply IHK|by eapply prfn_rsv_weaken].
   Qed.
 
   (** ** Contexts below no unique borrow
@@ -2598,6 +2682,9 @@ Section pctx.
   Proof. done. Qed.
   Global Instance pctx_no_shr_elem {𝔅 𝔄} w (K: pctx 𝔅 𝔄) : PctxNoShr K → PctxNoShr (PElem w K).
   Proof. done. Qed.
+  Global Instance pctx_no_shr_sliceat {𝔅 𝔄} lt px w (K: pctx 𝔅 𝔄) :
+    PctxNoShr K → PctxNoShr (PSliceAt lt px w K).
+  Proof. done. Qed.
   Global Instance pctx_no_shr_asslice {𝔅 𝔄} n `{!ArrayLen n} ty (K: pctx 𝔅 (sliceₛ 𝔄)) :
     PctxNoShr K → PctxNoShr (PAsSlice n ty K).
   Proof. done. Qed.
@@ -2608,6 +2695,9 @@ Section pctx.
     PctxOwnedPath K → PctxOwnedPath (PConcatR l K px).
   Proof. done. Qed.
   Global Instance pctx_owned_path_elem {𝔅 𝔄} w (K: pctx 𝔅 𝔄) : PctxOwnedPath K → PctxOwnedPath (PElem w K).
+  Proof. done. Qed.
+  Global Instance pctx_owned_path_sliceat {𝔅 𝔄} lt px w (K: pctx 𝔅 𝔄) :
+    PctxOwnedPath K → PctxOwnedPath (PSliceAt lt px w K).
   Proof. done. Qed.
   Global Instance pctx_owned_path_asslice {𝔅 𝔄} n `{!ArrayLen n} ty (K: pctx 𝔅 (sliceₛ 𝔄)) :
     PctxOwnedPath K → PctxOwnedPath (PAsSlice n ty K).
@@ -2645,6 +2735,7 @@ Section pctx.
     | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K => pctx_sized K
     (* The elements of a part seen as an array are sized. *)
     | @PAsArray _ 𝔄' _ _ _ _ K => syn_sized 𝔄' ∧ pctx_sized K
+    | @PSliceAt _ 𝔄' _ _ _ K => syn_sized 𝔄' ∧ pctx_sized K
     end.
 
   Class PctxSized {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop := pctx_sized_prop : pctx_sized K.
@@ -2692,6 +2783,9 @@ Section pctx.
   Proof. done. Qed.
   Global Instance pctx_sized_asarray {𝔅 𝔄} `{!Sized 𝔄} k `{!ArrayLen k} ty w (K: pctx 𝔅 (arrayₛ k 𝔄)) :
     PctxSized K → PctxSized (PAsArray k ty w K).
+  Proof. done. Qed.
+  Global Instance pctx_sized_sliceat {𝔅 𝔄} `{!Sized 𝔄} lt px w (K: pctx 𝔅 𝔄) :
+    PctxSized K → PctxSized (PSliceAt lt px w K).
   Proof. done. Qed.
 
   Lemma pctx_ne_owned {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} e mm : pctx_ne K e mm = e.
@@ -2786,6 +2880,8 @@ Section pctx.
         lty_excl l ++ ((λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> pctx_excl K Xh)
     | @PElem _ 𝔄' _ K =>
         concat ((λ j, (λ k, j * syn_bsize 𝔄' + k)%nat <$> pctx_excl K Xh) <$> seq 0 1)
+    (* As [lty_excl] of [SliceAtLty]: not below a union field. *)
+    | PSliceAt _ _ _ _ => []
     end.
 
   Lemma lty_excl_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt : lty_excl (pctx_plug K lt) = pctx_excl K (lty_excl lt).
@@ -2900,6 +2996,16 @@ Section pctx.
     | PAsArray k _ w K => λ xs ζm q r tπh Xh bkh tπ d g tid l,
         ⌜length xs = k⌝ ∗
         pctx_obgownb bk o false iv K n pm m (parray_set k w xs) ζm (fcode 0 ++ q) r tπh Xh bkh tπ d g tid l
+    (* The other elements at [lt0] ([sliceat_bnode], at the flag [true]), and the pure facts
+       of the node. *)
+    | @PSliceAt _ 𝔄' lt0 px w K => λ xs ζm q r tπh Xh bkh tπ d g tid l,
+        ⌜px_ok px ∧ px_len px 0 < length xs⌝ ∗
+        ∃ tπs tπk, ⌜tπs !! px_len px 0 = Some tπk⌝ ∗ ⌜∀ π, tπ π = elems_tree tπs π⌝ ∗
+          ([∗ list] j ↦ x; tπj ∈ xs; tπs, if decide (j = px_len px 0) then emp else
+            ltype_obownb bk true false false iv lt0 m (lty_pat lt0) (lty_rfn lt0 x ζm (fcode j ++ q))
+              tπj d g tid (l +ₗ (j * syn_bsize 𝔄')%nat)) ∗
+          pctx_obgownb bk o false iv K n pm m (nth (px_len px 0) xs w) ζm (fcode (px_len px 0) ++ q) r
+            tπh Xh bkh tπk d g tid (l +ₗ (px_len px 0 * syn_bsize 𝔄')%nat)
     end%I.
   Notation pctx_obgown := (pctx_obgownb []).
 
@@ -2932,7 +3038,7 @@ Section pctx.
   Lemma pctx_fat_true {𝔅 𝔄} (K: pctx 𝔅 𝔄) b :
     pctx_fat K b = true → syn_kind 𝔅 = syn_kind 𝔄 ∧ syn_sized 𝔅 = syn_sized 𝔄.
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]; simpl; try done.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|]; simpl; try done.
     destruct u; [|done]. destruct la; [|by rewrite andb_false_r]. simpl. intros Hf.
     destruct (IH Hf) as [Hk Hs]. rewrite Hk Hs syn_sized_tstruct. split; [|done].
     by rewrite /= fmap_app last_snoc.
@@ -2950,7 +3056,8 @@ Section pctx.
     | PUniq _ K | GPOwn _ _ K => pctx_hfat K true
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PShr _ K | PResUniq _ K => pctx_hfat K false
     | POpened _ _ _ K => pctx_hfat K v
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_hfat K false
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_hfat K false
     end.
 
   (** The validity flag of the hole of [K] ([ltype_own_ogcp]) in a place whose root has the flag
@@ -2963,7 +3070,7 @@ Section pctx.
     | PSum _ _ _ _ K => pctx_hinv K true
     | PUnionF _ _ _ _ _ K | PUniq _ K | GPOwn _ _ K | PShr _ K | PResUniq _ K => pctx_hinv K false
     | GPField _ _ _ K _ | POpened _ _ _ K | PConcatL K _ _ | PConcatR _ K _ | PElem _ K
-    | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_hinv K iv
+    | PAsSlice _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_hinv K iv
     end.
 
   Lemma pctx_fat_hfat {𝔅 𝔄} (K: pctx 𝔅 𝔄) v : pctx_fat K v = true → pctx_hfat K v = true.
@@ -2995,6 +3102,7 @@ Section pctx.
       iPureIntro. by split.
     - iIntros "(_ & A)". by iApply IHK.
     - iIntros "(% & A)". iDestruct (IHK with "A") as %?. iPureIntro. naive_solver.
+    - iIntros "(% & % & % & % & % & _ & A)". iDestruct (IHK with "A") as %?. iPureIntro. naive_solver.
   Qed.
 
   Lemma pctx_own_in {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm m x ζm q d g tid l :
@@ -3150,6 +3258,7 @@ Section pctx.
       iIntros "(_ & _ & % & % & % & _ & _ & _ & _ & _ & A)". by iApply IHK.
     - iIntros "(_ & A)". by iApply IHK.
     - iIntros "(_ & A)". by iApply IHK.
+    - iIntros "(_ & % & % & _ & _ & _ & A)". by iApply IHK.
   Qed.
 
   Lemma pctx_own_mode_le {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm m x ζm q d g tid l :
@@ -3188,6 +3297,8 @@ Section pctx.
     - iIntros "(_ & A)". by iDestruct (IHK with "A") as %IH.
     - iIntros "(_ & A)". iDestruct (IHK with "A") as %IH. iPureIntro. intros _ Hh.
       apply IH; [apply pctx_fat_false|done].
+    - iIntros "(_ & % & % & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH. iPureIntro.
+      intros _ Hh. apply IH; [apply pctx_fat_false|done].
   Qed.
 
   Lemma pctx_own_hfat_kind {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm m x ζm q d g tid l :
@@ -3237,6 +3348,7 @@ Section pctx.
     | PElem _ K => pctx_place K (PEElem r)
     | PAsSlice n _ K => pctx_place K (PEUnsize n r)
     | PAsArray _ _ _ K => pctx_place K (PEAsArray r)
+    | @PSliceAt _ 𝔄' _ px _ K => pctx_place K (PEIndex px (syn_bsize 𝔄') r)
     end.
 
   Lemma pctx_place_nonval {𝔅 𝔄} (K: pctx 𝔅 𝔄) r :
@@ -3248,7 +3360,7 @@ Section pctx.
   Fixpoint pctx_pclosed {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
     match K with
     | PHole => True
-    | PConcatL K _ px | PConcatR _ K px => px_closed px ∧ pctx_pclosed K
+    | PConcatL K _ px | PConcatR _ K px | PSliceAt _ px _ K => px_closed px ∧ pctx_pclosed K
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
     | PUniq _ K | PShr _ K | PResUniq _ K | PAsSlice _ _ K | POpened _ _ _ K
     | PAsArray _ _ _ K => pctx_pclosed K
@@ -3299,6 +3411,8 @@ Section pctx.
     | PConcatL K _ px =>
         (pctx_mflag K b && px_end px = true → c = true) ∧ px_closed px ∧ pctx_mokb K c b
     | PConcatR _ K px => (px_end px = true → c = true) ∧ px_closed px ∧ pctx_mokb K c b
+    (* The element of a slice place is thin, and not at an [EndLength] split ([PEIndex]). *)
+    | PSliceAt _ px _ K => px_end px = false ∧ px_closed px ∧ pctx_mokb K false b
     end.
   Notation pctx_mok K c := (pctx_mokb K c true).
 
@@ -3332,6 +3446,7 @@ Section pctx.
     - intros [He [Hc HK]]. split; [|split; [done|by apply IHK]]. intros [Hm Hx]%andb_prop. apply He.
       by rewrite (pctx_mflag_mono K b Hm) Hx.
     - intros [He [Hc HK]]. split; [done|split; [done|by apply IHK]].
+    - intros (He & Hc & HK). split; [done|split; [done|by apply IHK]].
   Qed.
 
   (** The address of a hole that needs the metadata of the root needs the root to have it. *)
@@ -3443,7 +3558,8 @@ Section pctx.
     | PHole => false
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => true
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_hasptr K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_hasptr K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_hasptr K
     end.
 
   (** The kind of the hole is that of its type, if thin. *)
@@ -3453,7 +3569,8 @@ Section pctx.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
-      |𝔅 𝔄' n ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH] in r |- *;
+      |𝔅 𝔄' n ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH
+      |𝔅 𝔄' lt' px w K IH] in r |- *;
       simpl; intros Hr; try done; apply IH; simpl; try done; try discriminate.
     intros Hk. destruct (u && hnilb la); simpl; [|done].
     rewrite bool_decide_false /=; [done|by rewrite Hk].
@@ -3475,7 +3592,7 @@ Section pctx.
     | POpened _ _ _ K => pctx_ptail K c
     | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_ptail K true
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PConcatL K _ _ | PConcatR _ K _ | PElem _ K
-    | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_ptail K false
+    | PAsSlice _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_ptail K false
     end.
 
   Lemma pctx_ptail_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) (c c': bool) :
@@ -4012,6 +4129,8 @@ Section pctx.
     | @PUniq _ 𝔄' _ K | @PShr _ 𝔄' _ K | @PResUniq _ 𝔄' _ K =>
         deref_ctx (syn_kind 𝔄') (Some (lm_strategy (syn_meta 𝔄'))) (pctx_mflag K b) ++ pctx_ctx K b
     | @PConcatR _ 𝔄' _ K px => concatr_ctx (pctx_mflag K b) px (syn_bsize 𝔄') :: pctx_ctx K b
+    | @PSliceAt _ 𝔄' _ px _ K =>
+        (if px_end px then [] else [concatr_ctx false px (syn_bsize 𝔄')]) ++ pctx_ctx K b
     end.
 
   Notation pctx_actx K := (pctx_ctx K false).
@@ -4066,6 +4185,8 @@ Section pctx.
         ltys_otoks la (hcmap (λ _ lt, lty_pat lt) la)
     | GPOwn _ _ K | PSum _ _ _ _ K | PUniq _ K | PElem _ K | PAsSlice _ _ K
     | PAsArray _ _ _ K => pctx_otoks K
+    (* The other elements have no opened nodes ([lty_colok]; [lty_otoks] of [SliceAtLty]). *)
+    | PSliceAt _ _ _ K => pctx_otoks K
     | PUnionF _ _ os i _ K => ultys_otoks (hlist_set os i None) (usib_pats os) ++ pctx_otoks K
     | PConcatL K r _ => pctx_otoks K ++ lty_otoks r (lty_pat r)
     | PConcatR l K _ => lty_otoks l (lty_pat l) ++ pctx_otoks K
@@ -4084,7 +4205,7 @@ Section pctx.
     | PUnionF _ _ os i _ K =>
         concat (pat_okeys <$> <[fin_to_nat i := PatLeaf]> (usib_pats os)) ++ pctx_okeys K
     | PConcatL K r _ => pctx_okeys K ++ pat_okeys (lty_pat r)
-    | PConcatR l K _ => pat_okeys (lty_pat l) ++ pctx_okeys K
+    | PConcatR l K _ | PSliceAt l _ _ K => pat_okeys (lty_pat l) ++ pctx_okeys K
     | POpened _ κo _ K => κo :: pctx_okeys K
     | PShr _ _ => []
     end.
@@ -4176,7 +4297,7 @@ Section pctx.
   Lemma pat_blk_lfts_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) p p' α :
     α ∈ pat_blk_lfts (pctx_pat K p') → α ∈ pat_blk_lfts p' ∨ α ∈ pat_blk_lfts (pctx_pat K p).
   Proof.
-    induction K; [by left| |simpl..| | | | |idtac|simpl|];
+    induction K; [by left| |simpl..| | | | |idtac|simpl| |];
       [|done|done|done|by intros ?%not_elem_of_nil|done| | | | |
        cbn [pctx_pat]; change (pat_blk_lfts (PatSum ?x)) with (pat_blk_lfts x);
        rewrite !pat_blk_lfts_struct; intros Hα;
@@ -4184,7 +4305,7 @@ Section pctx.
          [destruct (IHK Hα'); [by left|right; apply elem_of_concat_insert_at;
             [rewrite /usib_pats length_hcmap; apply fin_to_nat_lt|done]]|by right]|
        rewrite /= !elem_of_cons; intros [->|Hα]; [by right; left|];
-       destruct (IHK Hα); [by left|by right; right]|];
+       destruct (IHK Hα); [by left|by right; right]| |];
       cbn [pctx_pat]; rewrite !pat_blk_lfts_struct ?fmap_app ?concat_app /= ?app_nil_r ?elem_of_app.
     - intros [Hα|[Hα|Hα]]; [by right; left| |by right; right; right].
       destruct (IHK Hα); [by left|by right; right; left].
@@ -4193,6 +4314,7 @@ Section pctx.
     - intros Hα; destruct (IHK Hα); [by left|by right].
     - intros Hα; destruct (IHK Hα); [by left|by right].
     - intros Hα; destruct (IHK Hα); [by left|by right].
+    - intros [Hα|Hα]; [by right; left|destruct (IHK Hα); [by left|by right; right]].
   Qed.
 
   Lemma pat_ok_plug κ {𝔅 𝔄} (K: pctx 𝔅 𝔄) p p' :
@@ -4371,6 +4493,7 @@ Section pctx.
     - destruct x; [done|]. by rewrite /= !length_fmap.
     - by apply IHK.
     - by rewrite !length_fmap !length_arr_rfn.
+    - by rewrite !length_fmap !length_imap.
   Qed.
 
   (** ** Places folded back for a lender ([lty_uok]) *)
@@ -4429,7 +4552,7 @@ Section pctx.
     | POpened _ _ _ K => pctx_gopen K true
     | PUniq _ K | PResUniq _ K | PShr _ K => pctx_gopen K false
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
-    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_gopen K b
+    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_gopen K b
     end.
   Definition pctx_uopen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool := pctx_gopen K false.
 
@@ -4499,6 +4622,9 @@ Section pctx.
     - have Hf' := lty_fold_plug_eq' K lt' lt Hf.
       destruct b; intros [Hu ?] ?; (split; [|first [by eapply (IHK true)|by eapply (IHK false)]]);
         destruct k; simpl in *; try done; by rewrite Hf'.
+    - have Hf' := lty_fold_plug_eq' K lt' lt Hf.
+      destruct b; intros [Hu [? ?]] ?; (split; [|split; [done|first [by eapply (IHK true)|by eapply (IHK false)]]]);
+        destruct k; simpl in *; try done; by rewrite Hf'.
   Qed.
 
   Lemma lty_uok_plug_change {𝔅 𝔄} (K: pctx 𝔅 𝔄) k (lt lt': lty 𝔅) :
@@ -4526,6 +4652,8 @@ Section pctx.
     - intros [_ H]. revert H. apply (uchildren_impl _ _ _ _ IH). intros 𝔅 lt' Hf Hu.
       eapply Hf; [|exact Hu]. by destruct k.
     - intros [Hu H]. split; [eapply IHa; [|exact H]; by destruct k|]. destruct k; simpl in Hu; naive_solver.
+    - intros [Hu [HS HX]]. split_and!; [eapply IHS; [|exact HS]|eapply IHX; [|exact HX]|];
+        try by destruct k. destruct k; simpl in Hu; naive_solver.
   Qed.
 
   Lemma lty_feq_ufeq {𝔄} (lt: lty 𝔄) : lty_feq lt → lty_ufeq lt.
@@ -4558,7 +4686,7 @@ Section pctx.
     (* Not supported: changing the type of the payload of a sum, or of the elements of a
        slice (the layer is dropped, see [pctx_no_sum]). *)
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K
-    | POpened _ _ _ K | PAsArray _ _ _ K =>
+    | POpened _ _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K =>
         pctx_root K 𝔅'
     | PUniq _ K => uniq_borₛ (pctx_root K 𝔅')
     | PShr _ K => at_thin_ptrₛ (pctx_root K 𝔅')
@@ -4571,7 +4699,7 @@ Section pctx.
     | GPField L u lb K la => GPField L u lb (pctx_retype K 𝔅') la
     | GPOwn b n K => GPOwn b n (pctx_retype K 𝔅')
     | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K
-    | POpened _ _ _ K | PAsArray _ _ _ K =>
+    | POpened _ _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K =>
         pctx_retype K 𝔅'
     | PUniq κ K => PUniq κ (pctx_retype K 𝔅')
     | PShr κ K => PShr κ (pctx_retype K 𝔅')
@@ -4603,6 +4731,7 @@ Section pctx.
     | PElem w K => λ xs y, pctx_reset K (hd w xs) y
     | PAsSlice _ _ K => λ xs y, pctx_reset K (array_to_list xs) y
     | PAsArray k _ w K => λ xs y, pctx_reset K (parray_set k w xs) y
+    | PSliceAt _ px w K => λ xs y, pctx_reset K (nth (px_len px 0) xs w) y
     end.
 
   Lemma pctx_get_reset {𝔅 𝔄 𝔅'} (K: pctx 𝔅 𝔄) x (y: ~~𝔅') :
@@ -4920,6 +5049,7 @@ Section pctx.
     | PElem w K => λ K2, PElem w (pctx_app K K2)
     | PAsSlice n ty K => λ K2, PAsSlice n ty (pctx_app K K2)
     | PAsArray k ty w K => λ K2, PAsArray k ty w (pctx_app K K2)
+    | PSliceAt lt px w K => λ K2, PSliceAt lt px w (pctx_app K K2)
     end K2.
 
   Lemma pctx_pclosed_app {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
@@ -5014,6 +5144,8 @@ Section pctx.
     induction K1 in K2, x, q |- *; simpl; try by rewrite ?IHK1.
     - rewrite /psum_proj_or. destruct (psum_proj i x); [by rewrite IHK1|done].
     - destruct x; [done|]. by rewrite /= IHK1.
+    - f_equal. apply imap_ext=> j y Hj. case_decide; [|done]. subst j.
+      by rewrite IHK1 (nth_lookup_Some _ _ _ _ Hj).
   Qed.
 
   (** The value of a pointer determines its address (not its metadata: the MiniRust type of
@@ -5095,7 +5227,7 @@ Section pctx.
     | PUnionF _ _ os i _ K => (pctx_hasptr K || unosibs os i) && pctx_uexcl K
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
-    | PAsArray _ _ _ K => pctx_uexcl K
+    | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_uexcl K
     end.
   Class PctxUExcl {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop := pctx_uexcl_holds : pctx_uexcl K.
 
