@@ -516,17 +516,53 @@ On `slice-unfold-wip` only (`slice-unfold` is at the end of stage 2):
   and prints the whole message of an error (shortened in the middle); `~/vb-scratch/su/addcase.py
   FILE LEMMA CASEFILE` inserts a proof case before the `Qed.` of a lemma.
 
+- `pctx_retype.v`, `pctx_acc.v` (all proofs pass on /tmp copies): `pctx_acc.v` has the
+  `PSliceAt` cases of its fixpoints (`pctx_kind`, `pctx_hξi`, `pctx_ptrs`, `pctx_bptrs` with
+  `⌜px_ok px ∧ k < length⌝`, the lists) and of every induction; new `hole_agree_sliceat`,
+  `elems_tree_replace_same`, `pctx_acc_sliceat` (the access below a pointer, as
+  `pctx_acc_elem`). `pctx_xacc.v`: `pctx_hoffset` (`k * syn_bsize + …`), `pctx_xfree`,
+  `pctx_ufit` cases; its proofs are blocked by the open point below.
+
+### Open point (stage 3): exclusive bytes of `SliceAtLty` (decision needed)
+
+`lty_excl (SliceAtLty lt px lt_x) = []` and `pctx_excl (PSliceAt …) Xh = []` (the plan's
+value, "as `SliceLty`: not below a union field"). `pctx_xacc.v` needs, at every context in a
+region, that the exclusive bytes of the root are those of the rest plus the hole's at the hole
+offset (`elem_of_pctx_excl`, `pctx_excl_perm`; used by `pctx_obgownb_xexch`, `_xret`, `_xfree`,
+i.e. the exchange of exclusive bytes at union fields). With `[]` at `PSliceAt` this is false as
+soon as the hole has exclusive bytes (`X ≠ []`), e.g. an unfolded union inside the focused
+element (`lty_wfg` of the focused element `lt_x` allows it). Options:
+- (a) `lty_excl (SliceAtLty lt px lt_x) = (λ k, px_len px 0 * syn_bsize 𝔄 + k) <$> lty_excl lt_x`
+  and `pctx_excl (PSliceAt lt px w K) Xh = (λ k, px_len px 0 * syn_bsize 𝔄 + k) <$> pctx_excl K
+  Xh` (the focused element's exclusive bytes at its offset, as `PConcatR`; the other elements
+  are at `lt` with `lty_colok`, without exclusive bytes in stage 3). Printed change: the
+  `SliceAtLty` case of `lty_excl` differs from the plan's `[]` (a new constructor, so no existing
+  statement changes). The lemmas then hold by the induction hypothesis (as `PSum`). Stage 4
+  (blocked columns, whose leaves have exclusive bytes) must revisit it: a static list cannot
+  enumerate the other elements; with the plan's "never below a union field" the undercount only
+  matters in stage 9.
+- (b) keep `[]` and add a premise to `elem_of_pctx_excl`, `pctx_excl_perm` and the `x*` lemmas
+  (no `PSliceAt` step on the region path of `K`, or `X = []`); every caller (the union-field
+  rules) must then supply it, and holes with exclusive bytes inside a focused element are not
+  supported by those rules.
+- Recommendation: (a), internal to the stage-3 work and consistent with `PConcatR`; it is the
+  only printed difference (a new case) and it keeps the union rules usable inside a focused
+  element.
+
 ## Next steps
 
 Stage 3, continuing on `slice-unfold-wip`: `place_expr.v`, `lpath.v`, `lty_wf.v`, `bown_obs.v`,
-`bmask_plug.v`, `pctx_tree.v` pass on /tmp copies; next are `pctx_retype.v`, `pctx_acc.v` (its own
-fixpoints `pctx_kind`, `pctx_hξi`, `pctx_ptrs`, `pctx_bptrs` and the alternation lists have their
-`PSliceAt` cases; the proofs are next), `pctx_xacc.v`, `vplace.v`, `place_own.v`, … in build order.
-A typical `PSliceAt` case: as `PElem`/`PConcatR` with the hole at `nth (px_len px 0) xs w`
-(helpers in `lpath.v`, `bmask_plug.v`, `pctx_tree.v`), `imap_ext` + `case_decide` for
-refinements, `elems_bnode_focus` for the node, `elems_tree_*` for the trees. When a `decide`
-sits under the `λ j` of an element child, `cbn beta` first. After stage 3's files: focus/unfocus
-rules, the examples, then stage 4.
+`bmask_plug.v`, `pctx_tree.v`, `pctx_retype.v`, `pctx_acc.v` pass on /tmp copies (their `.vos`
+are built). `pctx_xacc.v` waits for the decision on the open point above (its failing proofs:
+`elem_of_pctx_excl`, `pctx_excl_perm`, `pctx_obgownb_xexch`, `pctx_obgownb_xret`,
+`pctx_obgownb_xfree`; with (a) they need `PSliceAt` cases as `PSum`/`PConcatR`). Then `vplace.v`,
+`place_ghost.v`, `place_own.v`, … in build order (`_CoqProject`). A typical `PSliceAt` case: as
+`PElem`/`PConcatR` with the hole at `nth (px_len px 0) xs w` (helpers in `lpath.v`,
+`bmask_plug.v`, `pctx_tree.v`, `pctx_acc.v`), `imap_ext` + `case_decide` for refinements,
+`elems_bnode_focus` for the node, `elems_tree_*` for the trees, `big_sepL2_insert_triv_l`/`_r`
+for the siblings after a change of the hole, `ltype_bown_owned_depth_mono` for the siblings
+when the depth grows. When a `decide` sits under the `λ j` of an element child, `cbn beta` first.
+After stage 3's files: focus/unfocus rules, the examples, then stage 4.
 
 Stage 3 per the staged plan (`SliceAtLty`, `PSliceAt`, `PEIndex`, focus, unfocus), see
 "Stage 3: plan" below once started. The optional split-part version of the element-wise rules
