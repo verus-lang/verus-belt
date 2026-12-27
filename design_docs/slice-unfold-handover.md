@@ -689,12 +689,21 @@ statement or to exclude a program: stop and report.
   blocked leaf (`share_view_funiq_blocked`) takes the constancy of its byte state out of the borrow
   (`place_rfn_bdep` at `PlaceIn`).
 
-**State:** `ltype.v` and `place_res_view.v` check completely (on /tmp copies against the
-`.vos` of their dependencies; `place_res_view.vos` builds). Every lemma of `place_res_view.v` with
-`lty_view` has `segs` (the creation lemmas with `segs_tree`). Not started: `place_res_ops.v` (the
-first file that fails), then `place_res_case.v`, `place_res_rslv.v`, `view_discr.v`,
-`place_share_comp.v`, `place_share.v`, `place_read.v` (their proofs; their statements build at
-`vos` only up to `place_res_view.v`), `place_res.v`, the examples.
+**State (commit `e1d0b723` on `slice-unfold-wip`):** `make -j16 vos` builds (every statement has
+its segments). Proofs: `ltype.v` and `place_res_view.v` check completely (on /tmp copies against
+the `.vos`); every lemma of `place_res_view.v` with `lty_view` has `segs` (the creation lemmas with
+`segs_tree`). `place_res_rslv.v`: statements at `[]` (the views made below a resolved borrow);
+proofs not checked. `place_res_ops.v`: all statements have `segs`; `view_pctx_acc_gen` and
+`view_pctx_acc` have their new statements (below; new definitions `hole_nconst`, `hole_iok`),
+**their proofs are not adapted** (the induction must introduce `segs`, produce `segsh`, and prove
+closers 2 and 3 as planned below); `unblock_tctx_oplace_res` keeps its old statement (to restate,
+see below). `view_discr.v`, `place_read.v`, `place_res_case.v`, `place_share.v`,
+`place_share_comp.v`: statements only (`place_read.v` line 1491 already names the hole's segments
+`segsh`, to be introduced from `view_pctx_acc`); proofs not checked. Next: the proofs of
+`place_res_ops.v` (first `uvchild_view_depth_mono` and the small lemmas, then
+`view_pctx_acc_gen`), then `make -k -j16 vok` to list the rest. Helper: `/tmp`-only script
+`ins.py FILE NAME NARGS [ARG [LO HI]]` (insert `ARG` after the `NARGS`-th argument of `NAME`;
+under zsh pass `LO HI` as two words) was used for the mechanical insertions.
 
 **Plan for the rest (place_res_ops.v and after):**
 - `view_pctx_acc_gen`: input view at `segs`; output `∃ dh gh segsh, ⌜… ∧ (pctx_in_region K → ∀ s,
