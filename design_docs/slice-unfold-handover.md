@@ -14,7 +14,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun on `slice-unfold-wip`: `vos` builds; `vok` fails only in `place_res_ops.v` (`unblock_tctx_oplace_res`); decision (a) on it needs a larger refactor than planned (see "Stage 4: state, third round") |
+| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun on `slice-unfold-wip`; the segment refactor of `lty_view` (orchestrator decision (a) in full) is in progress: `ltype.v`, `place_res_view.v` done, `place_res_ops.v` and after not started (see "Stage 4: state, fourth round") |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | not started; before stage 5 |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
 | 6 | boxes in elements | not started |
@@ -646,6 +646,79 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 4: state, fourth round (2026-12-27; on `slice-unfold-wip`): the segment refactor
+
+**Decision (orchestrator, 2026-12-27): option (a) in full** of "Decision (a) on
+`unblock_tctx_oplace_res`" below: the segment refactor of `lty_view` (internal; no printed change;
+nothing excluded; `union_res_view.v` `unblock_read` must keep working), designed so that stage 9
+(unions inside slice elements) reuses it. If it turns out to need a change of an existing printed
+statement or to exclude a program: stop and report.
+
+**Design as implemented (internal; it refines the sketch of the third round):**
+- `ltype.v`: `byte_segments := list (thin_ptr * proph (list fbyte))`, a new argument of
+  `lty_view` after `m` (also of `view_leaf`, `uvchild`, `view_union`). An unfolded union pushes
+  `(l, bπ)`, where `bπ` is the byte state of its pin, lifted out of the pure fact
+  (`union_vpin_at UL rc rs X fbs bπ`; `union_vpin` is `∃ bπ, union_vpin_at …`). The pointer nodes
+  start from `[]` (`view_own`, `view_uniq`, the children of `res_node`). Every other node passes
+  the segments on. **Boxes do not push their bytes** (unlike the sketch): the unblock of a leaf
+  refined by its current value closes the hole without a byte write (closer 3 below), so the bytes
+  recorded in a box need no agreement.
+- `segs_agree segs l bs π`: every segment `(ls, F)` has an offset `k` with `l = ls +ₗ k` and
+  `F π !! (k + i) = Some b` for every byte `b` of `bs` at `i`. `segs_pin segs lr bπ l`: at
+  `PlaceIn _`, the byte state is constant (`∀ π π', bπ π = bπ π'`) and agrees with `segs`;
+  `True` at a prophetic refinement. `view_leaf` at `PatUniqBlocked α`: `∃ bπ, ⌜segs_pin segs lr bπ
+  l⌝ ∗ &{κ} (uniq_blocked_fat_owned_b …)`.
+- `place_res_view.v`: `segs_change segs segs'` (same locations; every byte that is constant in a
+  segment of `segs` is the same in `segs'`) and the move lemma `lty_view_segs_change`. A leaf
+  refined by its current value has constant bytes, so it survives a change of the segments at
+  bytes that are not constant: the write closer (closer 2 below) changes the bytes of the unions of
+  its path only at the hole, whose old bytes are those of a prophetic leaf (`PlaceGhostB`), not
+  constant at any byte; so the siblings are moved with `lty_view_segs_change`, without layout
+  reasoning.
+- Creation of views (`place_res_view.v`): `share_view_stmt`, `share_view_bstmt`,
+  `share_view_bstmt0` and the new `share_view_fsstmt` (a leaf at a fat position, at any segments)
+  take `segs` and the premise `segs_tree segs l bπ` (the segments agree with the byte state of the
+  place); `share_view_fstmt` (fat positions: the referent of a pointer and the tail of a struct
+  there) has no segments (its view is at `[]`). The nodes derive the premise of their children from
+  their tree equations and the lengths of the trees of their children (`segs_tree_slice`,
+  `segs_tree_cons` (union, from `union_tpin`), `segs_tree_mid` (enum, `enum_rest_ok`),
+  `segs_tree_elem` (slice elements, `elems_tree_at`), `segs_tree_app_l`/`_r` (split slices),
+  `segs_tree_struct` (`tslice_struct_fill`, pbrel_nodes.v); the lengths from `ltype_bown_len` via
+  `elems_trees_len`, `fields_bnode_trees_len`, taken out of the borrows by `bor_pure_get`). The
+  blocked leaf (`share_view_funiq_blocked`) takes the constancy of its byte state out of the borrow
+  (`place_rfn_bdep` at `PlaceIn`).
+
+**State:** `ltype.v` and `place_res_view.v` check completely (on /tmp copies against the
+`.vos` of their dependencies; `place_res_view.vos` builds). Every lemma of `place_res_view.v` with
+`lty_view` has `segs` (the creation lemmas with `segs_tree`). Not started: `place_res_ops.v` (the
+first file that fails), then `place_res_case.v`, `place_res_rslv.v`, `view_discr.v`,
+`place_share_comp.v`, `place_share.v`, `place_read.v` (their proofs; their statements build at
+`vos` only up to `place_res_view.v`), `place_res.v`, the examples.
+
+**Plan for the rest (place_res_ops.v and after):**
+- `view_pctx_acc_gen`: input view at `segs`; output `∃ dh gh segsh, ⌜… ∧ (pctx_in_region K → ∀ s,
+  s ∈ segs → s ∈ segsh)⌝ ∗` the hole's view at `segsh` and the closers. Closer 1 (no byte write,
+  `hole_vsame`): the new hole at `segsh`, the unions keep their `bπ` (masks unchanged). Closer 2
+  (byte write, a fully masked hole): `∀ segs', segs_change segs segs' →` the plugged view at
+  `segs'`; the new hole's view at any segments (`∀ sh, lty_view lt' … sh …`); new premise: the
+  mask bytes of the old hole are not constant at any byte (`PlaceGhostB` of a prophecy variable:
+  construct two assignments); at each union of the path, the new `bπ` is `list_inserts o fb bπ`
+  (`union_vpin_bset`), equal outside the hole and, inside it, the old bytes are the hole's mask
+  bytes (from `union_vpin_at` and `union_msep`), not constant; the siblings by
+  `lty_view_segs_change`. Closer 3 (new: no byte write, a hole refined by its current value): the
+  premises of closer 2 without the mask conditions, plus `∀ π, segs_agree segsh lh fb π` (from the
+  leaf's `segs_pin` and the observation `fbs = bπ π` of the unblock, made pure by
+  `proph_obs_sat`: both sides are constant); at a union of the region: `X' = X ∖ hole`, `fbs' :=
+  list_inserts o fb fbs`, same `rc` and `bπ` (`bπ` at the hole is `fb` by the agreement); at a union
+  above a pointer: as closer 1.
+- `unblock_tctx_oplace_res`: case `blk_lookup_opt` (an entry: today's proof with
+  `blk_rfn_entry`; none: `PlaceIn`, closer 3); conclusion restated with the final bytes of
+  `oplace_blk_finb` style (`match blk_rfn … with PlaceIn _ => no write | PlaceProph _ _ fb => fb
+  π end`); the examples `place_res.v`, `union_res_view.v` have entries.
+- Then the other users of `lty_view` (place_res_case.v, place_res_rslv.v, view_discr.v,
+  place_share_comp.v, place_share.v, place_read.v, place_res.v): mostly `segs` threaded through, the
+  views made at `[]` (`segs_tree_nil`).
 
 ### Stage 4: state, third round (2026-12-27; on `slice-unfold-wip`)
 
