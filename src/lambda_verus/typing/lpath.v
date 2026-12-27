@@ -246,6 +246,9 @@ Section lty_rfn.
        elements of [ArrayLty n lt] beyond the [n]-th ones (which it does not own) keep their
        values, so that the refinement has the length of the value. *)
     | SliceLty lt => λ xs ζm q, inr (imap (λ j x, lty_rfn lt x ζm (fcode j ++ q)) xs)
+    (* The focused element [px_len px 0] at the place type [lt_x], at the path of the element. *)
+    | SliceAtLty lt px lt_x => λ xs ζm q, inr (imap (λ j x, if decide (j = px_len px 0)
+        then lty_rfn lt_x x ζm (fcode j ++ q) else lty_rfn lt x ζm (fcode j ++ q)) xs)
     | ArrayLty n lt => λ xs ζm q,
         inr (imap (λ j x, lty_rfn lt x ζm (fcode j ++ q)) (take n xs) ++
           ((λ x, inl (PlaceIn x)) <$> drop n xs))
@@ -363,7 +366,7 @@ Section lty_rfn.
       ∀ r, blk_lookup ζm (r ++ s ++ q) = blk_lookup ζm' (r ++ s ++ q).
     { intros s0 q0 Heq r. rewrite app_assoc. apply Heq. }
     revert x q. induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH| | |𝔄 lt κ IH| |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
-      using lty_ind'; intros x q Heq; simpl; [done| | | | |by apply IHc| |done|done| |done| | | | | |first [done|by apply IHo|by rewrite IHo|idtac]|done| | |done].
+      using lty_ind'; intros x q Heq; simpl; [done| | | | |by apply IHc| |done|done| |done| | | | | |first [done|by apply IHo|by rewrite IHo|idtac]|done| | |done| ].
     - by rewrite (Heq []).
     - by rewrite (IH _ (false :: q)); [|apply (Hsh [false])].
     - by rewrite (IH _ (false :: q)); [|apply (Hsh [false])].
@@ -386,13 +389,15 @@ Section lty_rfn.
     - by rewrite (IHa _ (fcode 0 ++ q)); [|apply (Hsh (fcode 0))].
     - destruct (to_xsum x) as [j y]. rewrite !hmap_hlookup. f_equal.
       apply (HForall_hlookup _ _ j IHs). by apply (Hsh [false]).
+    - f_equal. apply imap_ext=> j y _.
+      destruct (decide _); [apply IHX|apply IHS]; by apply (Hsh (fcode j)).
   Qed.
 
   (** The slice place types, whose refinements are structured, with the length of the value
       (not the leaves at a slice type). *)
   Fixpoint lty_sshape {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with
-    | SliceLty _ | ArrayLty _ _ => True
+    | SliceLty _ | ArrayLty _ _ | SliceAtLty _ _ _ => True
     (* A nonempty part seen as an array. *)
     | AsArrayLty k _ _ _ => 0 < k
     | ConcatLty lt1 lt2 _ => lty_sshape lt1 ∧ lty_sshape lt2
@@ -435,7 +440,7 @@ Section lty_rfn.
   (** The same, through opened nodes (their refinement is that of their contents). *)
   Fixpoint lty_rsshape {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with
-    | SliceLty _ | ArrayLty _ _ => True
+    | SliceLty _ | ArrayLty _ _ | SliceAtLty _ _ _ => True
     | ConcatLty lt1 lt2 _ => lty_rsshape lt1 ∧ lty_rsshape lt2
     | OpenedLty lt _ _ _ => lty_rsshape lt
     (* A part seen as an array. *)
@@ -447,7 +452,7 @@ Section lty_rfn.
       whose parts may be leaves of current values, through opened and shared-blocked nodes. *)
   Fixpoint lty_rpshape {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with
-    | SliceLty _ | ArrayLty _ _ | AsArrayLty _ _ _ _ => True
+    | SliceLty _ | ArrayLty _ _ | AsArrayLty _ _ _ _ | SliceAtLty _ _ _ => True
     | ConcatLty lt1 lt2 _ => lty_rpshape lt1 ∧ lty_rpshape lt2
     | OpenedLty lt _ _ _ | ShrBlocked lt _ => lty_rpshape lt
     | _ => lty_rshape lt = RSIn
@@ -486,7 +491,7 @@ Section lty_rfn.
       struct with an unsized tail is such a place ([ltys_lpmok]). *)
   Fixpoint lty_pmok {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with
-    | SliceLty _ | ArrayLty _ _ => True
+    | SliceLty _ | ArrayLty _ _ | SliceAtLty _ _ _ => True
     | ConcatLty lt1 lt2 _ => lty_pshape lt1 ∧ lty_pshape lt2
     | GStructLty _ u lts => if u then (fix go {𝔅l} (lts: hlist lty 𝔅l) : Prop :=
         match lts with
@@ -638,6 +643,7 @@ Section lty_rfn.
     | ShrLty lt _ => lty_ncol lt e (S mm)
     | GStructLty _ _ lts => hsum (λ _ lt, lty_ncol lt e mm) lts
     | SliceLty lt => lty_ncol lt e mm
+    | SliceAtLty lt _ lt_x => lty_ncol lt e mm + lty_ncol lt_x e mm
     | ArrayLty n lt => n * lty_ncol lt e mm
     | ConcatLty lt1 lt2 _ => lty_ncol lt1 e mm + lty_ncol lt2 e mm
     | AsSliceLty _ _ lt | AsArrayLty _ _ _ lt => lty_ncol lt e mm
@@ -659,6 +665,8 @@ Section lty_rfn.
     | GStructLty _ _ lts => hsum (λ _ lt, lty_num_receipts lt e mm) lts
     (* One batch per column of the elements of a uniform slice. *)
     | SliceLty lt => lty_ncol lt e mm
+    (* The columns, and the receipts of the focused element (E7). *)
+    | SliceAtLty lt _ lt_x => lty_ncol lt e mm + lty_num_receipts lt_x e mm
     | ArrayLty n lt => n * lty_num_receipts lt e mm
     | ConcatLty lt1 lt2 _ => lty_num_receipts lt1 e mm + lty_num_receipts lt2 e mm
     | AsSliceLty _ _ lt | AsArrayLty _ _ _ lt => lty_num_receipts lt e mm
@@ -2248,6 +2256,7 @@ Section pctx.
         foldr and True (hcmap (λ _ ol, match ol with Some lt => lty_blk_plain lt | None => True end) lts)
     | GStructLty _ _ lts => foldr and True (hcmap (λ _ lt, lty_blk_plain lt) lts)
     | SliceLty lt => lty_blk_plain lt
+    | SliceAtLty lt _ lt_x => lty_blk_plain lt ∧ lty_blk_plain lt_x
     | @ArrayLty _ _ 𝔅 _ lt => lty_blk_plain lt ∧ proph_indep 𝔅
     | ConcatLty lt1 lt2 _ => lty_blk_plain lt1 ∧ lty_blk_plain lt2
     | AsSliceLty _ _ lt => lty_sshape lt ∧ lty_blk_plain lt

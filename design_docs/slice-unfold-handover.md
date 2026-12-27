@@ -440,10 +440,15 @@ On `slice-unfold-wip` only (`slice-unfold` is at the end of stage 2):
 - In all files, the explicit intro patterns of `lty_ind'` inductions end with the new case
   `|𝔄 ltS pxS ltX IHS IHX]` (70 patterns), and the `destruct lt as [...]` patterns have one
   more (empty) branch, written `| |]` (`||` is a token and does not parse).
-- Next: `lpath.v` (`lty_rfn`: `imap` with `lt_x` at `px_len px 0`; `lty_ncol = lty_ncol lt +
-  lty_ncol lt_x`, `lty_num_receipts = lty_ncol lt + lty_num_receipts lt_x` (E7);
-  `lty_blk_plain`; the `pctx` step `PSliceAt` and all `pctx_*` cases), then the files in build
-  order. A typical new induction case is the `SliceLty` one with the child chosen by
+- `lpath.v`, begun: `lty_rfn` (`imap`, `lt_x` at `j = px_len px 0`), `lty_ncol = lty_ncol lt +
+  lty_ncol lt_x`, `lty_num_receipts = lty_ncol lt + lty_num_receipts lt_x` (E7),
+  `lty_blk_plain`, and `SliceAtLty` in `lty_sshape`, `lty_rsshape`, `lty_rpshape`, `lty_pmok`
+  (and `lty_sshapeb` of `ltype.v`): its refinement is a list of the length of the value, and it
+  is the referent of a box of a slice. `lpath.vos` builds (`make
+  src/lambda_verus/typing/lpath.vos`); in the proofs, `lty_rfn_blk_irrel` has its case; the
+  next failing proof is `lty_rfn_sshape_gen` (the goal-list selectors `[...]` after `using
+  lty_ind'` need one more entry, as in `lty_rfn_blk_irrel`). The `pctx` step `PSliceAt` is
+  not added yet. Then the files in build order. A typical new induction case is the `SliceLty` one with the child chosen by
   `destruct (decide _)` (IH `IHX` at the focused element, `IHS` elsewhere), or for lemmas that
   move resources of the focused element only, `sliceat_bnode_sep`.
 - Pitfall: `||` in an intro pattern is the `||` token; write `| |`.

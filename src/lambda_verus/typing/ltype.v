@@ -751,7 +751,7 @@ Section lty.
   (** The slice place types ([lty_sshape] of [typing/lpath.v]), as a boolean. *)
   Fixpoint lty_sshapeb {𝔄} (lt: lty 𝔄) : bool :=
     match lt with
-    | SliceLty _ | ArrayLty _ _ => true
+    | SliceLty _ | ArrayLty _ _ | SliceAtLty _ _ _ => true
     | AsArrayLty k _ _ _ => bool_decide (0 < k)
     | ConcatLty lt1 lt2 _ => lty_sshapeb lt1 && lty_sshapeb lt2
     | _ => false
