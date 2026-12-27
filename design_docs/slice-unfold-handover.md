@@ -14,8 +14,9 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10) | begun (D3 (a) in `lpath.v`/`ltype.v` on `slice-unfold-wip`); **blocked on the decision "Phantom leaves of prophecy-dependent types" below** |
-| 5 | shared columns: share-absorb, reads, `scunblk_slice` | not started |
+| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun on `slice-unfold-wip`: `lpath.v` checks; `vos` builds; `vok` fails at the callers of `arr_join_split` (see "Stage 4: state") |
+| 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | not started; before stage 5 |
+| 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
 | 6 | boxes in elements | not started |
 | 7 | enums in elements (`SumAnyLty`) | not started |
 | 8 | `&mut` in elements (`Uniq`-mode phantom) | not started |
@@ -152,6 +153,8 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | focus, unfocus, absorb, share-absorb, column freeze, column unblock, element-wise conversions, `ArrayLty ⇄ SliceLty`, generalized split/join, column box/enum/uniq/union conversions, column give-up | new rules | new items (M§3.4, E§3–7) |
 | `lty_rfn (UniqBlocked)`, `oplace_blk_fin`, `vplace_blk_fin` (and `_finb`), `blk_lookup` use | a default (current value) at paths without an entry; the unblock conclusions strengthen vacuously | approved (D3 (a)) |
 | `lty_rshape (UniqBlocked)` | new shape (`PlaceIn` or prophetic) | approved (D3 (a)) |
+| `blk_lookup_opt`, `blk_rfn`, `syn_pindep` | new printed definitions; `blk_rfn`'s default `PlaceIn x` only at `syn_pindep` types (else the old `PlaceGhost x (blk_lookup ζm q)`) | approved (D3 (a); user decision (c), 2026-12-27, D3 (b) for the other types) |
+| split, slice→array, focus rules | more `Skip`s; the premise `∀ e mm, lty_ncol lte e mm = 0` dropped | approved (user decision (a), 2026-12-27) |
 | `lty_excl (AsSliceLty n ty (SliceLty lt))` | `slty_excl n lt` (stage 9) | approved (M§4.4, E§6.4) |
 | existing `SliceLty ty` split/join rules | kept, as instances at `OfTy` | approved (D10) |
 | `lty_shr_bor_ok`, `lty_cfacts`, `lty_scnt`, `lty_rlft` (`SliceLty` case) | the element's (`lty_scnt (SliceLty lt) = lty_scnt lt`, 1 at `OfTy`) | approved (D1 (a)); same values at `OfTy` |
@@ -368,7 +371,7 @@ Pitfalls met in stage 2:
   form of `prfn 𝔅` (from `lty_rfn_slice_ofty`): give the two functions explicitly;
 - a `∀` inside the `λ mask π` of an example's specification needs `(…)%type` (bi scope).
 
-### Open point for stage 5 (receipts of shared columns)
+### Point for stage 5 (receipts of shared columns): decided, option (a) (user, 2026-12-27)
 
 The design allows the general split and join of slices whose columns are `ShrBlocked` (M§4.3:
 `&a[1..]` while `&a[i].0` is alive). The receipts do not allow the split: `lty_num_receipts
@@ -581,16 +584,73 @@ element (`lty_wfg` of the focused element `lt_x` allows it). Options:
 ## Next steps
 
 Stage 3 is done (clean `make -j16 vos && make -j16 vok`, on `slice-unfold`); see "Stage 3: state"
-below the table of printed changes. Stage 4 is begun and waits for the decision in "Stage 4: state
-and open decision" below. Next: stage 4 (D3 (a), D4 filter, column unblock, D6 (a)
+below the table of printed changes. Stage 4 is begun; the decisions are recorded in "User
+decisions of 2026-12-27" and the next steps in "Stage 4: state" below. Next: stage 4 (D3 (a), D4 filter, column unblock, D6 (a)
 fact, absorb, column freeze; see the staged plan), which must also revisit the stage-3 internal
 choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_excl` of
 `SliceAtLty` counts only the focused element).
 
-### Stage 4: state and open decision
+### User decisions of 2026-12-27 (recorded)
 
-On `slice-unfold-wip` (does not build yet; `ltype.v` checks, `lpath.v` has three known failing
-proofs, listed below):
+1. **Phantom leaves of prophecy-dependent types: option (c)** of the open decision below. Blocked
+   leaves without an entry in the blocking map whose type is prophecy-dependent (e.g.
+   `UniqBlocked (&mut u64) α` from a column borrow of `a[i].0` in `a: &mut [(&mut u64, u64)]`)
+   use D3 (b): when the column is blocked (absorb, column freeze), each sibling gets a fresh
+   prophecy variable, resolved (to its current value) and reserved, so that the final value of a
+   given-up place mentions only reserved variables and `tctx_drop_vplace_uniq`
+   (`lty_blk_plain_dep`) holds. Prophecy-independent leaves keep D3 (a) (`PlaceIn x`). No printed
+   statement changes and no Rust program is excluded. Example to add (Rust in comments):
+   `fn get<'a>(a: &'a mut [(&'a mut u64, u64)], i: usize) -> &'a mut &'a mut u64 { &mut a[i].0 }`.
+2. **Receipts of split/slice→array/focus (the "Open point for stage 5"): option (a).** The split,
+   slice→array (`subslice_to_array`, asarray) and focus rules mint the extra `lty_ncol lt`
+   receipts with their `Skip` steps (approved: their printed programs get more `Skip`s), and the
+   premises `∀ e mm, lty_ncol lte e mm = 0` are dropped from them (a weakening). Example to add:
+   `fn f(v: &mut [(u64, u64)], i: usize, j: usize) -> u64 { let x = &v[i].0; v[j].1 += 1; *x +
+   v[j].1 }`. The focus's receipts in stage 4, the others in stage 4 or 5.
+3. **`PEIndex`: option (b), a bounds check** (see "PEIndex: bounds check" below); before stage 5.
+
+### Representation of decision 1 (decided, internal)
+
+- **`syn_pindep 𝔄 : bool`** (new printed definition, `lpath.v`): a decidable syntactic
+  approximation of `proph_indep` (the scalars `intₛ`, `boolₛ`, `unitₛ`, `positiveₛ`,
+  `thin_ptrₛ`, `fbytesₛ`, `rptrₛ`, `vtable_ptrₛ`, and `gstructₛ` of such fields);
+  `syn_pindep_indep : syn_pindep 𝔄 = true → proph_indep 𝔄`.
+- **`blk_rfn x ζm q`** (printed, new): the entry's prophecy `PlaceGhost x ζi` if there is an
+  entry; without one, `PlaceIn x` if `syn_pindep 𝔄`, else `PlaceGhost x (blk_lookup ζm q)` (the
+  old value). So D3 (a)'s default applies exactly at the prophecy-independent types, and
+  `lty_blk_plain_dep` holds by the refinement alone (no new fact in the interpretations; done,
+  `lpath.v` checks).
+- **Prophecy-dependent siblings get entries** (per-element entries of the blocking map, the
+  D3 (b) form): the absorb / column freeze of a column whose new blocked leaves are not
+  `syn_pindep` conses, for every sibling `j ≠ k`, an entry `(s ++ fcode j ++ q, ξ_j)` for a fresh
+  `ξ_j`; their refinements are then the existing real-leaf form `PlaceGhost x_j ξ_j`, and the
+  column unblock treats them as real leaves. The transformer is D3 (b)'s (M§3.1.1): `∀ ξs,
+  length ξs = length xs → (∀ j, j ≠ k → (π (uniq_prvar … (ξs !!! j))).1 = …) → post (xs,
+  col_entries ξs ++ ζm')`.
+- **How the sibling's variable is resolved at once (analysis, to implement).** VerusBelt's types
+  give no prophecy tokens of an owned value (no `ty_proph`); the tokens of the dependencies of a
+  value are only available through its sharing (`ty_shr_guard_proph`: a `proph_grd` from
+  `ty_shr κ x` with `κ` alive). So the absorb of a prophecy-dependent column resolves each `ξ_j`
+  by sharing the sibling's leaf at the column's lifetime `κ` (alive at the absorb), as
+  `proph_idx_bor_gen_resolve_share_rsv` (`place_res_rslv.v`) resolves a reserved borrow: create
+  `ξ_j` (`proph_intro`), extend the reservation of the enclosing borrow (`cpd_rtok`, its `ζl` is
+  existential in `cpd_own`) with `ξ_j` (`proph_reserve_extend`, with a fraction of its token),
+  put the leaf in a borrow at `κ` (its inheritance becomes the phantom's inheritance
+  `[†κ] ={lazyB}=∗ …` of `uniq_blocked_owned_b`), share it (`ty_share`, steps), and resolve `ξ_j`
+  with the guarded tokens (`proph_eqz_use_guarded`/`proph_resolve` with the guard of
+  `ty_shr_guard_proph`). The shares of all siblings are done in parallel, as `shrin_share` and the
+  share-absorb of stage 5. The phantom's equalizer `place_rfn_brel (PlaceGhost x_j ξ_j) …` is then
+  the observation (`proph_eqz_obs`). Cost: the absorb of a prophecy-dependent column takes the
+  steps of a share (as `type_resolve_place_instr`, `S k` steps) and needs `κ` alive. If the
+  share route turns out to need a printed change or to exclude programs, stop and report.
+- In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
+  (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
+  needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 4: state
+
+On `slice-unfold-wip` (`make -j16 vos` builds; `make -j16 vok` fails at the callers of
+`arr_join_split`, see the last bullet):
 - `lpath.v`: `blk_lookup_opt ζm q : option positive` (`blk_lookup` stays, with
   `blk_lookup_opt_Some`, `blk_lookup_opt_eq`); the new printed definition
   `blk_rfn x ζm q := match blk_lookup_opt ζm q with Some ζi => PlaceGhost x ζi | None => PlaceIn
@@ -602,9 +662,23 @@ proofs, listed below):
 - `ltype.v`: the shape `RSBlk` (`rshape_ok RSBlk r`: a current value or a prophetic leaf with fitting
   bytes), `lty_rshape (UniqBlocked _ _) = RSBlk`, `arr_join k RSBlk w es` (a current value if every
   element is one, otherwise the prophetic join); `prfns_in` moved before `arr_join`.
-- Known failing proofs in `lpath.v`: `lty_rfn_blk_irrel` (the `UniqBlocked` case: `by rewrite /=
-  /blk_rfn (Heq [])`), `lty_rfn_pmeta` (the `UniqBlocked` case: `place_rfn_wit (blk_rfn …) = x`,
-  a lemma `blk_rfn_wit` to add), `lty_blk_plain_dep` (the decision below).
+- `lpath.v` checks (on a /tmp copy): `blk_rfn_wit`, `syn_pindep`, `syn_pindep_indep`,
+  `lty_rfn_ublk_none` (now with `syn_pindep 𝔄 = true`), the `UniqBlocked` cases of
+  `lty_rfn_blk_irrel`, `lty_rfn_pmeta`, `lty_rfn_lshape`, `lty_blk_plain_dep`; `arr_join_split`.
+- **Next: the callers of `arr_join_split`** (its new premise `sh = RSBlk → 0 < k`, see the
+  internal choice below): `vok` fails at `bown_obs.v` `arr_join_fit` (the `destruct sh` needs the
+  `RSBlk` case: as `RSProph`/`RSIn` by the first element) and at the `AsArrayLty` callers
+  `vplace.v:491`, `pctx_tree.v:766`, `pctx_acc.v:2706` (and, not reached by the stopped `vok`,
+  `bown_obs.v:325,400`, `pctx_acc.v:2724`, `pctx_tree.v:1049,2551`, `place_res_ops.v:676,1991,
+  1998,2004,2206,4025`, `place_res_view.v:185`): each `arr_join_split; [|apply
+  lty_rshape_array|…]` gets a third side goal `lty_rshape lt = RSBlk → 0 < k`; give it from
+  `lty_wfg` (`lty_wknode (AsArrayLty k …)` is `0 < k`) by adding `0 < k` to those lemmas, or
+  from `lty_rshape lt ≠ RSBlk` where the lemma is about a non-leaf. `make -j16 vok` stopped at the
+  first errors; rerun it after these.
+- Then item 1's remaining sites: `vplace_blk_fin`/`oplace_blk_fin` (printed; the final value
+  `place_rfn_den (blk_rfn (pctx_get K _) x.2 (pctx_vpath K))`, D3 (a)'s approved strengthening)
+  and `_finb` (internal, the final bytes via `pctx_bget`), `place_res_ops.v`,
+  `place_puniq.v`, `place_own.v` (the `blk_lookup` sites listed in the audit).
 
 **Internal choice (decided): blocked leaves of empty arrays.** `arr_split` of an array refinement
 of length `0` is `[]` for a current value and for a prophetic leaf alike, so `arr_join` cannot tell
@@ -627,7 +701,9 @@ empty) gives `pctx_bagree K x B`: writing the tree bytes `B` is a no-op and the 
 `B`. `unblock_tctx_oplace_res` (place_res_ops.v, not printed) states its conclusion with
 `blk_lookup` and `PlaceGhostB` directly; it gets the same defaults.
 
-#### Open decision: phantom leaves of prophecy-dependent types (affects a printed rule)
+#### Decided (user, option (c)): phantom leaves of prophecy-dependent types
+
+The analysis that led to decision 1 above:
 
 D3 (a) refines a blocked leaf without an entry by its current value, `PlaceIn x`, whose denotation
 `vπ x` depends on the prophecy variables inside `x` when the leaf type contains a unique borrow
@@ -667,6 +743,18 @@ Options:
 Recommendation: **(a)**. It keeps every existing statement, and the excluded programs (whole-field
 column borrows of `&mut`-typed fields of slice elements) are rare; (c) remains possible for them
 later.
+
+### PEIndex: bounds check (user decision (b), 2026-12-27; to do before stage 5)
+
+Add MiniRust's out-of-bounds check (`@minirust` lang/step/expressions.md L301–327 at 063d7841)
+to `PEIndex` (`place_expr.v`): the place program reads the element count, from the metadata of
+the slice pointer (as `PESubR` reads it at the flag `true`) or from the static count of an
+array, and is stuck if `index ≥ count` (the index is a `usize`, so `index < 0` cannot happen; say
+so in the comment). Then remove the deviation bullet "Index places" from
+`design_docs/minirust-ops.md` and the deviation note in the `PEIndex` comment, and describe it as
+faithful. The focus rules then need the length at the hole (premises/positions as required);
+record which positions lose the focus (e.g. below steps that drop the metadata). These are new
+rules; if an EXISTING printed statement must change, stop and report.
 
 ### Stage 4: audit of the change sites (order of work)
 

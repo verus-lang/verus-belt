@@ -97,11 +97,26 @@ Proof.
     rewrite !H //.
 Qed.
 
+(** The syntactic types whose values do not depend on prophecies ([syn_pindep_indep]): the
+    scalars, and the structs of such fields. *)
+Fixpoint syn_pindep (𝔄: syn_type) : bool :=
+  match 𝔄 with
+  | intₛ _ | boolₛ | unitₛ | positiveₛ | thin_ptrₛ | fbytesₛ | rptrₛ _ | vtable_ptrₛ => true
+  | gstructₛ _ _ 𝔄l => forallb syn_pindep 𝔄l
+  | _ => false
+  end.
+
 (** The refinement of a blocked leaf of current value [x] at the path [q]: the prophecy of
-    the entry of the blocking map at [q]; without an entry (a blocked leaf from which nothing was
-    lent), its current value. *)
+    the entry of the blocking map at [q]. Without an entry (a blocked leaf from which nothing was
+    lent), a leaf whose values do not depend on prophecies ([syn_pindep]) is refined by its
+    current value; the other leaves always have an entry (a blocked leaf from which nothing was
+    lent gets a fresh prophecy variable resolved to its current value), and without one they are
+    refined by the prophecy of [blk_lookup]. *)
 Definition blk_rfn {𝔄} (x: ~~𝔄) (ζm: blk_map) (q: lpath) : place_rfn 𝔄 :=
-  match blk_lookup_opt ζm q with Some ζi => PlaceGhost x ζi | None => PlaceIn x end.
+  match blk_lookup_opt ζm q with
+  | Some ζi => PlaceGhost x ζi
+  | None => if syn_pindep 𝔄 then PlaceIn x else PlaceGhost x (blk_lookup ζm q)
+  end.
 
 (** The selector of field [j] of a struct: [false :: replicate j true]. The selectors of the
     fields are suffix-free (no one is a suffix of another), so the paths below different fields
@@ -397,10 +412,16 @@ Section lty_rfn.
     blk_lookup_opt ζm q = Some ζi → blk_rfn x ζm q = PlaceGhost x ζi.
   Proof. intros H. by rewrite /blk_rfn H. Qed.
 
-  (** A blocked leaf with no entry in the blocking map at its path keeps its current value. *)
+  (** A blocked leaf of a prophecy-independent type with no entry in the blocking map at its
+      path keeps its current value. *)
   Lemma lty_rfn_ublk_none {𝔄} (ty: type 𝔄) α x ζm q :
-    blk_lookup_opt ζm q = None → lty_rfn (UniqBlocked ty α) x ζm q = inl (PlaceIn x).
-  Proof. intros H. by rewrite /= /blk_rfn H. Qed.
+    syn_pindep 𝔄 = true → blk_lookup_opt ζm q = None →
+    lty_rfn (UniqBlocked ty α) x ζm q = inl (PlaceIn x).
+  Proof. intros Hp H. by rewrite /= /blk_rfn H Hp. Qed.
+
+  (** The witness of the refinement of a blocked leaf is its current value. *)
+  Lemma blk_rfn_wit {𝔄} (x: ~~𝔄) ζm q : place_rfn_wit (blk_rfn x ζm q) = x.
+  Proof. rewrite /blk_rfn. destruct (blk_lookup_opt ζm q); [done|]. by destruct (syn_pindep 𝔄). Qed.
 
   (** The entry consed by a borrow at the path [q]. *)
   Lemma blk_lookup_opt_cons_eq (ζm: blk_map) q ζi : blk_lookup_opt ((q, ζi) :: ζm) q = Some ζi.
@@ -416,7 +437,7 @@ Section lty_rfn.
     { intros s0 q0 Heq r. rewrite app_assoc. apply Heq. }
     revert x q. induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH| | |𝔄 lt κ IH| |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind'; intros x q Heq; simpl; [done| | | | |by apply IHc| |done|done| |done| | | | | |first [done|by apply IHo|by rewrite IHo|idtac]|done| | |done| ].
-    - by rewrite (Heq []).
+    - have H0 := Heq []. simpl in H0. by rewrite /blk_rfn H0 (blk_lookup_opt_eq _ _ _ H0).
     - by rewrite (IH _ (false :: q)); [|apply (Hsh [false])].
     - by rewrite (IH _ (false :: q)); [|apply (Hsh [false])].
     - f_equal. change (plist (~~) 𝔄l) in x. clear L. generalize 0%nat. induction IH as [|𝔅 𝔅l lt lts Hlt _ IH'] in x |- *;
@@ -1644,7 +1665,7 @@ Section pctx.
     revert x ζm q.
     induction 𝔄, lt as [| | | |𝔄l L u lts IH|𝔄 ltc α IHc| | | | | | | | | |𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind'; intros x ζm q;
       try (by apply IHc);
-      try (intros _; by rewrite /= prfn_pmeta_inl);
+      try (intros _; by rewrite /= prfn_pmeta_inl ?blk_rfn_wit);
       try (intros _; by rewrite /prfn_pmeta /=);
       try (intros _; match goal with |- prfn_pmeta (lty_rfn ?lt _ _ _) = _ =>
         have Hs' : lty_sshape lt by done end);
@@ -2372,6 +2393,15 @@ Section pctx.
   (** The values of [𝔄] do not depend on prophecies (e.g. the integers). *)
   Definition proph_indep (𝔄: syn_type) : Prop := ∀ (x: ~~𝔄) π π', vπ x π = vπ x π'.
 
+  Lemma syn_pindep_indep 𝔄 : syn_pindep 𝔄 = true → proph_indep 𝔄.
+  Proof.
+    move: 𝔄. fix FIX 1. intros 𝔄 H. destruct 𝔄; try (clear FIX; done);
+      try (clear FIX; by intros ???).
+    simpl in H. intros x π π'. cbn [vπ].
+    induction l as [|𝔅 l IH]; [by destruct x|]. destruct x as [y x].
+    apply andb_prop in H as [H1 H2]. cbn [pmap]. f_equal; [by apply FIX|by apply IH].
+  Qed.
+
   (** Every leaf is blocked, or is an unblocked or shared-blocked leaf whose values do not
       depend on prophecies; the elements of a slice place too (for [ArrayLty n lt], also the
       elements beyond the [n]-th, which its refinement keeps as they are). Then the
@@ -2420,7 +2450,10 @@ Section pctx.
       | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind'; intros x q Hb Hr; try done; try (by apply IHc).
     - simpl in Hb. rewrite /= prfn_den_in. intros π π' _. apply Hb.
-    - simpl in *. rewrite prfn_den_inl. rewrite prfn_rsv_inl in Hr. by destruct Hr.
+    - simpl in *. rewrite prfn_den_inl. rewrite prfn_rsv_inl in Hr. revert Hr. rewrite /blk_rfn.
+      destruct (blk_lookup_opt ζm q); [by intros []|].
+      destruct (syn_pindep 𝔄) eqn:Hp; [|by intros []].
+      intros _ π π' _. by apply syn_pindep_indep.
     - destruct Hr as [Hr Hξ]. apply (proph_dep_weaken _ (ζl ++ ζl)); [set_solver|].
       apply (proph_dep_constr2 pair); [by apply IH|exact Hξ].
     - intros π π' Hπ. simpl in Hr, Hb |- *. rewrite /prfn_breg (prfn_bmask_dep _ _ _ Hr π π' Hπ).
@@ -2626,19 +2659,19 @@ Section pctx.
   Lemma arr_join_split {𝔄} k (w: ~~(arrayₛ k 𝔄)) sh (r: prfn (arrayₛ k 𝔄)) :
     sh ≠ RSAny → (sh = RSBlk → 0 < k) → rshape_ok sh r → arr_join k sh w (arr_split r) = r.
   Proof.
-    intros Hsh Hk. destruct sh; [| | | |]; try (by apply arr_join_split_gen); [done|].
+    intros Hsh Hk. destruct sh; try (by apply arr_join_split_gen); try done.
     clear Hsh.
     (* A blocked leaf: as a current value or as a prophetic leaf. *)
     { specialize (Hk eq_refl). intros [Hin|Hpr].
       - have -> : arr_join k RSBlk w (arr_split r) = arr_join k RSIn w (arr_split r).
         { destruct Hin as [x ->]. by rewrite /arr_join /arr_split prfns_in_fmap. }
-        apply (arr_join_split_gen k w RSIn); [done|done].
+        apply (arr_join_split_gen k w RSIn); [done|done|exact Hin].
       - have -> : arr_join k RSBlk w (arr_split r) = arr_join k RSProph w (arr_split r).
         { destruct Hpr as (x₀ & f & fb & -> & _). rewrite /arr_join /arr_split.
           destruct (array_to_list x₀) as [|y ys] eqn:Hx.
           - exfalso. have := length_array_to_list x₀. rewrite Hx /=. lia.
           - done. }
-        apply (arr_join_split_gen k w RSProph); [done|done]. }
+        apply (arr_join_split_gen k w RSProph); [done|done|exact Hpr]. }
   Qed.
 
   (** The shape of the refinement of a plugged place. *)
@@ -2655,8 +2688,8 @@ Section pctx.
   Proof.
     rewrite /prfn_lshape. revert x q. induction 𝔄, lt using lty_ind'; intros x q; simpl; try (by eexists);
       try done.
-    - rewrite /blk_rfn. destruct (blk_lookup_opt ζm q); [right|left; by eexists].
-      eexists _, _, _. split; [done|]. intros π. apply length_place_ghostb_v.
+    - rewrite /blk_rfn. destruct (blk_lookup_opt ζm q); [right|destruct (syn_pindep _); [left; by eexists|right]];
+        (eexists _, _, _; split; [done|]; intros π; apply length_place_ghostb_v).
     - destruct (psum_proj i x); [done|]. intros π. simpl. lia.
     - case_decide; [done|]. intros π. simpl. lia.
     - destruct (to_xsum x). rewrite /prfn_sum. by eexists.
