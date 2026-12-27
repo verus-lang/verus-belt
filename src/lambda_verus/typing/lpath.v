@@ -423,6 +423,10 @@ Section lty_rfn.
   Lemma blk_rfn_wit {𝔄} (x: ~~𝔄) ζm q : place_rfn_wit (blk_rfn x ζm q) = x.
   Proof. rewrite /blk_rfn. destruct (blk_lookup_opt ζm q); [done|]. by destruct (syn_pindep 𝔄). Qed.
 
+  Lemma prfn_pmeta_ublk {𝔄} (ty: type 𝔄) α x ζm q :
+    prfn_pmeta (lty_rfn (UniqBlocked ty α) x ζm q) = syn_pmeta x.
+  Proof. by rewrite /= prfn_pmeta_inl blk_rfn_wit. Qed.
+
   (** The entry consed by a borrow at the path [q]. *)
   Lemma blk_lookup_opt_cons_eq (ζm: blk_map) q ζi : blk_lookup_opt ((q, ζi) :: ζm) q = Some ζi.
   Proof. by rewrite /= decide_True. Qed.
@@ -2442,6 +2446,15 @@ Section pctx.
     apply elem_of_cons in Hin as [->|Hin]; [done|]. by apply IH.
   Qed.
 
+  (** The denotation of a blocked leaf depends only on its reserved variables. *)
+  Lemma blk_rfn_dep {𝔄} (x: ~~𝔄) ζm q ζl :
+    place_rfn_rsv (blk_rfn x ζm q) ζl → place_rfn_den (blk_rfn x ζm q) ./ ζl.
+  Proof.
+    rewrite /blk_rfn. destruct (blk_lookup_opt ζm q); [by intros []|].
+    destruct (syn_pindep 𝔄) eqn:Hp; [|by intros []].
+    intros _ π π' _. by apply syn_pindep_indep.
+  Qed.
+
   Lemma lty_blk_plain_dep {𝔄} (lt: lty 𝔄) x ζm q ζl :
     lty_blk_plain lt → prfn_rsv (lty_rfn lt x ζm q) ζl → prfn_den (lty_rfn lt x ζm q) ./ ζl.
   Proof.
@@ -2450,10 +2463,7 @@ Section pctx.
       | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind'; intros x q Hb Hr; try done; try (by apply IHc).
     - simpl in Hb. rewrite /= prfn_den_in. intros π π' _. apply Hb.
-    - simpl in *. rewrite prfn_den_inl. rewrite prfn_rsv_inl in Hr. revert Hr. rewrite /blk_rfn.
-      destruct (blk_lookup_opt ζm q); [by intros []|].
-      destruct (syn_pindep 𝔄) eqn:Hp; [|by intros []].
-      intros _ π π' _. by apply syn_pindep_indep.
+    - simpl in *. rewrite prfn_den_inl. rewrite prfn_rsv_inl in Hr. by apply blk_rfn_dep.
     - destruct Hr as [Hr Hξ]. apply (proph_dep_weaken _ (ζl ++ ζl)); [set_solver|].
       apply (proph_dep_constr2 pair); [by apply IH|exact Hξ].
     - intros π π' Hπ. simpl in Hr, Hb |- *. rewrite /prfn_breg (prfn_bmask_dep _ _ _ Hr π π' Hπ).
@@ -3083,7 +3093,8 @@ Section pctx.
        shared reference, nothing is owned. *)
     | PUniq _ _ | PShr _ _ | PResUniq _ _ => λ _ _ _ _ _ _ _ _ _ _ _ _, False
     (* Slice places: the other part of a split slice, at its offset, and the pure facts of
-       the node ([concat_bnode], [array_bnode] of one element, [asslice_bnode]). *)
+       the node ([concat_bnode], [array_bnode] of one element, [asslice_bnode],
+       [asarray_bnode]). *)
     | @PConcatL _ 𝔄' K r0 px => λ xs ζm q r tπh Xh bkh tπ d g tid l,
         ⌜px_ok px ∧ px_len px (length xs) ≤ length xs ∧ pctx_sstep K ∧ lty_pshape r0⌝ ∗
         ∃ tπ1 tπ2, ⌜∀ π, tπ π = bt_app (tπ1 π) (tπ2 π)⌝ ∗
@@ -3106,7 +3117,7 @@ Section pctx.
         pctx_obgownb bk o false iv K n pm m (array_to_list xs) ζm (fcode 0 ++ q) r tπh Xh bkh tπ d g tid l ∗
         struct_pad (array_lay n' 𝔄') (replicate n' 𝔄') l
     | PAsArray k _ w K => λ xs ζm q r tπh Xh bkh tπ d g tid l,
-        ⌜length xs = k⌝ ∗
+        ⌜length xs = k ∧ 0 < k⌝ ∗
         pctx_obgownb bk o false iv K n pm m (parray_set k w xs) ζm (fcode 0 ++ q) r tπh Xh bkh tπ d g tid l
     (* The other elements at [lt0] ([sliceat_bnode], at the flag [true]), the pure facts
        of the node, and the lengths of the trees of the other elements. *)
@@ -5376,6 +5387,8 @@ Notation pctx_pctx K := (pctx_ctx K true).
 
 (** [PctxUExcl] is computed. *)
 Global Hint Extern 0 (PctxUExcl _) => exact I : typeclass_instances.
+(** The metadata of the refinement of a blocked leaf ([solve_pmeta]). *)
+Global Hint Resolve prfn_pmeta_ublk : solve_pmeta.
 
 (** The fields and the rest of a place at byte trees at the backend [[]]. *)
 Notation fields_obown := (fields_obownb []).

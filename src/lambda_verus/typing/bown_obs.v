@@ -123,7 +123,9 @@ Qed.
 Lemma arr_join_fit {𝔄} k sh (w: ~~(arrayₛ k 𝔄)) (es: list (prfn 𝔄)) :
   arr_split (arr_join k sh w es) = es → prfn_fit (arr_join k sh w es).
 Proof.
-  destruct sh; try done. intros Hes π. cbn [prfn_fit arr_join].
+  enough (Hp : arr_split (arr_join k RSProph w es) = es → prfn_fit (arr_join k RSProph w es)).
+  { destruct sh; try done. cbn [arr_join] in Hp |- *. destruct (prfns_in es); [done|exact Hp]. }
+  intros Hes π. cbn [prfn_fit arr_join].
   have Hall : Forall (λ e, length (prfn_fb e π) ≤ syn_bsize 𝔄) es.
   { rewrite -Hes. apply Forall_lookup=> j e. rewrite /arr_split list_lookup_imap.
     destruct (array_to_list _ !! j); [|done]. intros [= <-]. simpl. rewrite /fb_chunk length_take. lia. }
@@ -283,6 +285,32 @@ Section lty_rok.
       rewrite app_nil_r take_ge ?drop_ge; [done|lia|lia].
   Qed.
 
+  (** A place type of the shape of a blocked leaf accepts a current value. *)
+  Lemma lty_rok_blk_in {𝔄} (lt: lty 𝔄) p x : lty_rshape lt = RSBlk → lty_rok lt p (inl (PlaceIn x)).
+  Proof.
+    revert p.
+    induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH| | | | |𝔄 lte IHe|
+      𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
+      intros p; simpl; try done; intros Hb.
+    - destruct p; try done; by eexists.
+    - destruct (lty_ofty ltc); [destruct p; try done; by eexists|by apply IHc].
+    - by apply IHo.
+  Qed.
+
+  (** The array refinement recovered from the element refinements of an array refinement
+      ([arr_join_split]; an empty array of the shape of a blocked leaf at a current value). *)
+  Lemma lty_rok_arr_join {𝔄} k (w: ~~(arrayₛ k 𝔄)) (lt: lty (arrayₛ k 𝔄)) p r :
+    prfn_lshape lt r → lty_rok lt p r → lty_rok lt p (arr_join k (lty_rshape lt) w (arr_split r)).
+  Proof.
+    intros Hsh Hr.
+    have [[Hb Hk]|Hn] : (lty_rshape lt = RSBlk ∧ k = 0) ∨ ¬ (lty_rshape lt = RSBlk ∧ k = 0).
+    { destruct (lty_rshape lt), k; first [by left|right; by intros []]. }
+    - subst k. rewrite Hb. destruct (arr_split r) eqn:E; [|by have := length_arr_split r; rewrite E].
+      apply lty_rok_blk_in, Hb.
+    - rewrite arr_join_split //; [apply lty_rshape_array|]. intros Hb. destruct k; [|lia].
+      exfalso. by apply Hn.
+  Qed.
+
   Lemma lty_rok_rfn {𝔄} (lt: lty 𝔄) x ζm q : lty_rok lt (lty_pat lt) (lty_rfn lt x ζm q).
   Proof.
     revert x q.
@@ -322,8 +350,8 @@ Section lty_rok.
       rewrite uentries_rfn_lookup Hl in Hr. case_match; [|done]. injection Hr as <-.
       rewrite /pat_nth /= hcmap_lookup Hl /=. exact (HForall_hlookup _ _ j IH lt' Hl _ _).
     - apply IHo.
-    - simpl. rewrite length_arr_rfn. intros Hl. rewrite arr_rfn_len // arr_join_split;
-        [apply IHa|apply lty_rshape_array|apply lty_rfn_lshape].
+    - simpl. rewrite length_arr_rfn. intros Hl. rewrite arr_rfn_len //.
+      apply lty_rok_arr_join; [apply lty_rfn_lshape|apply IHa].
     - simpl. destruct (to_xsum x) as [j y]. rewrite /prfn_sum to_xsum_pinj !hmap_hlookup (pat_nth_sumany (EL:=ELs)).
       apply (HForall_hlookup _ _ j IHs).
     - simpl. intros j e Hj. rewrite list_lookup_imap in Hj.
@@ -397,8 +425,8 @@ Section lty_rok.
         rewrite /usib_pats hcmap_lookup Hl /=. apply lty_rok_rfn.
 
     - simpl in Hw |- *. by apply IHK.
-    - simpl in Hw |- *. rewrite length_arr_rfn. intros Hl. rewrite arr_rfn_len // arr_join_split;
-        [by apply IHK|apply lty_rshape_array|by apply pctx_rfn_lshape].
+    - simpl in Hw |- *. rewrite length_arr_rfn. intros Hl. rewrite arr_rfn_len //.
+      apply lty_rok_arr_join; [by apply pctx_rfn_lshape|by apply IHK].
     - simpl in Hw |- *. intros j e Hj. rewrite list_lookup_imap in Hj.
       apply fmap_Some in Hj as (y & _ & ->). case_decide; [by apply IHK|apply lty_rok_rfn].
   Qed.
@@ -1096,7 +1124,7 @@ Section bown_obs.
       iApply bi.laterN_intro. iModIntro. iApply proph_obs_true=> π. rewrite prfn_den_in Hb. apply Hw.
     - (* AsArrayLty: the array *)
       destruct r as [lr|es]; [by iDestruct "H" as "[]"|].
-      iDestruct "H" as (Hes) "C". destruct Hu as [Hn Hu'].
+      iDestruct "H" as ([Hk0 Hes]) "C". destruct Hu as [Hn Hu'].
       destruct k; simpl in Hn; try done;
         (have Hl : length es = ka by rewrite -Hes length_arr_split);
         (iDestruct (IHa bk UIn false _ m _ _ bπ with "[] C") as "O";
@@ -1336,7 +1364,7 @@ Section bown_dep.
       iDestruct "H" as (fbs Hb) "_". iPureIntro. by eapply prfn_bdep_const.
     - (* AsArrayLty *)
       destruct r as [lr|es]; [by iDestruct "H" as "[]"|].
-      iDestruct "H" as (Hes) "C". iDestruct (IHa with "C") as %Hd.
+      iDestruct "H" as ([Hk0 Hes]) "C". iDestruct (IHa with "C") as %Hd.
       iPureIntro. intros ζl Hr. apply Hd. simpl in Hr.
       apply arr_split_rsv_r; [by apply arr_join_fit|]. by rewrite Hes.
     - (* SumAnyLty *)
@@ -1713,7 +1741,7 @@ Section bown_pins.
       apply prfn_blen_inl. intros Hs. eapply pbrel_slength; [done|]. exact (Hw π).
     - (* AsArrayLty: the array *)
       destruct r as [lr|es]; [by iDestruct "H" as "[]"|].
-      iDestruct "H" as (Hes) "C". destruct Hu as [Hn Hu'].
+      iDestruct "H" as ([Hk0 Hes]) "C". destruct Hu as [Hn Hu'].
       have Huk : uk_in k = UIn by destruct k; simpl in *; done. rewrite Huk in Hu'.
       have Hl : length es = ka by rewrite -Hes length_arr_split.
       iDestruct (IHa bk UIn false _ m with "C") as %Hc; [done|done|by apply Hr|].
@@ -1980,7 +2008,7 @@ Section bown_len.
       eapply pbrel_slength; [done|]. exact (Hw π).
     - (* AsArrayLty: the array *)
       destruct r as [lr|es]; [by iDestruct "H" as "[]"|].
-      iDestruct "H" as (Hes) "C". have Hl : length es = ka by rewrite -Hes length_arr_split.
+      iDestruct "H" as ([Hk0 Hes]) "C". have Hl : length es = ka by rewrite -Hes length_arr_split.
       have Ha : ∀ x: ~~(arrayₛ ka Aa), syn_vbsize x = syn_bsize (arrayₛ ka Aa) by done.
       rewrite vbsize_wit_slice in Hv.
       iDestruct (IHa with "C") as %Hc; [by rewrite Ha syn_bsize_array -Hl|].

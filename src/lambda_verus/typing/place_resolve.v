@@ -193,13 +193,15 @@ Section vplace_uniq.
           destruct (lty_ofty_case lt') as [[? ->]|Ho]; [|by exfalso; apply Hn] end); simpl in Hb.
       (* A blocked or shared-blocked referent: pre-resolved through its
          reservation. *)
-      2: iEval (rewrite /ltype_own /= /uniq_blocked_uniq /=) in "Own".
+      2: (iEval (rewrite /ltype_own /= /uniq_blocked_uniq /=) in "Own";
+        destruct (blk_rfn x₀ ζm []) eqn:Hbr; [by iDestruct "Own" as "[]"|]).
       3: (iEval (rewrite /ltype_own /= /shr_blocked_uniq /=) in "Own"; iDestruct "Own" as "[_ Own]").
       2,3: (iMod (cpd_leaf_preresolve _ _ _ _ _ _ _ _ _ _ x₀ with "LFT PROPH UNIQ Gκ G Own")
           as "[#Obs' $]"; [first [by intros ?[??]|by intros ?????; apply Hb]|];
         iModIntro; iExists -[]; iSplit; [done|];
         iCombine "Obs Obs'" as "Obs"; iApply (proph_obs_impl with "Obs")=> π [Hπ Heq];
-        apply Hπ; by rewrite uniq_bor_future_eq Heq /= prfn_den_inl).
+        apply Hπ; rewrite uniq_bor_future_eq Heq /= prfn_den_inl;
+        try (match goal with Hb': blk_rfn _ _ _ = _ |- _ => rewrite Hb' end); done).
       rewrite /ltype_own /= /leaf_uniq /ofty_uniq.
       iDestruct "Own" as (x idx' ->) "(_ & %κp & %γ & _ & (Gh & Tok) & _ & #Bor)".
       iMod (proph_idx_bor_gen_reserve ⊤ κ _ _ idx' [] 1%Qp with "LFT PROPH UNIQ Gκ G [] Tok Bor")

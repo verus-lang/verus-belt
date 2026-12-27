@@ -1041,7 +1041,7 @@ Section proj_whole.
       𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros s Hv Hw x ζm q;
       try (cbn [lty_rfn]; rewrite ?prfn_wit_in; apply vmagree_refl); try (cbn [lty_rfn]; done).
-    - (* UniqBlocked *) cbn [lty_rfn]. rewrite prfn_wit_inl. apply vmagree_refl.
+    - (* UniqBlocked *) cbn [lty_rfn]. rewrite prfn_wit_inl blk_rfn_wit. apply vmagree_refl.
     - (* UniqLty *)
       destruct Hw as (_ & _ & _ & Hw). destruct x as [[[[[l x0] ξ] ?] ?] ?].
       cbn [lty_rfn prfn_wit vmagree]. eapply IH; [|exact Hw]. by rewrite /= Hv.

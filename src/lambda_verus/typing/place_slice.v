@@ -264,7 +264,8 @@ Section concats.
       (lty_pat (AsArrayLty k ty w (AsSliceLty k ty (SliceLty (OfTy ty)))))
       (lty_rfn (AsArrayLty k ty w (AsSliceLty k ty (SliceLty (OfTy ty)))) ys ζm q) tπ d g tid l.
   Proof.
-    intros [Hk Hl]. cbn [lty_pat]. rewrite (ltype_obownb_asarray bk false false) ltype_obown_asslice_sshape //.
+    intros [Hk Hl]. cbn [lty_pat]. rewrite (ltype_obownb_asarray bk false false) //.
+    rewrite ltype_obown_asslice_sshape //.
     rewrite array_to_list_parray parray_to_list_set //.
     iIntros "H". iAssert ⌜thin_ptr_aligned l (syn_align 𝔄)⌝%I as %Hal.
     { rewrite ltype_obown_slice. iDestruct "H" as (tπs Ht) "B".
@@ -282,7 +283,9 @@ Section concats.
     ⌜True⌝ ∗ ltype_obownb bk false false false iv (SliceLty (OfTy ty)) m (lty_pat (SliceLty (OfTy ty)))
       (lty_rfn (SliceLty (OfTy ty)) ys ζm q) tπ d g tid l.
   Proof.
-    cbn [lty_pat]. rewrite (ltype_obownb_asarray bk false false) ltype_obown_asslice_sshape //.
+    iIntros "H". iDestruct (ltype_obownb_asarray_pos with "H") as %Hk. iRevert "H".
+    cbn [lty_pat]. rewrite (ltype_obownb_asarray bk false false) //.
+    rewrite ltype_obown_asslice_sshape //.
     iIntros "(%Hl & H & _) !>". rewrite array_to_list_parray parray_to_list_set //. by iFrame.
   Qed.
 

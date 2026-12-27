@@ -1931,15 +1931,16 @@ Section ltype_own.
         struct_pad (array_lay n 𝔅) (replicate n 𝔅) l
     end%I.
 
-  (** A part of [k] elements of a slice place seen as an array [child], at the array
+  (** A nonempty part of [k] elements of a slice place seen as an array [child], at the array
       refinement of the shape [sh] of the refinements of [child] ([arr_join]); [w] is a default
-      array value. *)
+      array value. The part is nonempty ([lty_wfg]): an empty array refinement does not record
+      the refinement of a blocked leaf ([arr_join_split]). *)
   Definition asarray_node {𝔅} (k: nat) (sh: rshape) (w: ~~(arrayₛ k 𝔅))
       (child: prfn (arrayₛ k 𝔅) → nat → nat → thread_id → thin_ptr → iProp Σ)
       (r: prfn (sliceₛ 𝔅)) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
-    | inr es => ⌜arr_split (arr_join k sh w es) = es⌝ ∗ child (arr_join k sh w es) d g tid l
+    | inr es => ⌜0 < k ∧ arr_split (arr_join k sh w es) = es⌝ ∗ child (arr_join k sh w es) d g tid l
     end%I.
 
   (** ** Nodes with a byte state ([design_docs/byte-prophecies.md], §5.3,
@@ -2377,7 +2378,7 @@ Section ltype_own.
       (r: prfn (sliceₛ 𝔅)) (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
-    | inr es => ⌜arr_split (arr_join k sh w es) = es⌝ ∗ child (arr_join k sh w es) tπ d g tid l
+    | inr es => ⌜0 < k ∧ arr_split (arr_join k sh w es) = es⌝ ∗ child (arr_join k sh w es) tπ d g tid l
     end%I.
 
   (** ** Compound places in [Uniq] mode *)
@@ -8133,7 +8134,7 @@ Section cpd.
         slice_bytes_unblock (AsArrayLty ka tya wa lta) κ tid).
       { intros [[Hfa Hz] Hs] bk ty iv m p r bπ d g l Heq _ _. have ? : Sized Aa := Hz.
         destruct r as [lr|es]; [by iIntros "_ _ _ _ _ _ _ []"|].
-        iIntros "#LFT #PROPH #UNIQ #BK #Ok #†κ #⧖ [%Hes N]".
+        iIntros "#LFT #PROPH #UNIQ #BK #Ok #†κ #⧖ [[_ %Hes] N]".
         iDestruct (pat_ok_nth _ _ 0 with "Ok") as "Ok'".
         iMod (IHaA Hs with "LFT PROPH UNIQ BK Ok' †κ ⧖ N") as "E".
         iModIntro. iRevert "E". rewrite Hfa. iIntros "E".

@@ -671,10 +671,10 @@ Section view_acc.
       apply (Hms i j rj (λ E, Hne (eq_sym E))); [|by rewrite (pset_lookup_ne (F:=λ 𝔅, option (prfn 𝔅)))|done].
       rewrite (pset_lookup (F:=λ 𝔅, option (prfn 𝔅))). by eexists.
     - rewrite /asarray_node. destruct (decide (length x = ka)) as [Hl'|Hl']; last first.
-      { rewrite /arr_rfn decide_False //. iDestruct "V" as "[%H _]". iExFalso. iPureIntro. apply Hl'.
+      { rewrite /arr_rfn decide_False //. iDestruct "V" as "[[_ %H] _]". iExFalso. iPureIntro. apply Hl'.
         rewrite -(length_fmap (λ y, inl (PlaceIn y) : prfn Aa) x) -H. apply length_arr_split. }
-      rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by apply pctx_rfn_lshape].
-      iDestruct "V" as "[_ V]". by iApply (IH with "V").
+      iDestruct "V" as "[[%Hk0 _] V]".
+      rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by intros|by apply pctx_rfn_lshape]. by iApply (IH with "V").
     - iDestruct (sliceat_node_at _ _ _ _ _ _ wS with "V") as "[_ V]". rewrite /pat_nth /=.
       by iApply (IH with "V").
   Qed.
@@ -1986,23 +1986,23 @@ Section view_acc.
              destruct (syn_nocell _); [done|]. by iApply lty_bfacts_plug_noreg.
     - (* A part seen as an array: the view of its array. *)
       rewrite /asarray_node. destruct (decide (length x = ka)) as [Hl|Hl]; last first.
-      { rewrite /arr_rfn decide_False //. iDestruct "V" as "[%H _]". iExFalso. iPureIntro. apply Hl.
+      { rewrite /arr_rfn decide_False //. iDestruct "V" as "[[_ %H] _]". iExFalso. iPureIntro. apply Hl.
         rewrite -(length_fmap (λ y, inl (PlaceIn y) : prfn Aa) x) -H. apply length_arr_split. }
-      rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by apply pctx_rfn_lshape].
-      iDestruct "V" as "[_ V]".
+      iDestruct "V" as "[[%Hk0 _] V]".
+      rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by intros|by apply pctx_rfn_lshape].
       iDestruct (IH with "GR V") as (dh gh) "(% & Vh & Gs & Cl)"; [done..|].
       iExists dh, gh. iFrame "Vh". iSplit; [iPureIntro; naive_solver|].
       iSplitL "Gs"; [iFrame "Gs"; iPureIntro; naive_solver|]. iSplit.
       + iDestruct "Cl" as "[Cl _]".
         iIntros (lt' p' r' dh' gh' dn gn Hsz Hf Hb Hpm Hlsh' Hle Heq) "V'".
-        rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by apply pctx_rfn_lshape].
+        rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by intros|by apply pctx_rfn_lshape].
         iSplit; [done|]. iApply ("Cl" with "[//] [//] [//] [//] [//] [%] [//] V'"); lia.
       + iDestruct "Cl" as "[_ Cl]".
         iIntros (lt' p' r' dh' gh' dn gn fb Hsz Hf Hb Hpm Hlsh' Hle Hbok Hpm0 Hval) "#Gfb #GBf V'".
         have Hl' : length (array_to_list (pctx_bset K (parray_set ka wa x) 0 fb)) = ka.
         { by rewrite length_array_to_list. }
         rewrite arr_rfn_len // parray_set_array_to_list arr_join_split;
-          [|apply lty_rshape_array|by apply pctx_rfn_lshape].
+          [|apply lty_rshape_array|by intros|by apply pctx_rfn_lshape].
         iSplit; [done|]. iApply ("Cl" with "[//] [//] [//] [//] [//] [%] [//] [//] [%] Gfb GBf V'"); [lia|].
         simpl in Hval |- *. by rewrite syn_bsize_array -Hl.
     - (* The focused element of a slice. *)
@@ -2201,10 +2201,10 @@ Section view_acc.
           in "Vi". }
       iIntros ([_ Hin]). iDestruct (IH with "Vi") as %H; [done..|]. iPureIntro. by apply H.
     - rewrite /asarray_node. destruct (decide (length x = ka)) as [Hl'|Hl']; last first.
-      { rewrite /arr_rfn decide_False //. iDestruct "V" as "[%H _]". iExFalso. iPureIntro. apply Hl'.
+      { rewrite /arr_rfn decide_False //. iDestruct "V" as "[[_ %H] _]". iExFalso. iPureIntro. apply Hl'.
         rewrite -(length_fmap (λ y, inl (PlaceIn y) : prfn Aa) x) -H. apply length_arr_split. }
-      rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by apply pctx_rfn_lshape].
-      iDestruct "V" as "[_ V]".
+      iDestruct "V" as "[[%Hk0 _] V]".
+      rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by intros|by apply pctx_rfn_lshape].
       iIntros ([Hk Hin]). iDestruct (IH with "V") as %H; [done..| |].
       { simpl in Hl |- *. by rewrite syn_bsize_array -Hk. }
       iPureIntro. by apply H.
@@ -4020,10 +4020,10 @@ Section unblock.
       pose proof (Hbc inhabitant) as Hb0. rewrite prfn_uchunks_map in Hb0.
       destruct (fchunks_shape _ _ _ _ Hb0) as [Hl0 _]. rewrite Hl0. done.
     - rewrite /asarray_node. destruct (decide (length x = ka)) as [Hl'|Hl']; last first.
-      { rewrite /arr_rfn decide_False //. iDestruct "V" as "[%H _]". iExFalso. iPureIntro. apply Hl'.
+      { rewrite /arr_rfn decide_False //. iDestruct "V" as "[[_ %H] _]". iExFalso. iPureIntro. apply Hl'.
         rewrite -(length_fmap (λ y, inl (PlaceIn y) : prfn Aa) x) -H. apply length_arr_split. }
-      rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by apply pctx_rfn_lshape].
-      iDestruct "V" as "[_ V]". by iApply (IH with "V").
+      iDestruct "V" as "[[%Hk0 _] V]".
+      rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by intros|by apply pctx_rfn_lshape]. by iApply (IH with "V").
     - iDestruct (sliceat_node_at _ _ _ _ _ _ wS with "V") as "[_ V]". rewrite /pat_nth /=.
       by iApply (IH with "V").
   Qed.

@@ -176,16 +176,17 @@ Section view_laws.
 
   Lemma view_asarray_rfn {𝔄} k `{!ArrayLen k} (ty: type 𝔄) w (lt: lty (arrayₛ k 𝔄)) κ m p ys
       ζm q d g tid l :
+    0 < k →
     lty_view (AsArrayLty k ty w lt) κ m (PatStruct [p]) (lty_rfn (AsArrayLty k ty w lt) ys ζm q)
       d g tid l ⊣⊢
     ⌜length ys = k⌝ ∗ lty_view lt κ m p (lty_rfn lt (parray_set k w ys) ζm (fcode 0 ++ q)) d g tid l.
   Proof.
-    cbn [lty_view lty_rfn]. rewrite /asarray_node /pat_nth /=.
+    intros Hk. cbn [lty_view lty_rfn]. rewrite /asarray_node /pat_nth /=.
     destruct (decide (length ys = k)) as [Hl|Hl].
-    - rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|apply lty_rfn_lshape].
-      rewrite !(bi.pure_True (_ = _)) //.
+    - rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by intros|apply lty_rfn_lshape].
+      rewrite !(bi.pure_True (_ ∧ _)) // !(bi.pure_True (_ = _)) //.
     - rewrite /arr_rfn decide_False // (bi.pure_False (length ys = k)) // left_absorb.
-      iSplit; [|by iIntros "[]"]. iIntros "[%H _]". exfalso. apply Hl.
+      iSplit; [|by iIntros "[]"]. iIntros "[[_ %H] _]". exfalso. apply Hl.
       rewrite -(length_fmap (λ x, inl (PlaceIn x) : prfn 𝔄) ys) -H. apply length_arr_split.
   Qed.
 
@@ -210,9 +211,9 @@ Section view_laws.
       equation of its array. *)
   Lemma lty_wfg_in_asarray s {𝔄} k `{!ArrayLen k} (ty: type 𝔄) w (lt: lty (arrayₛ k 𝔄)) :
     wpos_in s → lty_wfg s (AsArrayLty k ty w lt) →
-    lty_fold lt = array_ty k ty ∧ syn_sized 𝔄 ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt.
+    0 < k ∧ lty_fold lt = array_ty k ty ∧ syn_sized 𝔄 ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt.
   Proof.
-    intros (_ & Hk & _) (_ & _ & Hu & _ & Hz & Hw). split_and!; [|exact Hz|exact Hw].
+    intros (_ & Hk & _) (_ & _ & Hu & Hk0 & Hz & Hw). split_and!; [exact Hk0| |exact Hz|exact Hw].
     move: Hu Hk. rewrite /lty_wknode /lty_uknode. destruct (wp_uk s); naive_solver.
   Qed.
 
@@ -674,7 +675,7 @@ Section view_laws.
       iFrame "V". iApply (view_pgrd_mono _ _ _ _ d g d g with "[] [T]"); [lia|lia|iApply llftl_intersect_incl_l|].
       iApply (view_pgrd_map _ _ _ id with "T"); [done|]. intros π. by rewrite prfn_den_in.
     - simpl. iFrame "V". iApply view_pgrd_dep.
-      intros ζl. rewrite prfn_rsv_inl prfn_den_inl. by intros [? _].
+      intros ζl. rewrite prfn_rsv_inl prfn_den_inl. apply blk_rfn_dep.
     - simpl. rewrite /view_uniq. iDestruct "V" as "(%Hvv & #Vp & #G & #Incl' & %d1 & %g1 & %Hle & V & I)".
       iAssert (κ ⊓ κ' ⊑ ty_lft (lty_fold lt))%I as "#Incl2".
       { iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|done]. }
@@ -859,8 +860,8 @@ Section view_laws.
     - by iDestruct "V" as "[]".
     - by iDestruct "V" as "[]".
     - (* A part seen as an array: the element refinements of the array refinement. *)
-      destruct (lty_wfg_in_asarray s ka tya wa lta Hs Hv) as (Hf & _ & Hv').
-      cbn [lty_pat]. rewrite view_asarray_rfn. iDestruct "V" as "[%Hl V]".
+      destruct (lty_wfg_in_asarray s ka tya wa lta Hs Hv) as (Hk0 & Hf & _ & Hv').
+      cbn [lty_pat]. rewrite view_asarray_rfn //. iDestruct "V" as "[%Hl V]".
       iAssert (κ ⊑ ty_lft (lty_fold lta))%I as "#Incl'".
       { rewrite Hf array_ty_lfts. iApply (llftl_incl_trans with "Incl").
         iApply (tyl_lft_hreplicate_incl tya ka). }
@@ -1700,7 +1701,7 @@ Section lty_share_view.
     iMod (llftl_bor_freeze with "LFT Bor") as (bπl) "Bor"; [done|].
     iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
     iModIntro. iApply step_fupdN_intro; [done|]. iApply bi.laterN_intro. iModIntro.
-    iFrame "G". rewrite /= /view_leaf. iSplit; [done|]. by iExists bπl.
+    iFrame "G". rewrite /= /view_leaf. iSplit; [by rewrite ?blk_rfn_wit|]. by iExists bπl.
   Qed.
 
   (** A shared-blocked leaf (at [α]): its sharing at [α] is taken out of the borrow and
@@ -3044,10 +3045,10 @@ Section lty_share_view4.
       iMod (llftl_bor_guarded_pers with "LFT Gκ G Bv") as "[G >%Hv']"; [done|];
       iMod (llftl_sep_split with "LFT Bor") as "[Bvp Bor]"; [done|];
       iMod (llftl_bor_guarded_pers with "LFT Gκ G Bvp") as "[G >#Vp]"; [done|];
-      have Hvx : ty_vvalid ty l' x0; [erewrite ty_vvalid_pmeta; [exact Hv'|]; by rewrite prfn_wit_inl|];
+      have Hvx : ty_vvalid ty l' x0; [erewrite ty_vvalid_pmeta; [exact Hv'|]; by rewrite /r' /= prfn_wit_inl ?blk_rfn_wit|];
       have Hvb : ptr_valid_range l' (syn_vbsize (prfn_wit r'));
         [rewrite (syn_vbsize_pmeta (prfn_wit r') x0); [by eapply ty_vvalid_vbsize|];
-            by rewrite /r' /= prfn_wit_inl|];
+            by rewrite /r' /= prfn_wit_inl ?blk_rfn_wit|];
       iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|];
       iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|];
       iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|];
@@ -3556,7 +3557,7 @@ Section lty_share_view4.
       intros Hk xs κ m ζm q bπ d g g' tid l G E Hxs ??. iIntros "#LFT #Gκ G Bor".
       iDestruct (llftl_bor_iff _ _ (⌜length xs = ka⌝ ∗ ltype_obownb bk true false false iv lta m (lty_pat lta)
         (lty_rfn lta (parray_set ka wa xs) ζm (fcode 0 ++ q)) bπ d g tid l) with "[] Bor") as "Bor".
-      { iIntros "!> !>". cbn [lty_pat]. rewrite (ltype_obownb_asarray bk false false). iSplit; by iIntros "H". }
+      { iIntros "!> !>". cbn [lty_pat]. rewrite (ltype_obownb_asarray bk false false) //. iSplit; by iIntros "H". }
       iMod (llftl_sep_split with "LFT Bor") as "[Bl _]"; [done|].
       iMod (llftl_bor_guarded_pers with "LFT Gκ G Bl") as "[G >%Hl]"; [done|]. iExFalso. iPureIntro. simpl in Hk. lia.
     - (* A focused slice place: not at the empty value. *)
@@ -3625,15 +3626,15 @@ Section lty_share_view4.
   Qed.
 
   Lemma share_view_asarray {𝔄} k `{!ArrayLen k} (ty: type 𝔄) w (lt: lty (arrayₛ k 𝔄)) :
-    syn_sized 𝔄 → lty_fold lt = array_ty k ty →
+    0 < k → syn_sized 𝔄 → lty_fold lt = array_ty k ty →
     share_view_stmt lt → share_view_stmt (AsArrayLty k ty w lt).
   Proof.
-    iIntros (Hz Hf IH bk iv κ m y ζm q bπ d g g' tid l G E ??? Hl) "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
+    iIntros (Hk0 Hz Hf IH bk iv κ m y ζm q bπ d g g' tid l G E ??? Hl) "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
     have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
     iDestruct (llftl_bor_iff _ _ (⌜length y = k⌝ ∗
       ltype_obownb bk true false false iv lt m (lty_pat lt) (lty_rfn lt (parray_set k w y) ζm (fcode 0 ++ q))
         bπ d g tid l) with "[] Bor") as "Bor".
-    { iIntros "!> !>". cbn [lty_pat]. rewrite (ltype_obownb_asarray bk false false). iSplit; by iIntros "H". }
+    { iIntros "!> !>". cbn [lty_pat]. rewrite (ltype_obownb_asarray bk false false) //. iSplit; by iIntros "H". }
     iMod (llftl_sep_split with "LFT Bor") as "[Bl Bor]"; [done|].
     iMod (llftl_bor_guarded_pers with "LFT Gκ G Bl") as "[G >%Hy]"; [done|].
     iAssert (κ ⊑ ty_lft (lty_fold lt))%I as "#Incl'".
@@ -3644,7 +3645,7 @@ Section lty_share_view4.
     { have ? : Sized 𝔄 := Hz. rewrite lty_vsize_sized; [|apply (_: Sized (arrayₛ k 𝔄))]. rewrite /lty_size syn_bsize_array -Hy.
       exact Hl. }
     iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ V] !>".
-    cbn [lty_pat]. rewrite view_asarray_rfn. by iFrame "V".
+    cbn [lty_pat]. rewrite view_asarray_rfn //. by iFrame "V".
   Qed.
 
   (** ** The views of the referents of unique borrows
@@ -3872,9 +3873,9 @@ Section lty_share_view4.
     - (* A part seen as an array. *)
       have Hst : ∀ s, wpos_in s → lty_wfg s (AsArrayLty ka tya wa lta) →
         lty_no_opened (AsArrayLty ka tya wa lta) = true → share_view_stmt (AsArrayLty ka tya wa lta).
-      { intros s Hs Hw Hnb. destruct (lty_wfg_in_asarray s ka tya wa lta Hs Hw) as (Hf & Hz & Hw').
+      { intros s Hs Hw Hnb. destruct (lty_wfg_in_asarray s ka tya wa lta Hs Hw) as (Hk0 & Hf & Hz & Hw').
         destruct (wpos_in_in_nroot s Hs).
-        apply share_view_asarray; [done|done|apply share_view_bstmt_stmt; by apply (proj1 IHa (wpos_child s (uk_in (wp_uk s))))]. }
+        apply share_view_asarray; [done|done|done|apply share_view_bstmt_stmt; by apply (proj1 IHa (wpos_child s (uk_in (wp_uk s))))]. }
       split; [intros s Hs _ ? ?; apply share_view_stmt_bstmt; [by left|by apply (Hst s)]|].
       intros Hc Hw Hnb. apply share_view_fstmt_nonleaf; [done|done|]. by apply (Hst wpos_uref).
     - (* SumAnyLty: the views of the components *)

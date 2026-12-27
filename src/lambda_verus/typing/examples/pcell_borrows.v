@@ -175,7 +175,7 @@ Section pcell_borrows.
       { eapply unblock_tctx_impl; last first.
         { apply (unblock_tctx_oplace _ _ _ (PField CL +[ShrBlocked (OfTy cellt) α] PHole +[]) permt); [solve_typing|].
           apply unblock_tctx_nil. }
-        intros π xl xl' H. unfold oplace_blk_fin, oplace_blk_finb, pctx_wset in H. cbn [pctx_get pctx_set pctx_path pctx_bset pctx_in_region pctx_hole_offset] in H. exact H. }
+        intros π xl xl' H. unfold oplace_blk_fin, oplace_blk_finb, pctx_wset in H. cbn [pctx_get pctx_set pctx_path pctx_bset pctx_bget pctx_in_region pctx_hole_offset] in H. exact H. }
       tyapply (type_endlft _ _ _ _ α).
       { solve_typing. }
       { apply (unblock_tctx_oplace_shr _ _ _ (PField CL +[] PHole +[OfTy permt]) cellt).

@@ -609,9 +609,12 @@ Proof. intros ?. by rewrite prfn_pmeta_sized // syn_pmeta_sized. Qed.
 
 (** The metadata of a refinement is kept (the side condition of the accesses of a place
     rooted at a unique borrow, whose root value has the metadata of its referent). *)
+(** The equations of the metadata of refinements of later files ([typing/lpath.v]). *)
+Create HintDb solve_pmeta.
+
 Ltac solve_pmeta :=
   first [done | by rewrite !prfn_pmeta_inl | by apply prfn_pmeta_eq_sized |
-         by apply prfn_pmeta_syn_sized].
+         by apply prfn_pmeta_syn_sized | solve [eauto with solve_pmeta]].
 
 (** * Reservations
 

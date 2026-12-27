@@ -103,6 +103,16 @@ Section pctx_bset_set.
   Qed.
 
   (** Writing bytes above the hole commutes with setting the hole. *)
+  (** Writing back the bytes recorded above the hole, which agree with those of the hole,
+      changes nothing. *)
+  Lemma pctx_bset_bget_agree {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~𝔄) B :
+    pctx_bagree K x B → pctx_bset K x 0 (default [] (pctx_bget K (length B) x)) = x.
+  Proof.
+    intros (H1 & H2 & H3). destruct (pctx_bget K (length B) x) as [fb|] eqn:E; simpl.
+    - by rewrite (H3 fb eq_refl).
+    - rewrite (H2 0 []); [exact H1|simpl; lia].
+  Qed.
+
   Lemma pctx_bset_set {𝔅 𝔄} (K: pctx 𝔅 𝔄) x y o fb :
     pctx_in K x → syn_pmeta y = syn_pmeta (pctx_get K x) →
     pctx_bset K (pctx_set K x y) o fb = pctx_set K (pctx_bset K x o fb) y.
@@ -815,28 +825,30 @@ Section typing.
     iMod (vroot_bacc_gen_olft_m true (POwn n K) (UniqBlocked ty α) _ x ζm D tid v ⊤ True%I
       with "LFT PROPH UNIQ [] [//] £a Own")
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & #(_ & %Hbk & _) & H & P & #UI & Cl)";
-      [exact hole_xhook_excl|apply (pctx_hnsl_of_wf _ (UniqBlocked ty α)); [by intros ?|exact Hwf]|done|solve_ndisj|by rewrite prfn_pmeta_inl|solve_lshape| |
+      [exact hole_xhook_excl|apply (pctx_hnsl_of_wf _ (UniqBlocked ty α)); [by intros ?|exact Hwf]|done|solve_ndisj|by rewrite prfn_pmeta_ublk|solve_lshape| |
        by iApply pctx_olft_movable_guard|].
     { intros _ Hx. split; [done|]. by right. }
     have -> : bkh = [] by apply Hbk.
     destruct Hdh as (Hdh & Hgh & Hin).
     iEval (rewrite (pctx_kind_owned (POwn n K)) //) in "H".
     iEval (rewrite /pctx_vbcloser_gen (pctx_kind_owned (POwn n K)) //) in "Cl".
-    set y := pctx_get (POwn n K) x. set ζi := blk_lookup ζm (pctx_vpath (POwn n K)).
+    set y := pctx_get (POwn n K) x.
     set mh := pctx_hmode (POwn n K) 0.
     set lK := pctx_vloc (POwn n K) (lty_size (UniqBlocked ty α)) x.
     have Hmh : mh = pctx_dlev (POwn n K) by rewrite /mh pctx_hmode_owned.
     (* The byte state of the leaf and its inheritance, at a fat position or not. *)
     iEval (cbn [hole_bown ltype_obownb lty_pat lty_rfn]) in "H". iDestruct "H" as (bπ Htπh) "L1".
-    iAssert (⌜place_rfn_bpin (PlaceGhost y ζi) bπ⌝ ∗ ⌜∀ π, length (bπ π) = syn_vbsize y⌝ ∗
+    iAssert (⌜place_rfn_bpin (blk_rfn y ζm (pctx_vpath (POwn n K))) bπ⌝ ∗
+      ⌜place_rfn_bdep (blk_rfn y ζm (pctx_vpath (POwn n K))) bπ⌝ ∗ ⌜∀ π, length (bπ π) = syn_vbsize y⌝ ∗
       ⌜pctx_vfat (POwn n K) = false → syn_sized 𝔅⌝ ∗
       ([†α] ={lazyB}=∗ ∃ fv fbs, rfbytes_at ty (syn_pmeta y) lK fv fbs ∗
         guarded_upd lazyE @[ty_lft ty] (∃ d' g', ⧖((mh + S d') `max` g') ∗
-          ofty_gho_b mh ty (PlaceGhost y ζi) bπ fv fbs d' g' tid)))%I
-      with "[L1]" as "(%Hpin & %Hlen & %Hsz & Inh)".
-    { destruct (pctx_vfat (POwn n K)); cbn [rleaf_bown leaf_bownb].
-      - iDestruct "L1" as "(_ & _ & %Hl & %Hp0 & _ & Inh)". by iFrame "Inh".
-      - iDestruct "L1" as "(_ & [_ %Hs] & %Hl & %Hp0 & Inh)". iSplit; [done|].
+          ofty_gho_b mh ty (blk_rfn y ζm (pctx_vpath (POwn n K))) bπ fv fbs d' g' tid)))%I
+      with "[L1]" as "(%Hpin & %Hbd & %Hlen & %Hsz & Inh)".
+    { destruct (pctx_vfat (POwn n K)); cbn [rleaf_bown leaf_bownb lty_rfn].
+      - iDestruct "L1" as "(_ & %Hbd & %Hl & %Hp0 & _ & Inh)". rewrite blk_rfn_wit in Hl.
+        iEval (rewrite blk_rfn_wit) in "Inh". by iFrame "Inh".
+      - iDestruct "L1" as "(_ & [%Hbd %Hs] & %Hl & %Hp0 & Inh)". iSplit; [done|]. iSplit; [done|].
         iSplit; [iPureIntro; intros π; by rewrite Hl syn_vbsize_sized|]. iSplit; [done|].
         iIntros "D". iMod ("Inh" with "D") as (fv fbs) "[B U]". iModIntro. iExists fv, fbs.
         iFrame "U". by iApply fbytes_at_rfbytes_at. }
@@ -852,7 +864,7 @@ Section typing.
     iDestruct (lc_weaken (mh + (1 + (d1 + d1*(g1+2) + (0 + (d1+1)*(g1+1)) + 1 + 1)))
       with "£") as "[£k [£e £]]"; [rewrite /advance_credits; nia|].
     iMod (lc_fupd_elim_laterN with "£k Gho1") as "Gho1".
-    iSimpl in "Eqz". iMod (lc_fupd_elim_later with "£e Eqz") as "Eqz".
+    iDestruct (place_rfn_brel_eqz with "Eqz") as "Eqz". iMod (lc_fupd_elim_later with "£e Eqz") as "Eqz".
     iMod (proph_eqz_obs_by_share_b ty with "LFT Gty GP £ Eqz Gho1") as "(#Obs1 & GP & Gho1)".
     (* Close the place at the unblocked state. *)
     have Hlfb' : ∀ π, length fbs = length (bt_bytes (tπh π)).
@@ -865,7 +877,7 @@ Section typing.
     { done. }
     { done. }
     { intros ??. apply prfn_rsv_in. }
-    { by rewrite /= !prfn_pmeta_inl. }
+    { by rewrite /= !prfn_pmeta_inl blk_rfn_wit. }
     { apply lty_rok_in. }
     { solve_lshape. }
     { rewrite -Hmh. lia. }
@@ -873,7 +885,7 @@ Section typing.
       split; [done|]. apply Hlfb'. }
     { intros _. by left. }
     { iApply (proph_obs_impl with "Obs1")=> π Heq. injection Heq as Heq1 _.
-      rewrite /ζi /= in Heq1. rewrite !prfn_den_inl /=. f_equal. symmetry. exact Heq1. }
+      rewrite !prfn_den_inl /=. f_equal. symmetry. exact Heq1. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }
     { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obownb lty_pat lty_rfn].
@@ -900,7 +912,24 @@ Section typing.
     have HinK : pctx_in K (pctx_bset (POwn n K) x 0 fbs).2 by exact Hin'.
     rewrite /= pctx_get_set //. split; [|split; [done|split; [|done]]].
     - rewrite /pctx_wset pctx_bset_set //.
-      by rewrite /oplace_blk_finb /= -(Hpin π) Heq2.
+      enough (Hfb : pctx_bset (POwn n K) x 0 (oplace_blk_finb K (x, ζm) π) =
+        pctx_bset (POwn n K) x 0 fbs) by rewrite Hfb.
+      rewrite /oplace_blk_finb. cbn [fst snd].
+      change (pctx_bget (GPOwn false 0 K)) with (pctx_bget (POwn n K)).
+      change (pctx_get K x.2) with y. change (pctx_path K []) with (pctx_vpath (POwn n K)).
+      cbn [lty_rfn] in Hagr. fold y in Hagr. have Hw := blk_rfn_wit y ζm (pctx_vpath (POwn n K)).
+      revert Hpin Hbd Hagr Heq2 Hw.
+      destruct (blk_rfn y ζm (pctx_vpath (POwn n K))) as [y'|x0 fπ fb]; intros Hpin Hbd Hagr Heq2 Hw.
+      + (* Nothing was lent: the bytes do not change. *)
+        simpl in Hw. subst y'.
+        have Hc : ∀ π', bπ π' = bπ inhabitant.
+        { intros π'. apply (Hbd [] I). intros ? []%elem_of_nil. }
+        have HB : pctx_bagree (POwn n K) x (bπ inhabitant).
+        { apply Hagr; [intros k π'; by rewrite prfn_bmask_inl|].
+          intros π'. by rewrite Htπh /= Hc. }
+        rewrite -(Hlen inhabitant) (pctx_bset_bget_agree (POwn n K) x _ HB) -Heq2 Hc.
+        by destruct HB as [-> _].
+      + by rewrite -(Hpin π) Heq2.
     - rewrite /oplace_blk_fin /=. symmetry. exact Heq1.
   Qed.
 

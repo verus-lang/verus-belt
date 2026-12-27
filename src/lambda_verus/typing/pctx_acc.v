@@ -1489,7 +1489,7 @@ Section pctx_acc.
       iIntros "(_ & _ & %γ & %fbs & %tπs & _ & _ & _ & _ & _ & Kf)".
       iDestruct (IHK with "Kf") as %H. iPureIntro. intros Hr l'. by iApply H.
     - iIntros "[_ Kf]". iDestruct (IHK with "Kf") as %H. iPureIntro. intros Hr l'. by iApply H.
-    - iIntros "[%Hl Kf]". iDestruct (IHK with "Kf") as %H.
+    - iIntros "[[%Hl %Hk0] Kf]". iDestruct (IHK with "Kf") as %H.
       iPureIntro. intros Hr l'. iSplit; [done|]. by iApply H.
     - iIntros "([%Hok %Hk] & %a & %b & _ & _ & _ & _ & Kf)". iDestruct (IHK with "Kf") as %H.
       iPureIntro. intros Hr l'. iSplit; [iPureIntro; by split|]. by iApply H.
@@ -2699,11 +2699,11 @@ Section pctx_acc.
   Proof.
     iIntros (Hreg IH bk iv m p r x ζm q tπ d g tid l E G Hbk ?? Hpm _ Hlsh Hxp) "#LFT #PROPH #UNIQ #Wbk #Gk G £ Own".
     cbn [pctx_plug pctx_pat pctx_rfn pctx_get ltype_obownb] in Hpm |- *.
-    rewrite /asarray_bnode. iDestruct "Own" as "[%Hes Own]".
+    rewrite /asarray_bnode. iDestruct "Own" as "[[%Hk0 %Hes] Own]".
     destruct (decide (length x = k)) as [Hl|Hl]; last first.
     { exfalso. apply Hl. rewrite -(length_arr_rfn k x (pctx_rfn K (parray_set k w x) ζm (fcode 0 ++ q) r)).
       rewrite -Hes. apply length_arr_split. }
-    rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by apply pctx_rfn_lshape].
+    rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by intros|by apply pctx_rfn_lshape].
     iMod (IH with "LFT PROPH UNIQ Wbk Gk G £ Own") as (G' dh gh tπh bkh bss) "(% & G' & #G'G & % & %Hag & #Wf & H & P & #UI & Cl)";
       [intros HH; by rewrite Hreg in HH|done|done|intros HH; by rewrite Hreg in HH|done|done|].
     iModIntro. iExists G', dh, gh, tπh, bkh, bss. iSplitR; [done|]. iSplitL "G'"; [done|]. iSplitR; [done|].
@@ -2721,7 +2721,7 @@ Section pctx_acc.
     { destruct ob; [|done]. cbn [pctx_xset pctx_bset]. rewrite decide_True //. apply parray_set_array_to_list. }
     iModIntro. iExists tπ'. iSplit; [done|].
     cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /asarray_bnode.
-    rewrite arr_rfn_len // Ex arr_join_split; [|apply lty_rshape_array|by apply pctx_rfn_lshape].
+    rewrite arr_rfn_len // Ex arr_join_split; [|apply lty_rshape_array|by intros|by apply pctx_rfn_lshape].
     iSplit; [done|]. iFrame.
   Qed.
 
