@@ -105,13 +105,13 @@ Section view_acc.
     - by rewrite !(pset_lookup_ne (F:=λ 𝔅, option (F 𝔅))).
   Qed.
 
-  Lemma uvchild_view_depth_mono {𝔅} (olt: option (lty 𝔅)) κ m p (or: option (prfn 𝔅))
+  Lemma uvchild_view_depth_mono {𝔅} (olt: option (lty 𝔅)) κ m segs p (or: option (prfn 𝔅))
       d g d' g' tid l :
     d ≤ d' → g ≤ g' →
     uvchild (match olt with Some lt => Some (lty_view lt κ m) | None => None end)
-      p or d g tid l ⊢
+      segs p or d g tid l ⊢
     uvchild (match olt with Some lt => Some (lty_view lt κ m) | None => None end)
-      p or d' g' tid l.
+      segs p or d' g' tid l.
   Proof. intros. destruct olt, or; cbn [uvchild]; [by apply lty_view_depth_mono|done..]. Qed.
 
   (** ** Closing a hole with new bytes
@@ -130,6 +130,22 @@ Section view_acc.
     length fb = n ∧ lty_excl lt' = [] ∧ (lty_vknown lt → ∀ j, j ∈ lty_excl lt → j < n) ∧
     lty_blft lt' = lty_blft lt ∧ lty_vknown lt' = lty_vknown lt ∧
     (∀ n' π, prfn_bmask r' n' π = replicate n' None) ∧ (∀ n' π, Forall is_Some (prfn_bmask r n' π)) ∧
+    (lty_vknown lt → syn_nocellv 𝔅 → fbs_plain fb).
+
+  (** The bytes of a fully masked hole [r] of [n] bytes are not constant at any byte (those of a
+      prophetic leaf, [PlaceGhostB]): the bytes of the views of the leaves refined by their
+      current values, which are constant, are not in the hole ([segs_change]). *)
+  Definition hole_nconst {𝔅} (r: prfn 𝔅) (n: nat) : Prop :=
+    ∀ k b, k < n → ¬ ∀ π, mjoin (prfn_bmask r n π !! k) = Some b.
+
+  (** The conditions on a hole [lt] at [r] of [n] bytes, closed as [lt'] at [r'] without a byte
+      write, with the bytes [fb] in memory (the unblock of a leaf refined by its current value):
+      as [hole_bok], but neither [r] nor [r'] has a mask, and the denotation does not change. *)
+  Definition hole_iok {𝔅} (lt lt': lty 𝔅) (r r': prfn 𝔅) (n: nat) (fb: list fbyte) : Prop :=
+    length fb = n ∧ lty_excl lt' = [] ∧ (lty_vknown lt → ∀ j, j ∈ lty_excl lt → j < n) ∧
+    lty_blft lt' = lty_blft lt ∧ lty_vknown lt' = lty_vknown lt ∧
+    (∀ n' π, prfn_bmask r' n' π = replicate n' None) ∧ (∀ n' π, prfn_bmask r n' π = replicate n' None) ∧
+    (∀ π, prfn_den r' π = prfn_den r π) ∧
     (lty_vknown lt → syn_nocellv 𝔅 → fbs_plain fb).
 
   Lemma lty_blft_plug_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) :
@@ -612,10 +628,10 @@ Section view_acc.
     destruct (decide (j = px_len px 0)); [done|]. apply Hc.
   Qed.
 
-  Lemma view_pctx_umsep_pure {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r
+  Lemma view_pctx_umsep_pure {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m segs p r
       x ζm q d g tid l :
     prfn_lshape lt r →
-    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
+    lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
     ⌜pctx_umsep K x ζm q⌝.
   Proof.
     rename select (PctxNoShr K) into HK. rewrite /PctxNoShr in HK.
@@ -679,11 +695,11 @@ Section view_acc.
       by iApply (IH with "V").
   Qed.
 
-  Lemma view_pctx_umsep {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r
+  Lemma view_pctx_umsep {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m segs p r
       x ζm q d g tid l :
     prfn_lshape lt r →
-    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
-    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ∗
+    lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
+    lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ∗
     ⌜pctx_umsep K x ζm q⌝.
   Proof. intros. apply bi.persistent_entails_r; [apply _|]. by apply view_pctx_umsep_pure. Qed.
 
@@ -1390,13 +1406,14 @@ Section view_acc.
       second closes the hole with its new bytes [fb] (guarded at the lifetime of the view of the
       hole, [hole_bok], with the byte facts of the new hole, [lty_bfacts]), which are written into
       the unions and boxes of the region of the hole ([pctx_bset]). *)
-  Lemma view_pctx_acc_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r x ζm q
+  Lemma view_pctx_acc_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m segs p r x ζm q
       d g tid l (R: iProp Σ) :
     prfn_lshape lt r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
     (R &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗
-    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l -∗
-    ∃ dh gh, ⌜dh + pctx_dlev K ≤ d ∧ gh ≤ g ∧ pctx_in K x ∧ pctx_no_opened K⌝ ∗
-      lty_view lt (pctx_slft K κ) (pctx_hmode K m) p r dh gh tid
+    lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l -∗
+    ∃ dh gh segsh, ⌜dh + pctx_dlev K ≤ d ∧ gh ≤ g ∧ pctx_in K x ∧ pctx_no_opened K ∧
+        (pctx_in_region K → ∀ s, s ∈ segs → s ∈ segsh)⌝ ∗
+      lty_view lt (pctx_slft K κ) (pctx_hmode K m) segsh p r dh gh tid
         (pctx_thin_ptr K (lty_size lt) x l) ∗
       pctx_sguards K (lty_size lt) (g + 1) R x l ∗
       ((∀ (lt': lty 𝔅) p' r' dh' gh' dn gn,
@@ -1404,21 +1421,35 @@ Section view_acc.
          ⌜pctx_uend K = None ∨ (lty_tokleafb lt' → lty_tokleafb lt)⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
          ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
          ⌜pctx_unode K = false ∨ hole_vsame lt lt' r r'⌝ -∗
-         lty_view lt' (pctx_slft K κ) (pctx_hmode K m) p' r' dh' gh' tid
+         lty_view lt' (pctx_slft K κ) (pctx_hmode K m) segsh p' r' dh' gh' tid
            (pctx_thin_ptr K (lty_size lt) x l) -∗
-         lty_view (pctx_plug K lt') κ m (pctx_pat K p') (pctx_rfn K x ζm q r') dn gn tid l) ∧
-       (∀ (lt': lty 𝔅) p' r' dh' gh' dn gn fb,
+         lty_view (pctx_plug K lt') κ m segs (pctx_pat K p') (pctx_rfn K x ζm q r') dn gn tid l) ∧
+       (∀ (lt': lty 𝔅) p' r' dh' gh' dn gn fb segs',
+         ⌜segs_change segs segs'⌝ -∗
          ⌜lty_size lt' = lty_size lt⌝ -∗ ⌜lty_fold lt' = lty_fold lt⌝ -∗
          ⌜pctx_uend K = None ∨ (lty_tokleafb lt' → lty_tokleafb lt)⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
          ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
          ⌜hole_bok lt lt' r r' (syn_vbsize (pctx_get K x)) fb⌝ -∗
+         ⌜hole_nconst r (length fb)⌝ -∗
          ⌜prfn_pmeta r = syn_pmeta (pctx_get K x)⌝ -∗ ⌜ptr_valid_range l (syn_vbsize x)⌝ -∗
          (@[pctx_slft K κ] &&{↑NllftG; gn+1}&&> gfbytes (pctx_thin_ptr K (lty_size lt) x l) fb) -∗
          (@[pctx_slft K κ] &&{↑NllftG; gn+1}&&> lty_bfacts lt' r' fb) -∗
-         lty_view lt' (pctx_slft K κ) (pctx_hmode K m) p' r' dh' gh' tid
+         (∀ sh, lty_view lt' (pctx_slft K κ) (pctx_hmode K m) sh p' r' dh' gh' tid
+           (pctx_thin_ptr K (lty_size lt) x l)) -∗
+         lty_view (pctx_plug K lt') κ m segs' (pctx_pat K p') (pctx_rfn K (pctx_bset K x 0 fb) ζm q r')
+           dn gn tid l) ∧
+       (∀ (lt': lty 𝔅) p' r' dh' gh' dn gn fb,
+         ⌜lty_size lt' = lty_size lt⌝ -∗ ⌜lty_fold lt' = lty_fold lt⌝ -∗
+         ⌜pctx_uend K = None ∨ (lty_tokleafb lt' → lty_tokleafb lt)⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
+         ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
+         ⌜hole_iok lt lt' r r' (syn_vbsize (pctx_get K x)) fb⌝ -∗
+         ⌜∀ π, segs_agree segsh (pctx_thin_ptr K (lty_size lt) x l) fb π⌝ -∗
+         ⌜prfn_pmeta r = syn_pmeta (pctx_get K x)⌝ -∗ ⌜ptr_valid_range l (syn_vbsize x)⌝ -∗
+         (@[pctx_slft K κ] &&{↑NllftG; gn+1}&&> gfbytes (pctx_thin_ptr K (lty_size lt) x l) fb) -∗
+         (@[pctx_slft K κ] &&{↑NllftG; gn+1}&&> lty_bfacts lt' r' fb) -∗
+         lty_view lt' (pctx_slft K κ) (pctx_hmode K m) segsh p' r' dh' gh' tid
            (pctx_thin_ptr K (lty_size lt) x l) -∗
-         lty_view (pctx_plug K lt') κ m (pctx_pat K p') (pctx_rfn K (pctx_bset K x 0 fb) ζm q r')
-           dn gn tid l)).
+         lty_view (pctx_plug K lt') κ m segs (pctx_pat K p') (pctx_rfn K x ζm q r') dn gn tid l)).
   Proof.
     rename select (PctxNoShr K) into HK. rewrite /PctxNoShr in HK.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm]. intros Hlsh Hpmx.
@@ -2030,13 +2061,14 @@ Section view_acc.
 
   (** [view_pctx_acc_gen] with closers at a hole of the same [lty_tokleafb] at the whole
       referent of a unique borrow. *)
-  Lemma view_pctx_acc {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r x ζm q
+  Lemma view_pctx_acc {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m segs p r x ζm q
       d g tid l (R: iProp Σ) :
     prfn_lshape lt r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
     (R &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗
-    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l -∗
-    ∃ dh gh, ⌜dh + pctx_dlev K ≤ d ∧ gh ≤ g ∧ pctx_in K x⌝ ∗
-      lty_view lt (pctx_slft K κ) (pctx_hmode K m) p r dh gh tid
+    lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l -∗
+    ∃ dh gh segsh, ⌜dh + pctx_dlev K ≤ d ∧ gh ≤ g ∧ pctx_in K x ∧
+        (pctx_in_region K → ∀ s, s ∈ segs → s ∈ segsh)⌝ ∗
+      lty_view lt (pctx_slft K κ) (pctx_hmode K m) segsh p r dh gh tid
         (pctx_thin_ptr K (lty_size lt) x l) ∗
       pctx_sguards K (lty_size lt) (g + 1) R x l ∗
       ((∀ (lt': lty 𝔅) p' r' dh' gh' dn gn,
@@ -2044,21 +2076,35 @@ Section view_acc.
          ⌜pctx_uend K = None ∨ lty_tokleafb lt' = lty_tokleafb lt⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
          ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
          ⌜pctx_unode K = false ∨ hole_vsame lt lt' r r'⌝ -∗
-         lty_view lt' (pctx_slft K κ) (pctx_hmode K m) p' r' dh' gh' tid
+         lty_view lt' (pctx_slft K κ) (pctx_hmode K m) segsh p' r' dh' gh' tid
            (pctx_thin_ptr K (lty_size lt) x l) -∗
-         lty_view (pctx_plug K lt') κ m (pctx_pat K p') (pctx_rfn K x ζm q r') dn gn tid l) ∧
-       (∀ (lt': lty 𝔅) p' r' dh' gh' dn gn fb,
+         lty_view (pctx_plug K lt') κ m segs (pctx_pat K p') (pctx_rfn K x ζm q r') dn gn tid l) ∧
+       (∀ (lt': lty 𝔅) p' r' dh' gh' dn gn fb segs',
+         ⌜segs_change segs segs'⌝ -∗
          ⌜lty_size lt' = lty_size lt⌝ -∗ ⌜lty_fold lt' = lty_fold lt⌝ -∗
          ⌜pctx_uend K = None ∨ lty_tokleafb lt' = lty_tokleafb lt⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
          ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
          ⌜hole_bok lt lt' r r' (syn_vbsize (pctx_get K x)) fb⌝ -∗
+         ⌜hole_nconst r (length fb)⌝ -∗
          ⌜prfn_pmeta r = syn_pmeta (pctx_get K x)⌝ -∗ ⌜ptr_valid_range l (syn_vbsize x)⌝ -∗
          (@[pctx_slft K κ] &&{↑NllftG; gn+1}&&> gfbytes (pctx_thin_ptr K (lty_size lt) x l) fb) -∗
          (@[pctx_slft K κ] &&{↑NllftG; gn+1}&&> lty_bfacts lt' r' fb) -∗
-         lty_view lt' (pctx_slft K κ) (pctx_hmode K m) p' r' dh' gh' tid
+         (∀ sh, lty_view lt' (pctx_slft K κ) (pctx_hmode K m) sh p' r' dh' gh' tid
+           (pctx_thin_ptr K (lty_size lt) x l)) -∗
+         lty_view (pctx_plug K lt') κ m segs' (pctx_pat K p') (pctx_rfn K (pctx_bset K x 0 fb) ζm q r')
+           dn gn tid l) ∧
+       (∀ (lt': lty 𝔅) p' r' dh' gh' dn gn fb,
+         ⌜lty_size lt' = lty_size lt⌝ -∗ ⌜lty_fold lt' = lty_fold lt⌝ -∗
+         ⌜pctx_uend K = None ∨ lty_tokleafb lt' = lty_tokleafb lt⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
+         ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
+         ⌜hole_iok lt lt' r r' (syn_vbsize (pctx_get K x)) fb⌝ -∗
+         ⌜∀ π, segs_agree segsh (pctx_thin_ptr K (lty_size lt) x l) fb π⌝ -∗
+         ⌜prfn_pmeta r = syn_pmeta (pctx_get K x)⌝ -∗ ⌜ptr_valid_range l (syn_vbsize x)⌝ -∗
+         (@[pctx_slft K κ] &&{↑NllftG; gn+1}&&> gfbytes (pctx_thin_ptr K (lty_size lt) x l) fb) -∗
+         (@[pctx_slft K κ] &&{↑NllftG; gn+1}&&> lty_bfacts lt' r' fb) -∗
+         lty_view lt' (pctx_slft K κ) (pctx_hmode K m) segsh p' r' dh' gh' tid
            (pctx_thin_ptr K (lty_size lt) x l) -∗
-         lty_view (pctx_plug K lt') κ m (pctx_pat K p') (pctx_rfn K (pctx_bset K x 0 fb) ζm q r')
-           dn gn tid l)).
+         lty_view (pctx_plug K lt') κ m segs (pctx_pat K p') (pctx_rfn K x ζm q r') dn gn tid l)).
   Proof.
     iIntros (Hlsh Hpmx) "GR V".
     iDestruct (view_pctx_acc_gen with "GR V") as (dh gh) "((% & % & % & _) & Vh & Gs & Cl)"; [done..|].
@@ -2071,11 +2117,11 @@ Section view_acc.
 
   (** No opened node in a view ([lty_view] of [OpenedLty] is [False]), by an access with the
       lifetime token itself as the guard. *)
-  Lemma view_pctx_no_opened {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r
+  Lemma view_pctx_no_opened {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m segs p r
       x ζm q d g tid l :
     prfn_lshape lt r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
-    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
-    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ∗
+    lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
+    lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ∗
     ⌜pctx_no_opened K⌝.
   Proof.
     intros Hlsh Hpmx. apply bi.persistent_entails_r; [apply _|]. iIntros "V".
@@ -2085,10 +2131,10 @@ Section view_acc.
 
   (** No opened node in the view of a shared reference in a view. *)
   Lemma view_pctx_shr_no_opened {ℭ 𝔅 𝔄} (K1: pctx (at_thin_ptrₛ 𝔅) 𝔄) `{!PctxNoShr K1} `{!PctxSwf K1}
-      κ κ' (K2: pctx ℭ 𝔅) (lt: lty ℭ) m z ζm q d g tid l :
-    lty_view (pctx_plug K1 (ShrLty (pctx_plug K2 lt) κ')) κ m (pctx_pat K1 PatLeaf)
+      κ κ' (K2: pctx ℭ 𝔅) (lt: lty ℭ) m segs z ζm q d g tid l :
+    lty_view (pctx_plug K1 (ShrLty (pctx_plug K2 lt) κ')) κ m segs (pctx_pat K1 PatLeaf)
       (pctx_rfn K1 z ζm q (inl (PlaceIn (pctx_get K1 z)))) d g tid l ⊢
-    lty_view (pctx_plug K1 (ShrLty (pctx_plug K2 lt) κ')) κ m (pctx_pat K1 PatLeaf)
+    lty_view (pctx_plug K1 (ShrLty (pctx_plug K2 lt) κ')) κ m segs (pctx_pat K1 PatLeaf)
       (pctx_rfn K1 z ζm q (inl (PlaceIn (pctx_get K1 z)))) d g tid l ∗
     ⌜pctx_no_opened K1 ∧ pctx_no_opened K2⌝.
   Proof.
@@ -2103,10 +2149,10 @@ Section view_acc.
   (** The location of the hole of a view (with [K] below no shared reference) is valid, if
       the root's is: a pointer step gives the validity of its pointee ([view_own]: [oroot_ok];
       [view_uniq]: [ty_vvalid]), and the other steps stay within the range of their node. *)
-  Lemma view_pctx_valid_pure {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r
+  Lemma view_pctx_valid_pure {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m segs p r
       x ζm q d g tid l :
     syn_sized 𝔅 → prfn_lshape lt r → ptr_valid_range l (syn_vbsize x) →
-    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
+    lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
     ⌜pctx_in K x → ptr_valid_range (pctx_thin_ptr K (syn_bsize 𝔅) x l) (syn_bsize 𝔅)⌝.
   Proof.
     rename select (PctxNoShr K) into HK. rewrite /PctxNoShr in HK.
@@ -2193,7 +2239,7 @@ Section view_acc.
         apply finite.elem_of_enum. }
       apply elem_of_list_lookup in Hin as [k Hk].
       (* The view of the field [i], among the views of the valid fields. *)
-      iAssert (lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K y ζm (fcode i ++ q) r)
+      iAssert (lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K y ζm (fcode i ++ q) r)
         d g tid (l +ₗ union_offset UL 𝔄l i))%I with "[V]" as "Vi".
       { rewrite /view_union. iDestruct "V" as (Hpc X fbs Hf) "(_ & _ & Vs)".
         iDestruct (big_sepL_delete with "Vs") as "[Vi _]"; [exact Hk|].
@@ -2217,11 +2263,11 @@ Section view_acc.
       iPureIntro. by apply H.
   Qed.
 
-  Lemma view_pctx_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r
+  Lemma view_pctx_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m segs p r
       x ζm q d g tid l :
     syn_sized 𝔅 → prfn_lshape lt r → ptr_valid_range l (syn_vbsize x) →
-    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
-    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ∗
+    lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
+    lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ∗
     ⌜pctx_in K x → ptr_valid_range (pctx_thin_ptr K (syn_bsize 𝔅) x l) (syn_bsize 𝔅)⌝.
   Proof. intros. apply bi.persistent_entails_r; [apply _|]. by apply view_pctx_valid_pure. Qed.
 End view_acc.
@@ -2504,10 +2550,10 @@ Section read.
     intros Hb. by destruct (lty_compb_shrblk lt β Hb) as [? ->].
   Qed.
 
-  Lemma lty_rleaf_shared {ℭ} (lt0: lty ℭ) ty κs κ m x d g tid l :
+  Lemma lty_rleaf_shared {ℭ} (lt0: lty ℭ) ty κs κ m segs x d g tid l :
     lty_rleaf lt0 ty κs → lty_compb lt0 = false →
-    lty_view lt0 κ m (lty_pat lt0) (inl (PlaceIn x)) d g tid l ⊢
-    lty_view lt0 κ m (lty_pat lt0) (inl (PlaceIn x)) d g tid l ∗
+    lty_view lt0 κ m segs (lty_pat lt0) (inl (PlaceIn x)) d g tid l ⊢
+    lty_view lt0 κ m segs (lty_pat lt0) (inl (PlaceIn x)) d g tid l ∗
     □ shr_view (κ ⊓ κs) ty x d g tid l.
   Proof.
     destruct 1 as [|lt β| |lt0 Hb _]; simpl; intros Hn;
@@ -3192,7 +3238,7 @@ Section vcleaf.
     by rewrite (Forall_lookup_1 _ _ _ _ H He) length_replicate.
   Qed.
 
-  Notation lview κ m := (λ 𝔅 (lt: lty 𝔅), lty_view lt κ m).
+  Notation lview κ m segs := (λ 𝔅 (lt: lty 𝔅), lty_view lt κ m segs).
 
   (** The view of an enum at the refinement of its variant: the guard of the rest of its bytes
       and the view of its payload. *)
@@ -3204,28 +3250,28 @@ Section vcleaf.
   (** The view of a compound place gives its shared view, at the lifetime of the view and
       those of its shared-blocked leaves ([lty_rlft]), and its refinement has no mask. *)
   Definition vcleaf_vstmt κ {𝔄} (lt: lty 𝔄) : Prop :=
-    ∀ m y ζm q d g tid l, syn_sized 𝔄 → ptr_valid_range l (syn_bsize 𝔄) →
-      lty_view lt κ m (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ⊢
-      lty_view lt κ m (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ∗
+    ∀ m segs y ζm q d g tid l, syn_sized 𝔄 → ptr_valid_range l (syn_bsize 𝔄) →
+      lty_view lt κ m segs (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ⊢
+      lty_view lt κ m segs (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ∗
         □ node_view (κ ⊓ lty_rlft lt) (lty_fold lt) y d g tid l ∗
         ⌜∀ n π, prfn_bmask (lty_rfn lt y ζm q) n π = replicate n None⌝.
 
   Lemma vcleaf_view_gen κ :
     (∀ 𝔄 lt, lty_vcleaf 𝔄 lt → vcleaf_vstmt κ lt) ∧
-    (∀ 𝔄l lts, ltys_vcleaf 𝔄l lts → ∀ m ζm q j ys offsets d g tid l, forallb syn_sized 𝔄l →
+    (∀ 𝔄l lts, ltys_vcleaf 𝔄l lts → ∀ m segs ζm q j ys offsets d g tid l, forallb syn_sized 𝔄l →
       length offsets = length 𝔄l →
       (∀ k (o: nat) 𝔅, offsets !! k = Some o → 𝔄l !! k = Some 𝔅 → ptr_valid_range (l +ₗ o) (syn_bsize 𝔅)) →
-      fields_node offsets (hmap (lview κ m) lts) (hcmap (λ _ lt, lty_pat lt) lts)
+      fields_node offsets (hmap (lview κ m segs) lts) (hcmap (λ _ lt, lty_pat lt) lts)
         (fields_rfn ζm q lts j ys) d g tid l ⊢
-      fields_node offsets (hmap (lview κ m) lts) (hcmap (λ _ lt, lty_pat lt) lts)
+      fields_node offsets (hmap (lview κ m segs) lts) (hcmap (λ _ lt, lty_pat lt) lts)
         (fields_rfn ζm q lts j ys) d g tid l ∗
       □ fields_shr_view (κ ⊓ foldr (λ κ κ', κ ⊓ κ') static (hcmap (λ _ lt, lty_rlft lt) lts))
           (hmap (λ _ lt, lty_fold lt) lts) offsets d g tid l ys ∗
       ⌜pforall (λ _ r, ∀ n π, prfn_bmask r n π = replicate n None) (fields_rfn ζm q lts j ys)⌝) ∧
-    (∀ 𝔄 lt, slty_vcleaf 𝔄 lt → ∀ m y ζm q d g tid l, (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅) →
+    (∀ 𝔄 lt, slty_vcleaf 𝔄 lt → ∀ m segs y ζm q d g tid l, (∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅) →
       ptr_valid_range l (syn_vbsize y) →
-      lty_view lt κ m (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ⊢
-      lty_view lt κ m (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ∗
+      lty_view lt κ m segs (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ⊢
+      lty_view lt κ m segs (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ∗
         □ node_view (κ ⊓ lty_rlft lt) (lty_fold lt) y d g tid l ∗ ⌜rfn_snone (lty_rfn lt y ζm q)⌝) ∧
     (∀ 𝔄l lts, ultys_vcleaf 𝔄l lts →
       HForall (λ 𝔅 ol, ∀ lt, ol = Some lt → lty_vcleaf 𝔅 lt ∧
@@ -3611,8 +3657,8 @@ Section vcleaf.
         iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|iApply llftl_intersect_incl_r].
     - intros 𝔄 n lt Hl IH m ys ζm q d g tid l Hnz Hv.
       have Hz := Hnz 𝔄 eq_refl. have ? : Sized 𝔄 by done.
-      cbn [lty_view]. rewrite (array_node_rfn n lt (lty_view lt κ m) ys ζm q). iIntros "[%Hn V]".
-      iAssert ([∗ list] j ↦ y ∈ ys, lty_view lt κ m (lty_pat lt) (lty_rfn lt y ζm (fcode j ++ q)) d g tid
+      cbn [lty_view]. rewrite (array_node_rfn n lt (lty_view lt κ m segs) ys ζm q). iIntros "[%Hn V]".
+      iAssert ([∗ list] j ↦ y ∈ ys, lty_view lt κ m segs (lty_pat lt) (lty_rfn lt y ζm (fcode j ++ q)) d g tid
         (l +ₗ (j * syn_bsize 𝔄)%nat) ∗ (□ shr_view (κ ⊓ lty_rlft lt) (lty_fold lt) y d g tid
         (l +ₗ (j * syn_bsize 𝔄)%nat) ∗
         ⌜∀ n π, prfn_bmask (lty_rfn lt y ζm (fcode j ++ q)) n π = replicate n None⌝))%I with "[V]" as "V".
@@ -3653,10 +3699,10 @@ Section vcleaf.
     - intros 𝔄 𝔄l lt lts _ Hl IH _ IHs. constructor; [|done]. intros ? [= <-]. by split_and!.
   Qed.
 
-  Lemma vcleaf_view_shared {𝔄} `{!Sized 𝔄} (lt: lty 𝔄) κ m y ζm q d g tid l :
+  Lemma vcleaf_view_shared {𝔄} `{!Sized 𝔄} (lt: lty 𝔄) κ m segs y ζm q d g tid l :
     lty_vcleaf 𝔄 lt → ptr_valid_range l (syn_bsize 𝔄) →
-    lty_view lt κ m (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ⊢
-    lty_view lt κ m (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ∗
+    lty_view lt κ m segs (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ⊢
+    lty_view lt κ m segs (lty_pat lt) (lty_rfn lt y ζm q) d g tid l ∗
       □ shr_view (κ ⊓ lty_rlft lt) (lty_fold lt) y d g tid l.
   Proof.
     rename select (Sized 𝔄) into Hs. intros Hl Hv. rewrite -node_view_sized.
@@ -3943,10 +3989,10 @@ Section unblock.
       denotation of a write at the hole needs ([pctx_dfits]), from a view: the pointer steps
       give the facts of their pointees ([view_own], [view_uniq]) and the masks of the regions
       below them ([view_pctx_umsep]), the views of the unions the shape of their chunks. *)
-  Lemma view_pctx_dfits_pure {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r
+  Lemma view_pctx_dfits_pure {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m segs p r
       x ζm q d g tid l :
     prfn_lshape lt r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
-    lty_view (pctx_plug K lt) κ m (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
+    lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K x ζm q r) d g tid l ⊢
     ⌜pctx_dfits K x ζm q⌝.
   Proof.
     rename select (PctxNoShr K) into HK. rewrite /PctxNoShr in HK.

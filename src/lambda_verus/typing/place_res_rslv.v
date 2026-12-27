@@ -300,7 +300,7 @@ Section lty_res_uniq.
         (⟨π, (π (uniq_prvar x0 ξi)).1 = vπ x0 π⟩ ∗ G ∗
          ▷^m (κ ⊑ ty_lft ty ∗ res_upers (Some true) κ ty (inl (PlaceIn x0)) ξi d g tid l' ∗
            ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
-           view_leaf κ 0 ty PatLeaf (inl (PlaceIn x0)) d' g' tid l')).
+           view_leaf κ 0 [] ty PatLeaf (inl (PlaceIn x0)) d' g' tid l')).
   Proof.
     iIntros (Alv ? Hd Hg Hv0) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
     iModIntro. iIntros "£".
@@ -331,7 +331,7 @@ Section lty_res_uniq.
       ctask (advance_credits D) 1
         (⟨π, (π (uniq_prvar (uniq_bor_current x) (uniq_bor_ξi x))).1 =
           vπ (uniq_bor_current x) π⟩ ∗ G ∗
-         res_nval m κ ty (lty_ruleaf (OfTy ty)) (lty_view (OfTy ty) κ 0 (lty_pat (OfTy ty)))
+         res_nval m κ ty (lty_ruleaf (OfTy ty)) (lty_view (OfTy ty) κ 0 [] (lty_pat (OfTy ty)))
            (inr (uniq_bor_thin_ptr x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid).
   Proof.
     iIntros (Alv ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
@@ -357,7 +357,7 @@ Section lty_res_uniq.
       ctask (advance_credits D) 1
         (⟨π, (π (uniq_prvar (uniq_bor_current x) (uniq_bor_ξi x))).1 =
           vπ (uniq_bor_current x) π⟩ ∗ G ∗
-         res_nval m κ (shr_ty κ' (lty_fold lt)) (lty_ruleaf (ShrLty lt κ')) (lty_view (ShrLty lt κ') κ 0 PatLeaf)
+         res_nval m κ (shr_ty κ' (lty_fold lt)) (lty_ruleaf (ShrLty lt κ')) (lty_view (ShrLty lt κ') κ 0 [] PatLeaf)
            (inr (uniq_bor_thin_ptr x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid).
   Proof.
     iIntros (Alv ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
@@ -480,7 +480,7 @@ Section lty_res_uniq.
       ctask (advance_credits D) 1
         (⟨π, (π (uniq_prvar x0 ξi)).1 = prfn_den (lty_rfn lt x0 ζm q) π⟩ ∗ G ∗
          ▷^m (κ ⊑ ty_lft (lty_fold lt) ∗ ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
-           lty_view lt κ 0 (lty_pat lt) (lty_rfn lt x0 ζm q) d' g' tid l')).
+           lty_view lt κ 0 [] (lty_pat lt) (lty_rfn lt x0 ζm q) d' g' tid l')).
   Proof.
     iIntros (Alv Alvs Hc Hw Hn ? Hd Hg Hvv) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
     have Hu := lty_wfg_uok lt wpos_uref eq_refl eq_refl Hw.
@@ -511,7 +511,7 @@ Section lty_res_uniq.
       (λ uπ, ∃ tπ, ⌜∀ π, bt_bytes (tπ π) = (uπ π).2.1⌝ ∗ ⌜∀ π, (uπ π).1 = prfn_den r' π⌝ ∗
         ⌜prfn_bok r' tπ⌝ ∗ pat_ok κp (lty_pat lt) ∗ ghost_var γ (1/2) (lstate_t (lty_pat lt) r' tπ) ∗
         cpd_contents κp (lty_fold lt) (syn_pmeta x₀) node (lty_pat lt) r' tπ d' g' tid l')%I
-      (lty_view lt κ 0 (lty_pat lt) r' d' g tid l') G n
+      (lty_view lt κ 0 [] (lty_pat lt) r' d' g tid l') G n
       with "LFT PROPH UNIQ Gκs [Gh Tf] [£1 £s £t £n] G Tok Bor") as (uπ [Hu1 _]) "(#Obs & G & V)";
       [solve_ndisj| | |].
     { iIntros (wπ) "#Ow Body".
@@ -600,7 +600,7 @@ Section lty_res_uniq.
       ctask (advance_credits D) 1
         (⟨π, (π (uniq_prvar (uniq_bor_current x) (uniq_bor_ξi x))).1 =
           prfn_den (lty_rfn lt (uniq_bor_current x) ζm q) π⟩ ∗ G ∗
-         res_nval m κ (lty_fold lt) (lty_ruleaf lt) (lty_view lt κ 0 (lty_pat lt))
+         res_nval m κ (lty_fold lt) (lty_ruleaf lt) (lty_view lt κ 0 [] (lty_pat lt))
            (inr (uniq_bor_thin_ptr x, lty_rfn lt (uniq_bor_current x) ζm q, uniq_bor_ξi x)) d g tid).
   Proof.
     iIntros (Alv Alvs Hc Hw Hn ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
