@@ -114,7 +114,7 @@ Section lty_forget.
   (** A place that owns its bytes has no exclusive bytes. *)
   Lemma lty_excl_forget {𝔄} (lt: lty 𝔄) : lty_forget lt → lty_excl lt = [].
   Proof.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind'; intros Hf; try done.
     - apply lty_forget_struct in Hf as [-> Hf]. cbn [lty_excl].
       apply concat_nil_Forall. revert Hf. generalize (struct_goffsets L false 𝔄l PMThin).
@@ -3225,7 +3225,7 @@ Section vroot.
     ltype_obown o c v iv lt m p r tπ d g tid l ⊣⊢ ltype_obown o c false iv lt m p r tπ d g tid l.
   Proof.
     destruct v; [|done]. revert iv c m p r tπ d g tid l.
-    induction 𝔄, lt as [| | | |𝔄l L u lts IH|𝔄 ltc α IHc| | | | | | | | | |𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+    induction 𝔄, lt as [| | | |𝔄l L u lts IH|𝔄 ltc α IHc| | | | | | | | | |𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros iv c m p r tπ d g tid l; try done;
       try (simpl; rewrite /bleaf; by setoid_rewrite rleaf_bown_sized).
     - (* struct *)

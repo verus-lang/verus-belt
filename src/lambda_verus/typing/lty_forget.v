@@ -42,7 +42,7 @@ Section lty_forget.
   Proof.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
       𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|
-      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros Hf; try done.
     - apply lty_forget_struct in Hf as [_ Hf]. cbn [lty_pat]. apply pat_tok_struct.
       induction IH as [|𝔅 𝔅l lt lts IHh _ IH']; [constructor|].
@@ -466,7 +466,7 @@ Section lty_forget.
 
   Lemma ltype_obownb_nb {𝔄} (lt: lty 𝔄) : nb_stmt lt.
   Proof.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind';
       iIntros (E bk o iv m p r tπ d g tid l HE Hf Hnc Hp) "#BK H"; try done.
     - (* OfTy *)
@@ -721,7 +721,7 @@ Section lty_forget.
     revert iv r l.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
       𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|
-      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros iv r l Hfg Hrok; cbn [lty_forget] in Hfg; try done.
     - (* OfTy *)
       cbn [ltype_own_ogcp lty_pat]. rewrite /leaf_own /leaf_owned_s /leaf_owned.
@@ -990,7 +990,7 @@ Section lty_forget.
   Proof.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
       𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|
-      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros bk o iv m r tπ d g tid l Hfg Hrok; cbn [lty_forget] in Hfg; try done.
     - (* OfTy *)
       destruct Hrok as [x0 ->]. iIntros "(%bπ & %Ht & H)".

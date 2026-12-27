@@ -553,7 +553,7 @@ Section lty_mem.
   Proof.
     revert o iv v m r d g l.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
-      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt IH|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind'; intros o iv v m r d g l;
+      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt IH|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind'; intros o iv v m r d g l;
       try by (cbn [ltype_own_gcp lty_omem_gen]; iIntros).
     - (* OfTy *)
       cbn [ltype_own_gcp lty_omem_gen lty_pat]. destruct v.
@@ -843,7 +843,7 @@ Section drop_boxes.
   Lemma lty_wfg_dclosed {𝔄} s (lt: lty 𝔄) : lty_wfg s lt → lty_dclosed lt.
   Proof.
     revert s.
-    induction 𝔄, lt as [| | | 𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH| | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+    induction 𝔄, lt as [| | | 𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH| | | | |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros s Hw; try done.
     - destruct Hw as (_ & _ & _ & H). by eapply IH.
     - rewrite lty_dclosed_struct. rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
@@ -989,7 +989,7 @@ Section drop_boxes.
     lty_dclosed lt → Closed [] e → Closed [] em → Closed [] (drop_boxes lt e em).
   Proof.
     intros Hdc. revert Hdc e em.
-    induction 𝔄, lt as [| | | 𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+    induction 𝔄, lt as [| | | 𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH| | | | | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros Hdc e em ??; simpl; try done.
     - destruct (own_freeb n lt); [|done].
       have ?: Closed [] (drop_boxes lt (ptr_load_expr 𝔄 e)%E (meta_expr 𝔄 e)).
@@ -1111,7 +1111,7 @@ Section drop_boxes.
     greg_open Reg -∗ lty_omem m lt pm l ={lazyE}=∗ greg_open Reg ∗ lty_omemb m lt pm l.
   Proof.
     revert m pm l.
-    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt IH|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt IH|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind'; intros m pm l; rewrite ?lty_omem_struct; iIntros "O M"; cbn [lty_omem_gen];
       try (iModIntro; by iFrame).
     all: try by (iDestruct "M" as "[M %]"; iMod (mem_cell_forget with "O M") as "[$ $]").
@@ -1491,7 +1491,7 @@ Section drop_boxes.
     WP drop_boxes lt e em @ E {{ Φ }}.
   Proof.
     intros ?. revert m k km pm l e em R Φ.
-    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind'; intros m k km pm l e em R Φ Hdc Hf Hk Hce Hcem Hm Hev Hmev Htf;
       cbn [lty_mfreeb] in Hf; try done;
       rewrite ?lty_omem_struct ?drop_boxes_struct ?drop_boxes_array; cbn [drop_boxes];

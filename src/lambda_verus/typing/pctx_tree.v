@@ -2159,7 +2159,7 @@ Section pctx_tree.
     | _ => λ _, True
     end lt.
   Proof.
-    induction 𝔄, lt as [| | | | |𝔄 lt' α IH| | | | | |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2| |𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [| | | | |𝔄 lt' α IH| | | | | |𝔄 ty|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2| |𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind'; try done; try (destruct 𝔄; done);
       try (destruct 𝔄; try done; iIntros (???????????) "_"; iPureIntro; done).
     all: try (destruct 𝔄; try done; iIntros (bk o v m p es tπ d g tid l) "H";
@@ -2185,7 +2185,7 @@ Section pctx_tree.
     ⌜prfn_pmeta (lty_rfn lt x ζm q) = syn_pmeta x⌝.
   Proof.
     revert bk iv v m p x ζm q tπ d g tid l.
-    induction 𝔄, lt as [| | | |𝔄l L u lts IH| | | | | | | | |𝔄 lt1 lt2 px _ _| |𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+    induction 𝔄, lt as [| | | |𝔄l L u lts IH| | | | | | | | |𝔄 lt1 lt2 px _ _| |𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros bk iv v m p x ζm q tπ d g tid l; iIntros "H";
       try (lazymatch goal with |- context [ShrBlocked ?lt _] =>
         let Ho := fresh "Ho" in let ty := fresh "ty" in destruct (lty_ofty_case lt) as [[ty ->]|Ho]; [iPureIntro; by rewrite /= prfn_pmeta_inl|];

@@ -331,7 +331,7 @@ Section rules.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty κ|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt κ IH|𝔄l EL tyl i lt IH|
       𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|
       𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|
-      𝔄 φM tyM IHMo IHMm] using lty_ind'; intros e mm; simpl; try done.
+      𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind'; intros e mm; simpl; try done.
     - induction IH as [|𝔅 𝔅l lt lts Hlt _ IHl]; [done|]. simpl. specialize (Hlt e mm). lia.
     - specialize (IH e mm). lia.
     - specialize (IH e mm). nia.
@@ -352,7 +352,7 @@ Section rules.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty κ|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt κ IH|𝔄l EL tyl i lt IH|
       𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|
       𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|
-      𝔄 φM tyM IHMo IHMm] using lty_ind'; intros b Hc Hp; simpl in Hc |- *; try done.
+      𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind'; intros b Hc Hp; simpl in Hc |- *; try done.
     - rewrite pat_blk_lfts_struct in Hp. apply andb_true_iff in Hc as [_ Hc].
       generalize (struct_goffsets L u 𝔄l PMThin). clear L u.
       induction IH as [|𝔅 𝔅l lt lts Hlt _ IHl]; intros os; [by destruct os|].
@@ -399,7 +399,7 @@ Section rules.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty κ|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt κ IH|𝔄l EL tyl i lt IH|
       𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|
       𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|
-      𝔄 φM tyM IHMo IHMm] using lty_ind'; intros x q q' Hp; cbn [lty_pat] in Hp; simpl; try done.
+      𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind'; intros x q q' Hp; cbn [lty_pat] in Hp; simpl; try done.
     - by rewrite (IH _ _ (false :: q')).
     - by rewrite (IH _ _ (false :: q')).
     - rewrite pat_blk_lfts_struct in Hp. f_equal. change (plist (~~) 𝔄l) in x. clear L. generalize 0%nat.

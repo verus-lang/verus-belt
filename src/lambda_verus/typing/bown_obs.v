@@ -282,7 +282,7 @@ Section lty_rok.
   Proof.
     revert x q.
     induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH| | | | |𝔄 lte IHe|
-      𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros x q; try (by eexists); try done;
       try (simpl; destruct (lty_ofty_case ltc) as [[ty ->]|Hn]; [by eexists|rewrite Hn; apply IHc]).
     - apply IH.
@@ -801,7 +801,7 @@ Section bown_obs.
   Proof.
     revert iv m p r d g tid l.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' _|𝔄l L u lts IH|𝔅 ty α|𝔅l EL tyl i lt' _|
-      𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 ty|𝔅 n lt' _|𝔅 lt1 lt2 px _ _|𝔅 n ? ty lt' _|𝔅l UL tyl i lt' _|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+      𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 ty|𝔅 n lt' _|𝔅 lt1 lt2 px _ _|𝔅 n ? ty lt' _|𝔅l UL tyl i lt' _|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind'; intros iv m p r d g tid l Hr; iIntros "H"; simpl in Hr;
       try shrblk_ccase ltac:(fun Hn => iModIntro; by iApply (ltype_own_shrblk_mobs with "H"));
       simpl in Hr;
@@ -894,7 +894,7 @@ Section bown_obs.
     revert o.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' _|𝔄l L u lts IH|𝔅 ty α|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 lte IHe|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
-      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros o bk k v iv m p r bπ d g tid l Hk Hu Hr; iIntros "#Mo H"; simpl in Hr;
       try specialize (IH o); try specialize (IH1 o); try specialize (IH2 o);
       try specialize (IHo o); try specialize (IHa o);
@@ -1207,7 +1207,7 @@ Section bown_dep.
     revert o.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' IH|𝔄l L u lts IH|𝔅 ltc α IHc|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 lte IHe|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
-      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros o bk c v iv m p r tπ d g tid l; iIntros "H";
       try specialize (IH o); try specialize (IH1 o); try specialize (IH2 o);
       try specialize (IHc o); try specialize (IHo o); try specialize (IHa o);
@@ -1508,7 +1508,7 @@ Section bown_pins.
     revert o.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' IH|𝔄l L u lts IH|𝔅 ty α|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 lte IHe|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
-      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros o bk k v iv m p r tπ d g tid l Hk Hu Hr; iIntros "H"; simpl in Hr;
       try specialize (IH o); try specialize (IH1 o); try specialize (IH2 o);
       try specialize (IHo o); try specialize (IHa o);
@@ -1801,7 +1801,7 @@ Section bown_len.
   Proof.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' _|𝔄l L u lts _|𝔅 lt' α IHs|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 lte IHe|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
-      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros bk o c v iv m p r tπ d g tid l Hv; iIntros "H";
       try (destruct v; [by iApply (rleaf_bown_len with "H")|
         by iDestruct (leaf_bown_len with "H") as %[_ ?]]).
