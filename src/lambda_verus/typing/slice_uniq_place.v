@@ -215,7 +215,7 @@ Section slice_uniq_place.
       (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' → lty_fold X' = lty_fold X →
     pat_blk_lfts (lty_pat X') = [] →
-    (∀ ys ζm q, lty_rfn X' ys ζm q = lty_rfn X ys ζm q) →
+    (∀ xl ys ζm q, Q xl → P ys xl → lty_rfn X' ys ζm q = lty_rfn X ys ζm q) →
     (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, P ys xl →
       ltype_obown false false false false X 0 (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
@@ -223,14 +223,14 @@ Section slice_uniq_place.
   Proof.
     intros HKs HX HX' Hf Hp Hr Hc.
     set lt := pctx_plug Ks X. set lt' := pctx_plug Ks X'.
-    have Hrfn: ∀ y ζm q, lty_rfn lt' y ζm q = lty_rfn lt y ζm q.
-    { intros. by rewrite /lt /lt' !lty_rfn_plug Hr. }
     have Hf': lty_fold lt' = lty_fold lt by apply lty_fold_plug_eq'.
     have Hc1 : lty_is_cpd lt by apply lty_sshape_is_cpd, lty_sshape_concats.
     have Hc1' : lty_is_cpd lt' by apply lty_sshape_is_cpd, lty_sshape_concats.
     have Hn1 : lty_fatb lt = false by apply lty_sshape_fatb, lty_sshape_concats.
     have Hn1' : lty_fatb lt' = false by apply lty_sshape_fatb, lty_sshape_concats.
     iIntros (Huok xl x ζm q0 ξi d g tid l G E HQ HP ? HE Hvl) "#LFT #PROPH #UNIQ #Gk G £ H".
+    have Hrfn: ∀ ζm q, lty_rfn lt' x ζm q = lty_rfn lt x ζm q.
+    { intros. by rewrite /lt /lt' !lty_rfn_plug (Hr xl _ _ _ HQ HP). }
     have ?: ↑NllftG ⊆ E. { trans lazyE; [apply lazyE_NllftG|done]. }
     have ?: ↑Nllft ∪ ↑prophN ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|done]. }
     rewrite ltype_own_cp_uniq_cpd //. iDestruct "H" as "[[_ C] U]".
@@ -289,7 +289,8 @@ Section slice_uniq_place.
 
   Lemma vplace_conv_gen_uniq_hole {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) κ (lt lt': lty 𝔅)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
-    pctx_uend K = Some κ → (∀ y ζm q, lty_rfn lt' y ζm q = lty_rfn lt y ζm q) →
+    pctx_uend K = Some κ →
+    (∀ xl y ζm q, Q xl → P y xl → lty_rfn lt' y ζm q = lty_rfn lt y ζm q) →
     uniq_hole_conv κ lt lt' Q P R → vplace_conv_gen K lt lt' Q P R.
   Proof.
     intros Hu Hr Hc. split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
@@ -301,7 +302,8 @@ Section slice_uniq_place.
       with "LFT PROPH UNIQ [] G £ H") as "($ & H & G)"; [set_solver|exact Hvl| |].
     { iApply (guards_transitive with "Gk"). iApply llftl_incl_glb; [by iApply pctx_ulft_uend|by iApply pctx_ulft_uend_fold]. }
     iModIntro. iExists [], 1%Qp, tπh.
-    iSplitR; [iApply prfn_sem_den; intros π; by rewrite Hr|]. iSplit; [iPureIntro; intros ζl; by rewrite app_nil_r Hr|].
+    iSplitR; [iApply prfn_sem_den; intros π; by rewrite (Hr xl _ _ _ HQ HP)|].
+    iSplit; [iPureIntro; intros ζl; by rewrite app_nil_r (Hr xl _ _ _ HQ HP)|].
     iSplit; [done|]. iSplitR; [done|]. iIntros "_ !>". by iFrame.
   Qed.
 

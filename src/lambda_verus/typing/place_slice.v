@@ -323,6 +323,235 @@ Section rules.
   Lemma lty_wfg_array_to_slice s {𝔄} (ty: type 𝔄) k :
     lty_wfg s (ArrayLty k (OfTy ty)) → lty_wfg s (SliceLty (OfTy ty)).
   Proof. destruct s as [r v pt rs kd op mt]; destruct v, pt, rs, kd, op; simpl; naive_solver. Qed.
+
+  (** The receipts of a place are at most those of the column ([lty_ncol]). *)
+  Lemma lty_num_receipts_le_ncol {𝔄} (lt: lty 𝔄) e mm : lty_num_receipts lt e mm ≤ lty_ncol lt e mm.
+  Proof.
+    revert e mm.
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty κ|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt κ IH|𝔄l EL tyl i lt IH|
+      𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|
+      𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|
+      𝔄 φM tyM IHMo IHMm] using lty_ind'; intros e mm; simpl; try done.
+    - induction IH as [|𝔅 𝔅l lt lts Hlt _ IHl]; [done|]. simpl. specialize (Hlt e mm). lia.
+    - specialize (IH e mm). lia.
+    - specialize (IH e mm). nia.
+    - specialize (IH1 e mm). specialize (IH2 e mm). lia.
+    - clear tyl. induction IH as [|𝔅 𝔅l ol lts Hlt _ IHl]; [done|]. simpl.
+      destruct ol as [lt|]; [specialize (Hlt lt eq_refl e mm)|]; simpl in *; lia.
+    - induction IHs as [|𝔅 𝔅l lt lts Hlt _ IHl]; [done|]. simpl. specialize (Hlt e mm). lia.
+  Qed.
+
+  Local Lemma concat_nil_all {A} (xss: list (list A)) : Forall (λ xs, xs = []) xss → concat xss = [].
+  Proof. induction 1; by subst. Qed.
+
+  (** A uniform slice element without blocked leaves has no exclusive bytes. *)
+  Lemma lty_colok_excl b {𝔄} (lt: lty 𝔄) :
+    lty_colok b lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_excl lt = [].
+  Proof.
+    revert b.
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty κ|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt κ IH|𝔄l EL tyl i lt IH|
+      𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|
+      𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|
+      𝔄 φM tyM IHMo IHMm] using lty_ind'; intros b Hc Hp; simpl in Hc |- *; try done.
+    - rewrite pat_blk_lfts_struct in Hp. apply andb_true_iff in Hc as [_ Hc].
+      generalize (struct_goffsets L u 𝔄l PMThin). clear L u.
+      induction IH as [|𝔅 𝔅l lt lts Hlt _ IHl]; intros os; [by destruct os|].
+      simpl in Hc, Hp. apply andb_true_iff in Hc as [Hc1 Hc2]. apply app_eq_nil in Hp as [Hp1 Hp2].
+      destruct os as [|o os]; [done|]. simpl. rewrite (Hlt b) //. by apply IHl.
+    - destruct n as [|n]; [done|]. apply andb_true_iff in Hc as [_ Hc].
+      rewrite pat_blk_lfts_struct /= in Hp. apply app_eq_nil in Hp as [Hp _].
+      rewrite (IH false) //. apply concat_nil_all, Forall_fmap, Forall_forall=> j _ //.
+    - apply andb_true_iff in Hc as [[_ Hc1]%andb_true_iff Hc2].
+      rewrite pat_blk_lfts_struct /= app_nil_r in Hp. apply app_eq_nil in Hp as [Hp1 Hp2].
+      by rewrite (IH1 true) // (IH2 true).
+    - apply andb_true_iff in Hc as [_ Hc]. rewrite pat_blk_lfts_struct /= app_nil_r in Hp.
+      by apply (IH true).
+    - rewrite /union_excl. cbn [lty_pat] in Hp. change (pat_blk_lfts (PatSum ?p)) with (pat_blk_lfts p) in Hp.
+      rewrite pat_blk_lfts_struct in Hp.
+      have Hall : Forall (λ ks, ks = [])
+        (hcmap (λ _ ol, match ol with Some lt => lty_excl lt | None => [] end) lts).
+      { clear tyl. induction IH as [|𝔅 𝔅l ol lts Hlt _ IHl]; [constructor|].
+        simpl in Hc, Hp. apply andb_true_iff in Hc as [Hc1 Hc2]. apply app_eq_nil in Hp as [Hp1 Hp2].
+        constructor; [|by apply IHl]. destruct ol as [lt|]; [|done]. by apply (Hlt lt eq_refl false). }
+      apply concat_nil_all, Forall_forall=> ? /elem_of_lookup_imap [j [ks [-> Hks]]].
+      by rewrite (Forall_lookup_1 _ _ _ _ Hall Hks).
+    - apply andb_true_iff in Hc as [_ Hc]. rewrite pat_blk_lfts_struct /= app_nil_r in Hp.
+      by apply (IHa true).
+  Qed.
+
+  Lemma lty_wfg_slice_to_array_elem s {𝔄} (lt: lty 𝔄) k :
+    lty_wfg s (SliceLty lt) → lty_wfg s (ArrayLty k lt).
+  Proof. destruct s as [r v pt rs kd op mt]; destruct v, pt, rs, kd, op; simpl; naive_solver. Qed.
+  Lemma lty_wfg_array_to_slice_elem s {𝔄} (lt: lty 𝔄) k :
+    lty_colok false lt = true → lty_wfg s (ArrayLty k lt) → lty_wfg s (SliceLty lt).
+  Proof. destruct s as [r v pt rs kd op mt]; destruct v, pt, rs, kd, op; simpl; naive_solver. Qed.
+  Lemma pat_blk_array_elem {𝔄} (lt: lty 𝔄) k :
+    pat_blk_lfts (lty_pat lt) = [] → pat_blk_lfts (lty_pat (ArrayLty k lt)) = [].
+  Proof. intros Hp. cbn [lty_pat]. rewrite pat_blk_lfts_struct fmap_replicate Hp. by induction k. Qed.
+  Lemma pat_blk_slice_elem {𝔄} (lt: lty 𝔄) :
+    pat_blk_lfts (lty_pat lt) = [] → pat_blk_lfts (lty_pat (SliceLty lt)) = [].
+  Proof. intros Hp. cbn [lty_pat]. by rewrite pat_blk_lfts_struct /= Hp. Qed.
+  (** The refinement of a place without blocked leaves does not depend on its path. *)
+  Lemma lty_rfn_path_irrel {𝔄} (lt: lty 𝔄) x ζm q q' :
+    pat_blk_lfts (lty_pat lt) = [] → lty_rfn lt x ζm q = lty_rfn lt x ζm q'.
+  Proof.
+    revert x q q'.
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty κ|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt κ IH|𝔄l EL tyl i lt IH|
+      𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|
+      𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|
+      𝔄 φM tyM IHMo IHMm] using lty_ind'; intros x q q' Hp; cbn [lty_pat] in Hp; simpl; try done.
+    - by rewrite (IH _ _ (false :: q')).
+    - by rewrite (IH _ _ (false :: q')).
+    - rewrite pat_blk_lfts_struct in Hp. f_equal. change (plist (~~) 𝔄l) in x. clear L. generalize 0%nat.
+      induction IH as [|𝔅 𝔅l lt lts Hlt _ IH'] in x, Hp |- *; intros j; [done|].
+      simpl in Hp. apply app_eq_nil in Hp as [Hp1 Hp2]. simpl.
+      rewrite (Hlt _ _ (fcode j ++ q')) //. f_equal. by apply IH'.
+    - destruct (psum_proj i x); [|done]. by rewrite (IH _ _ (false :: q')).
+    - by rewrite (IH _ _ (false :: q')).
+    - rewrite pat_blk_lfts_struct /= app_nil_r in Hp. f_equal. apply imap_ext=> j y _. by apply IHe.
+    - destruct n as [|n]; [done|]. rewrite pat_blk_lfts_struct /= in Hp. apply app_eq_nil in Hp as [Hp _].
+      do 2 f_equal. apply imap_ext=> j y _. by apply IH.
+    - rewrite pat_blk_lfts_struct /= app_nil_r in Hp. apply app_eq_nil in Hp as [Hp1 Hp2].
+      by rewrite (IH1 _ _ (fcode 0 ++ q')) // (IH2 _ _ (fcode 1 ++ q')).
+    - rewrite pat_blk_lfts_struct /= app_nil_r in Hp. by rewrite (IH _ _ (fcode 0 ++ q')).
+    - change (pat_blk_lfts (PatSum ?p)) with (pat_blk_lfts p) in Hp. rewrite pat_blk_lfts_struct in Hp.
+      case_decide; [|done]. do 2 f_equal. destruct x as [c xs]. simpl. clear tyl H. generalize 0%nat.
+      induction IH as [|𝔅 𝔅l ol lts Hlt _ IH'] in xs, Hp |- *; intros j; [done|].
+      simpl in Hp. apply app_eq_nil in Hp as [Hp1 Hp2]. simpl. f_equal; [|by apply IH'].
+      destruct ol as [lt|]; [|done]. destruct (phd xs); [|done]. by rewrite (Hlt lt eq_refl _ _ (fcode j ++ q')).
+    - rewrite pat_blk_lfts_struct /= app_nil_r in Hp. by rewrite (IHa _ _ (fcode 0 ++ q')).
+    - change (pat_blk_lfts (PatSum ?p)) with (pat_blk_lfts p) in Hp. rewrite pat_blk_lfts_struct in Hp.
+      have Hall : HForall (λ _ lt, ∀ x q q', lty_rfn lt x ζm q = lty_rfn lt x ζm q') ltss.
+      { clear x. induction IHs as [|𝔅 𝔅l lt lts Hlt _ IH'] in Hp |- *; [constructor|].
+        simpl in Hp. apply app_eq_nil in Hp as [Hp1 Hp2].
+        constructor; [intros; by apply Hlt|by apply IH']. }
+      destruct (to_xsum x) as [j y]. rewrite !hmap_hlookup. f_equal. by apply (HForall_hlookup _ _ j Hall).
+  Qed.
+
+  Lemma imap_rfn_irrel {𝔄} (lt: lty 𝔄) (xs: list (~~𝔄)) ζm q :
+    pat_blk_lfts (lty_pat lt) = [] →
+    imap (λ j x, lty_rfn lt x ζm (fcode j ++ q)) xs = (λ x, lty_rfn lt x ζm []) <$> xs.
+  Proof. intros Hp. rewrite -imap_const. apply imap_ext=> j x _. by apply lty_rfn_path_irrel. Qed.
+  Lemma lty_rfn_slice_irrel {𝔄} (lt: lty 𝔄) xs ζm q :
+    pat_blk_lfts (lty_pat lt) = [] →
+    lty_rfn (SliceLty lt) xs ζm q = inr ((λ x, lty_rfn lt x ζm []) <$> xs).
+  Proof. intros Hp. by rewrite /= imap_rfn_irrel. Qed.
+
+  Lemma lty_rfn_concat_slice_elem {𝔄} (lt: lty 𝔄) px ys ζm q :
+    pat_blk_lfts (lty_pat lt) = [] →
+    lty_rfn (ConcatLty (SliceLty lt) (SliceLty lt) px) ys ζm q = lty_rfn (SliceLty lt) ys ζm q.
+  Proof. intros Hp. rewrite /= !imap_rfn_irrel // -fmap_app take_drop //. Qed.
+
+  (** A slice place of elements without blocked leaves: the elements, at a refinement that does
+      not depend on their paths. *)
+  Lemma ltype_obown_slice_elem {iv: bool} {o bk 𝔄} (lt: lty 𝔄) m xs ζm q tπ d g tid l :
+    pat_blk_lfts (lty_pat lt) = [] →
+    ltype_obownb bk o false false iv (SliceLty lt) m (lty_pat (SliceLty lt))
+      (lty_rfn (SliceLty lt) xs ζm q) tπ d g tid l ⊣⊢
+    ∃ tπs, ⌜∀ π, tπ π = elems_tree tπs π⌝ ∗
+      [∗ list] j ↦ x; tπ' ∈ xs; tπs, ltype_obownb bk true false false iv lt m (lty_pat lt)
+        (lty_rfn lt x ζm []) tπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat).
+  Proof.
+    intros Hp. rewrite lty_rfn_slice_irrel //. cbn [ltype_obownb lty_pat].
+    rewrite /slice_bnode /elems_bnode /pat_nth /=. by setoid_rewrite big_sepL2_fmap_l.
+  Qed.
+
+  Lemma slice_split_elem_bconv {iv: bool} {bk 𝔄} (lt: lty 𝔄) px m E ζm ys q tπ d g tid l :
+    pat_blk_lfts (lty_pat lt) = [] → px_ok px ∧ px_len px (length ys) ≤ length ys →
+    ltype_obownb bk false false false iv (SliceLty lt) m (lty_pat (SliceLty lt))
+      (lty_rfn (SliceLty lt) ys ζm q) tπ d g tid l ={E}=∗
+    ⌜True⌝ ∗ ltype_obownb bk false false false iv (ConcatLty (SliceLty lt) (SliceLty lt) px) m
+      (lty_pat (ConcatLty (SliceLty lt) (SliceLty lt) px))
+      (lty_rfn (ConcatLty (SliceLty lt) (SliceLty lt) px) ys ζm q) tπ d g tid l.
+  Proof.
+    intros Hp [? Hk]. rewrite ltype_obown_concat_sshape // !ltype_obown_slice_elem //.
+    iIntros "(%tπs & %Ht & B)". iDestruct (big_sepL2_length with "B") as %Hl.
+    rewrite (big_sepL2_take_drop_stride (λ x tπ' l', ltype_obownb bk true false false iv lt m
+      (lty_pat lt) (lty_rfn lt x ζm []) tπ' d g tid l') ys tπs (px_len px (length ys))) //.
+    iDestruct "B" as "[A B]". iModIntro. iSplit; [done|]. iSplit; [done|].
+    iExists (elems_tree (take (px_len px (length ys)) tπs)), (elems_tree (drop (px_len px (length ys)) tπs)).
+    iSplit; [iPureIntro; intros π; by rewrite Ht /elems_tree -bt_concat_app -fmap_app take_drop|].
+    iSplitL "A"; iApply ltype_obown_slice_elem; [done| |done|]; iExists _; by iFrame.
+  Qed.
+
+  Lemma slice_join_elem_bconv {iv: bool} {bk 𝔄} (lt: lty 𝔄) px m E ζm ys q tπ d g tid l :
+    pat_blk_lfts (lty_pat lt) = [] →
+    ltype_obownb bk false false false iv (ConcatLty (SliceLty lt) (SliceLty lt) px) m
+      (lty_pat (ConcatLty (SliceLty lt) (SliceLty lt) px))
+      (lty_rfn (ConcatLty (SliceLty lt) (SliceLty lt) px) ys ζm q) tπ d g tid l ={E}=∗
+    ⌜px_ok px⌝ ∗ ltype_obownb bk false false false iv (SliceLty lt) m (lty_pat (SliceLty lt))
+      (lty_rfn (SliceLty lt) ys ζm q) tπ d g tid l.
+  Proof.
+    intros Hp. rewrite ltype_obown_concat_sshape // ltype_obown_slice_elem //.
+    iIntros "([% %Hk] & %tπ1 & %tπ2 & %Ht & A & B) !>".
+    iDestruct (ltype_obown_slice_elem with "A") as (tπs1 Ht1) "A"; [done|].
+    iDestruct (ltype_obown_slice_elem with "B") as (tπs2 Ht2) "B"; [done|].
+    iSplit; [done|].
+    iDestruct (big_sepL2_length with "A") as %Hl1. iDestruct (big_sepL2_length with "B") as %Hl2.
+    have Hk' : px_len px (length ys) ≤ length ys := Hk.
+    rewrite length_take_le // in Hl1. rewrite length_drop in Hl2.
+    have {}Hl2 : length ys - px_len px (length ys) = length tπs2 := Hl2.
+    iExists (tπs1 ++ tπs2). iSplit.
+    { iPureIntro. intros π. by rewrite Ht Ht1 Ht2 /elems_tree fmap_app bt_concat_app. }
+    rewrite (big_sepL2_take_drop_stride (λ x tπ' l', ltype_obownb bk true false false iv lt m
+      (lty_pat lt) (lty_rfn lt x ζm []) tπ' d g tid l') ys (tπs1 ++ tπs2) (px_len px (length ys)));
+      [|exact Hk'|rewrite length_app -Hl1 -Hl2; by apply Nat.le_add_sub].
+    rewrite take_app_length' // drop_app_length' //. iFrame.
+  Qed.
+
+  Lemma pat_blk_concat_slice_elem {𝔄} (lt: lty 𝔄) px :
+    pat_blk_lfts (lty_pat lt) = [] →
+    pat_blk_lfts (lty_pat (ConcatLty (SliceLty lt) (SliceLty lt) px)) = [].
+  Proof. intros Hp. cbn [lty_pat]. rewrite pat_blk_lfts_struct /= Hp. done. Qed.
+
+  Lemma lty_vin_slice_concat_elem {𝔄} (lt: lty 𝔄) px ys :
+    px_ok px → px_len px (length ys) ≤ length ys → lty_vin (SliceLty lt) ys →
+    lty_vin (ConcatLty (SliceLty lt) (SliceLty lt) px) ys.
+  Proof. intros ?? H. split_and!; [done|done|done|by apply Forall_take|by apply Forall_drop]. Qed.
+
+  Lemma lty_vin_concat_slice_elem {𝔄} (lt: lty 𝔄) px ys :
+    lty_vin (ConcatLty (SliceLty lt) (SliceLty lt) px) ys → lty_vin (SliceLty lt) ys.
+  Proof.
+    intros (_ & _ & _ & H1 & H2). rewrite -(take_drop (px_len px (length ys)) ys).
+    by apply Forall_app.
+  Qed.
+
+  Lemma lty_wfg_slice_split_elem s {𝔄} (lt: lty 𝔄) px :
+    px_end px = false → px_closed px →
+    lty_wfg s (SliceLty lt) → lty_wfg s (ConcatLty (SliceLty lt) (SliceLty lt) px).
+  Proof.
+    intros He Hc. destruct s as [r v pt rs k op mt]; destruct v, pt, rs, k; simpl; rewrite He;
+      naive_solver.
+  Qed.
+  Lemma lty_wfg_slice_split_end_elem s {𝔄} (lt: lty 𝔄) k :
+    wp_meta s = true →
+    lty_wfg s (SliceLty lt) → lty_wfg s (ConcatLty (SliceLty lt) (SliceLty lt) (EndLength k)).
+  Proof.
+    intros Hm. destruct s as [r v pt rs k' op mt]; destruct v, pt, rs, k'; simpl in *; subst;
+      naive_solver.
+  Qed.
+  Lemma lty_wfg_slice_join_elem s {𝔄} (lt: lty 𝔄) px :
+    lty_wfg s (ConcatLty (SliceLty lt) (SliceLty lt) px) → lty_wfg s (SliceLty lt).
+  Proof. destruct s as [r v pt rs k]; destruct v, pt, rs, k; simpl; naive_solver. Qed.
+  (** The refinements of the array place and the slice place of the same elements agree at the
+      length of the array. *)
+  Lemma lty_rfn_array_slice_elem {𝔄} (lt: lty 𝔄) k ys ζm q :
+    length ys = k → lty_rfn (ArrayLty k lt) ys ζm q = lty_rfn (SliceLty lt) ys ζm q.
+  Proof. intros <-. by rewrite /= take_ge // drop_ge // app_nil_r. Qed.
+  (** The exclusive bytes of the array place of such elements. *)
+  Lemma lty_excl_array_elem {𝔄} (lt: lty 𝔄) k :
+    lty_colok false lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_excl (ArrayLty k lt) = [].
+  Proof.
+    intros Hc Hp. cbn [lty_excl]. rewrite (lty_colok_excl false lt) //. by induction (seq 0 k).
+  Qed.
+  (** The receipts of the array place and the slice place of elements without receipts. *)
+  Lemma lty_num_receipts_array_slice_elem {𝔄} (lt: lty 𝔄) k :
+    (∀ e mm, lty_ncol lt e mm = 0) → lty_num_receipts (ArrayLty k lt) = lty_num_receipts (SliceLty lt).
+  Proof.
+    intros Hn. fun_ext=> e. fun_ext=> mm. cbn [lty_num_receipts].
+    have := lty_num_receipts_le_ncol lt e mm. rewrite Hn. lia.
+  Qed.
+
   Lemma lty_wfg_ofty_asslice s {𝔄} `{!Sized 𝔄} n `{!ArrayLen n} (ty: type 𝔄) (T: type (arrayₛ n 𝔄)) :
     lty_wfg s (OfTy T) → lty_wfg s (AsSliceLty n ty (SliceLty (OfTy ty))).
   Proof.
