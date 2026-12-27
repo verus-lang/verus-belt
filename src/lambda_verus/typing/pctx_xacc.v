@@ -692,7 +692,7 @@ Section xframe.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH];
       intros Hreg Hfit HX k; cbn [pctx_excl pctx_hoffset pctx_in_region pctx_ufit] in *; try done.
     - split; [intros Hk; right; by exists k|]. intros [Hk|(j & Hj & ->)]; [set_solver|done].
     - rewrite (elem_of_concat_zip_mid _ _ _ _ (pctx_excl K []) _
@@ -785,7 +785,7 @@ Section xframe.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH];
       intros Hreg Hfit HX; cbn [pctx_excl pctx_hoffset pctx_in_region pctx_ufit] in *; try done.
     - by rewrite fmap_add_0.
     - eapply concat_zip_mid_perm.
@@ -895,7 +895,7 @@ Section xframe.
   Proof.
     intros HE. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
       intros Hreg HK Htm Hpg Hlh; iIntros "#BK Fr B"; cbn [pctx_in_region pctx_tpmok] in Hreg, Htm; try done;
       try (have HK' : PctxUExcl K by revert HK; uexcl_step);
@@ -1057,7 +1057,7 @@ Section xframe.
   Proof.
     intros HE. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
       intros Hreg HK Htm Hxf Hpg; iIntros "#BK Fr B";
       cbn [pctx_in_region pctx_xfree pctx_tpmok] in Hreg, Hxf, Htm; try done;
@@ -1165,7 +1165,7 @@ Section xframe.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
       intros Hreg Htm Hpg Hlh; iIntros "Fr"; cbn [pctx_in_region pctx_xfree pctx_tpmok] in Hreg, Htm |- *; try done;
       try (have Htm' : pctx_tpmok K by first [exact Htm|exact (proj2 Htm)]).

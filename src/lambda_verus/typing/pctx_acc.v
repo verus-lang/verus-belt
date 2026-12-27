@@ -219,6 +219,7 @@ Section pctx_fun.
     | PConcatL K _ px => λ k xs, pctx_kind K (Owned (kind_laters k)) (take (px_len px (length xs)) xs)
     | PConcatR _ K px => λ k xs, pctx_kind K (Owned (kind_laters k)) (drop (px_len px (length xs)) xs)
     | PElem w K => λ k xs, pctx_kind K (Owned (kind_laters k)) (hd w xs)
+    | PSliceAt _ px w K => λ k xs, pctx_kind K (Owned (kind_laters k)) (nth (px_len px 0) xs w)
     | PAsSlice _ _ K => λ k xs, pctx_kind K (Owned (kind_laters k)) (array_to_list xs)
     | PAsArray n _ w K => λ k xs, pctx_kind K (Owned (kind_laters k)) (parray_set n w xs)
     (* The contents of an opened node are in [Owned] mode. *)
@@ -230,7 +231,7 @@ Section pctx_fun.
     match K with
     | PHole => []
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PShr _ K | PResUniq _ K => pctx_ulfts K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PSliceAt _ _ _ K | PAsSlice _ _ K | POpened _ _ _ K
     | PAsArray _ _ _ K => pctx_ulfts K
     | PUniq κ K => κ :: pctx_ulfts K
     end.
@@ -243,7 +244,7 @@ Section pctx_fun.
     match K with
     | PHole => κ
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K => pctx_slft K κ
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PSliceAt _ _ _ K | PAsSlice _ _ K | POpened _ _ _ K
     | PAsArray _ _ _ K => pctx_slft K κ
     | PUniq κ' K | PResUniq κ' K => pctx_slft K (κ ⊓ κ')
     | PShr κ' K => pctx_slft K κ'
@@ -263,7 +264,7 @@ Section pctx_fun.
     match K with
     | PHole => κ
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PSliceAt _ _ _ K | PAsSlice _ _ K
     | PAsArray _ _ _ K => pctx_lft' K κ
     | POpened _ _ _ K => pctx_lft' K static
     | PUniq κ' K | PShr κ' K | PResUniq κ' K => pctx_lft' K (κ ⊓ κ')
@@ -280,7 +281,7 @@ Section pctx_fun.
     match K with
     | PHole => None
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PUniq _ K => pctx_vlft K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PSliceAt _ _ _ K | PAsSlice _ _ K | POpened _ _ _ K
     | PAsArray _ _ _ K => pctx_vlft K
     | PShr κ K | PResUniq κ K => Some (pctx_slft K κ)
     end.
@@ -294,7 +295,7 @@ Section pctx_fun.
     match K with
     | PHole => static
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K => pctx_blft K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PSliceAt _ _ _ K | PAsSlice _ _ K | POpened _ _ _ K
     | PAsArray _ _ _ K => pctx_blft K
     | PUniq κ K => match pctx_vlft K with Some β => β | None => κ ⊓ pctx_blft K end
     | PShr κ K | PResUniq κ K => pctx_slft K κ
@@ -306,7 +307,7 @@ Section pctx_fun.
     match K with
     | PHole => None
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PUniq _ K => pctx_fopen K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_fopen K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PSliceAt _ _ _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_fopen K
     | POpened _ κo _ _ => Some κo
     | PShr _ _ | PResUniq _ _ => None
     end.
@@ -321,7 +322,7 @@ Section pctx_fun.
     match K with
     | PHole => static
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K => pctx_olft K o
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PSliceAt _ _ _ K | PAsSlice _ _ K | POpened _ _ _ K
     | PAsArray _ _ _ K => pctx_olft K o
     | PUniq κ K => match pctx_vlft K with
         | Some β => β
@@ -337,7 +338,7 @@ Section pctx_fun.
     match K with
     | PHole => 0
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K => pctx_dlev K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PSliceAt _ _ _ K | PAsSlice _ _ K | POpened _ _ _ K
     | PAsArray _ _ _ K => pctx_dlev K
     | GPOwn _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => S (pctx_dlev K)
     end.
@@ -358,7 +359,7 @@ Section pctx_fun.
     match K with
     | PHole => None
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PShr _ K | PResUniq _ K => pctx_uend K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PSliceAt _ _ _ K | PAsSlice _ _ K | POpened _ _ _ K
     | PAsArray _ _ _ K => pctx_uend K
     | PUniq κ K => match K with PHole => Some κ | _ => pctx_uend K end
     end.
@@ -382,7 +383,7 @@ Section pctx_fun.
     match K with
     | PHole => m
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K => pctx_hmode K m
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PSliceAt _ _ _ K | PAsSlice _ _ K | POpened _ _ _ K
     | PAsArray _ _ _ K => pctx_hmode K m
     | GPOwn _ _ K | PShr _ K | PResUniq _ K => pctx_hmode K (m + 1)
     | PUniq _ K => pctx_hmode K 0
@@ -400,6 +401,7 @@ Section pctx_fun.
     | PConcatL K _ px => λ xs, pctx_hξi K (take (px_len px (length xs)) xs)
     | PConcatR _ K px => λ xs, pctx_hξi K (drop (px_len px (length xs)) xs)
     | PElem w K => λ xs, pctx_hξi K (hd w xs)
+    | PSliceAt _ px w K => λ xs, pctx_hξi K (nth (px_len px 0) xs w)
     | PAsSlice _ _ K => λ xs, pctx_hξi K (array_to_list xs)
     | PAsArray n _ w K => λ xs, pctx_hξi K (parray_set n w xs)
     | POpened _ _ _ K => pctx_hξi K
@@ -464,6 +466,8 @@ Section pctx_fun.
     | @PConcatR _ _ _ 𝔄' _ K px => λ xs l, ⌜px_ok px ∧ px_len px (length xs) ≤ length xs⌝ ∗
         pctx_ptrs K n (drop (px_len px (length xs)) xs) (l +ₗ (px_len px (length xs) * syn_bsize 𝔄')%nat)
     | PElem w K => λ xs l, ⌜length xs = 1⌝ ∗ pctx_ptrs K n (hd w xs) l
+    | @PSliceAt _ _ _ 𝔄' _ px w K => λ xs l, ⌜px_ok px ∧ px_len px 0 < length xs⌝ ∗
+        pctx_ptrs K n (nth (px_len px 0) xs w) (l +ₗ (px_len px 0 * syn_bsize 𝔄')%nat)
     | PAsSlice _ _ K => λ xs l, pctx_ptrs K n (array_to_list xs) l
     | PAsArray k _ w K => λ xs l, ⌜length xs = k⌝ ∗ pctx_ptrs K n (parray_set k w xs) l
     | POpened _ _ _ K => pctx_ptrs K n
@@ -635,7 +639,7 @@ Section pctx_fun.
     match K with
     | PHole => true
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PSliceAt _ _ _ K | PAsSlice _ _ K
     | PAsArray _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_no_opened K
     | POpened _ _ _ _ => false
     end.
@@ -988,7 +992,7 @@ Section wp_pctx.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r px|𝔅 𝔄s l' K IH px|𝔅 𝔄s w K IH
-      |𝔅 𝔄s n' Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      |𝔅 𝔄s n' Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH]
       in x, l |- *; simpl; intros HS.
     - iIntros "_". by iPureIntro.
     - iIntros "Ptrs". iDestruct (IH _ _ HS with "Ptrs") as %IH'. iPureIntro. intros Hl Hal.
@@ -1213,6 +1217,8 @@ Section pctx_acc.
     | @PConcatR _ _ _ 𝔄' _ K px => λ xs l bss, ⌜px_ok px ∧ px_len px (length xs) ≤ length xs⌝ ∗
         pctx_bptrs K n (drop (px_len px (length xs)) xs) (l +ₗ (px_len px (length xs) * syn_bsize 𝔄')%nat) bss
     | PElem w K => λ xs l bss, ⌜length xs = 1⌝ ∗ pctx_bptrs K n (hd w xs) l bss
+    | @PSliceAt _ _ _ 𝔄' _ px w K => λ xs l bss, ⌜px_ok px ∧ px_len px 0 < length xs⌝ ∗
+        pctx_bptrs K n (nth (px_len px 0) xs w) (l +ₗ (px_len px 0 * syn_bsize 𝔄')%nat) bss
     | PAsSlice _ _ K => λ xs l, pctx_bptrs K n (array_to_list xs) l
     | POpened _ _ _ K => pctx_bptrs K n
     | PAsArray k _ w K => λ xs l bss, ⌜length xs = k⌝ ∗ pctx_bptrs K n (parray_set k w xs) l bss
@@ -1245,7 +1251,7 @@ Section pctx_acc.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
-      |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH] in x, l, bss, r, c, R |- *;
+      |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in x, l, bss, r, c, R |- *;
       intros HE Hb Hr Hmok; cbn [pctx_bptrs pctx_place pctx_thin_ptr pctx_get pctx_mflag pctx_ptail pctx_mokb pctx_fat andb] in *.
     - (* PHole *)
       iIntros "H Ptrs C". iApply (pe_wp_flag_eq (b && c)); [revert Hb; destruct b, c; naive_solver|].
@@ -1556,7 +1562,7 @@ Section pctx_acc.
     match K with
     | PHole => false
     | PUnionF _ _ _ _ _ K => pctx_in_region K || pctx_xseen K
-    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PElem _ K | PConcatL K _ _ | PConcatR _ K _
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PElem _ K | PSliceAt _ _ _ K | PConcatL K _ _ | PConcatR _ K _
     | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K =>
         pctx_xseen K
     end.
@@ -1807,7 +1813,7 @@ Section pctx_acc.
       rewrite pctx_in_region_uend in Hu; [done|by rewrite E]. }
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ' K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in x |- *; cbn [pctx_uend pctx_bset]; intros Hu; try done.
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in x |- *; cbn [pctx_uend pctx_bset]; intros Hu; try done.
     - rewrite IH //. have -> : phd (psepr x) -:: ptl (psepr x) = psepr x by destruct (psepr x).
       apply psep_app.
     - rewrite (Hr _ _ K) // IH //. by destruct x as [[??]?].
@@ -1833,7 +1839,7 @@ Section pctx_acc.
       rewrite pctx_in_region_uend in Hu; [done|by rewrite E]. }
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ' K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in x |- *; cbn [pctx_uend pctx_bget]; intros Hu; try done;
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in x |- *; cbn [pctx_uend pctx_bget]; intros Hu; try done;
       try by apply IH.
     - rewrite (Hr _ _ K) //. by apply IH.
     - destruct K; [done|(apply IH; exact Hu)..].
@@ -3117,7 +3123,7 @@ Section pctx_acc.
   Proof.
     intros Hk HK [Hw Ht]. revert HK Hw Ht.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' bo n K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
-      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s n Hn ty K IH|𝔅 𝔄u UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s n Hn ty K IH|𝔅 𝔄u UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH];
       intros HK Hw Ht Hu o v;
       (lazymatch goal with |- pctx_gacc_stmt _ ?K' _ _ _ =>
         destruct (pctx_in_region K') eqn:Hro; [apply pctx_gacc_reg'; [done|done|done|by rewrite Hro]|] end);

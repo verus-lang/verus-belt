@@ -490,19 +490,43 @@ On `slice-unfold-wip` only (`slice-unfold` is at the end of stage 2):
   focus rule's `i < length` keeps typed programs in bounds); a check can be added in `pe_wp`
   at the flag `true` (the metadata of the slice), as `PESubR` reads it.
 
+- `lpath.v`: the `PSliceAt` case of `pctx_obgownb` also records the lengths of the trees of the
+  other elements (`⌜∀ π j tπj, j ≠ k → tπs !! j = Some tπj → length (bt_bytes (tπj π)) =
+  syn_bsize 𝔄'⌝`, after the tree equation; internal): the offset of the focused element in the
+  tree of the slice needs them, and `ltype_obown_gplug_open` gives them at a valid range
+  (`sibs_bown_len`). New `imap_insert_at` (two maps that differ only at `k`), `nth_lookup_lt`
+  moved before it.
+- `bmask_plug.v` (all proofs pass on a /tmp copy): `pctx_hslot`, `pctx_hfits`, `pctx_umsep` at the
+  focused element; `smask_insert`, `smask_insert_self`, `smask_imap_at`, `smask_imap_plug`; the
+  `PSliceAt` cases of `prfn_bmask_plug`, `pctx_obgownb_umsep`, `pctx_hole_offset_bset`,
+  `pctx_rfn_bset`, `pctx_hfits_valid`.
+- `pctx_tree.v` (all proofs pass on a /tmp copy): `pctx_no_ref`, `pctx_rmk` cases; helpers
+  `big_sepL2_imap_l'` (a copy of the one in `place_res_view.v`, to be deduplicated),
+  `big_sepL2_insert_triv_l`/`_r`, `elems_bnode_focus` (the elements of a focused slice node: the
+  siblings in the `big_sepL2_delete` form and the focused element), `sibs_bown_len`,
+  `elems_tree_at`, `elems_tree_prefix_len`, `elems_tree_replace`, `elems_tree_self` (the tree of a
+  slice at its element `k`: offset `k * syn_bsize`); the `PSliceAt` cases of every induction.
+- Pitfalls: in the proof mode, `rewrite` rewrites the hypotheses too (the first match may be in a
+  hypothesis): use `iEval (rewrite …)` for the goal only; `rewrite decide_True` leaves `if left _`
+  (not iota-reduced), so `iFrame` then fails: `destruct (decide (k = k)) as [_|]; [|done]`
+  instead; `lia` may see `length x` at `~~(sliceₛ 𝔄)` and at `list (~~𝔄)` as two atoms (use
+  `exact`/`Nat.nlt_ge`).
+- Tooling: `~/vb-scratch/cgk-raw` is `cgk` without the `awk` filter; `allerr.py` uses it (set
+  `ALLERR_FILTERED=1` for the old behaviour), ignores the errors after the last line of the file,
+  and prints the whole message of an error (shortened in the middle); `~/vb-scratch/su/addcase.py
+  FILE LEMMA CASEFILE` inserts a proof case before the `Qed.` of a lemma.
+
 ## Next steps
 
-Stage 3, continuing on `slice-unfold-wip` (at the commit that adds this paragraph): `place_expr.v`,
-`lpath.v`, `lty_wf.v`, `bown_obs.v` pass on /tmp copies and their `.vos` are built; next are the
-files in build order (73 files depend on `lpath.v`): `bmask_plug.v` (failing: the `induction K
-as [...]` patterns at lines 688, 806, 909, 1329 need a 15th branch for `PSliceAt`, and
-`pctx_hole_offset_bset` (884) a case), then `pctx_tree.v`, `pctx_retype.v`, `pctx_acc.v`,
-`pctx_xacc.v`, `vplace.v`, `place_own.v`, … A typical `PSliceAt` case: as `PElem`/`PConcatR`
-with the hole at `nth (px_len px 0) xs w` (helpers in `lpath.v`), `imap_ext` +
-`case_decide` for refinements, `big_sepL2_delete` for the siblings of `pctx_obgownb`. When a
-`decide` sits under the `λ j` of an element child, `cbn beta` first (else `case_decide` and
-`destruct (decide …)` do not see it). After stage 3's files: focus/unfocus rules, the
-examples, then stage 4.
+Stage 3, continuing on `slice-unfold-wip`: `place_expr.v`, `lpath.v`, `lty_wf.v`, `bown_obs.v`,
+`bmask_plug.v`, `pctx_tree.v` pass on /tmp copies; next are `pctx_retype.v`, `pctx_acc.v` (its own
+fixpoints `pctx_kind`, `pctx_hξi`, `pctx_ptrs`, `pctx_bptrs` and the alternation lists have their
+`PSliceAt` cases; the proofs are next), `pctx_xacc.v`, `vplace.v`, `place_own.v`, … in build order.
+A typical `PSliceAt` case: as `PElem`/`PConcatR` with the hole at `nth (px_len px 0) xs w`
+(helpers in `lpath.v`, `bmask_plug.v`, `pctx_tree.v`), `imap_ext` + `case_decide` for
+refinements, `elems_bnode_focus` for the node, `elems_tree_*` for the trees. When a `decide`
+sits under the `λ j` of an element child, `cbn beta` first. After stage 3's files: focus/unfocus
+rules, the examples, then stage 4.
 
 Stage 3 per the staged plan (`SliceAtLty`, `PSliceAt`, `PEIndex`, focus, unfocus), see
 "Stage 3: plan" below once started. The optional split-part version of the element-wise rules
