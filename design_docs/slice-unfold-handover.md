@@ -580,29 +580,25 @@ element (`lty_wfg` of the focused element `lt_x` allows it). Options:
 
 Stage 3, continuing on `slice-unfold-wip` (state of 2026-12-27): **all `.vos` build** (`make -j16
 vos`), with the `PSliceAt`/`SliceAtLty` cases of every fixpoint. The proofs pass on /tmp copies
-up to `place_resolve.v` and in `vplace.v`, `place_ghost.v`, `place_own.v`, `place_shr.v`,
-`bown_frepr.v`, `place_raw.v`, `place_write.v`, `slice_focus_place.v`. The remaining failing
-proofs (from `make -k vok` and `~/vb-scratch/dt/allerr.py`; the intro patterns are already
-extended: lty inductions end in `|𝔄 ltS pxS ltX IHS IHX`, pctx inductions in
-`|𝔅 𝔄s ltS0 pxS wS K IH`, 14-branch `destruct K` in `…|Ba Aa ka Hka tya wa Ka|]`):
-- `place_res_ops.v`: `pctx_rfn_ext`, `view_pctx_acc_gen` (the closing wands rebuild the
-  focused node: `sliceat_node` with the new element, `big_sepL_insert_acc`), `pctx_rfn_den_unblock`;
-  the helper `sliceat_node_at` (the focused element of a `sliceat_node` at an `imap`
-  refinement) serves the view lemmas (`view_pctx_umsep_pure`, `view_pctx_valid_pure`,
-  `view_pctx_dfits_pure` have their cases, to be checked);
+(`~/vb-scratch/dt/allerr.py`) up to `place_resolve.v` and in `vplace.v`, `place_ghost.v`,
+`place_own.v`, `place_shr.v`, `bown_frepr.v`, `place_raw.v`, `place_write.v`, `place_pshr.v`,
+`place_read.v`, `place_view.v`, `place_slice.v`, `place_share_comp.v`, `slice_elem_place.v`,
+`slice_focus_place.v`. The intro patterns are extended (lty inductions end in
+`|𝔄 ltS pxS ltX IHS IHX`, pctx inductions in `|𝔅 𝔄s ltS0 pxS wS K IH`, 14-branch `destruct K`
+in `…|Ba Aa ka Hka tya wa Ka|]`). The remaining failing proofs known:
+- `place_res_ops.v`: `pctx_rfn_ext` (as `PElem`, with `imap_ext` + `case_decide`),
+  `view_pctx_acc_gen` (the closing wands rebuild the focused node: `sliceat_node` with the new
+  element, `big_sepL_insert_acc`), the `PSliceAt` case of `view_pctx_valid_pure` (line 2141: the
+  element type is not known to be sized there; check the goal), `pctx_rfn_den_unblock`; the helper
+  `sliceat_node_at` (the focused element of a `sliceat_node` at an `imap` refinement) gives
+  the other view lemmas (`view_pctx_umsep_pure`, `view_pctx_dfits_pure` pass);
 - `place_res_view.v`: `lty_view_depth_mono` (a `sliceat_node` monotonicity, as
   `slice_node_mono`), `lty_view_guard_proph` (as the `SliceLty` case with
   `elems_view_guard_proph` and a `decide` per element), lines 1320/1324 (a goal-selector list),
   `share_view_sshape_nil_gen`, line 3647 (a bullet structure);
-- `place_fat.v`: line 1862 (a goal-selector list needs one more entry),
-  `pctx_obgownb_xunseen_bk`; `place_share_comp.v`: `pctx_hfat_ltail` and the destruct
-  patterns at 1805/1863/1971/3239 (check after the `Ka|]` fix); `place_proj_rules.v`:
-  `lty_rfn_wit_vmagree`; `place_read.v` line 1872 (check after the `Ka|]` fix);
-- cases added and to be checked: `place_pshr.v` (`pctx_sguards_aligned`, `pctx_sguards_pe_wp`,
-  `shr_pctx_view`, `lty_vin_plug`, `pctx_set_get_vin`), `place_read.v` (`pctx_no_res_of_wfg`,
-  `pctx_read_of_wfg`, `pctx_read_split`), `place_view.v` (`pctx_nbin_split`,
-  `lty_wfg_view_no_opened`, `pctx_view_split`), `place_slice.v`
-  (`lty_num_receipts_le_ncol`, `lty_rfn_path_irrel`), `place_fat.v` (the `*_split` lemmas).
+- `place_fat.v`: line 1867 (a goal-selector list needs one more entry),
+  `pctx_obgownb_xunseen_bk`; `place_puniq.v`: `pctx_ptrs_hvalid`; `place_proj_rules.v`:
+  `lty_rfn_wit_vmagree`.
 Then the later files (the `make -k vok` run stopped at their first errors; rerun it), and the
 examples: `slice_focus_place.v` (new, after `slice_elem_place.v`; its proofs pass) has
 `type_vplace_slice_focus_path_instr`, `type_vplace_slice_focus_const_instr`,
