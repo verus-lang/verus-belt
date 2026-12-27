@@ -75,6 +75,34 @@ Fixpoint blk_lookup (ζm: blk_map) (q: lpath) : positive :=
   | (q', ζi) :: ζm' => if decide (q = q') then ζi else blk_lookup ζm' q
   end.
 
+(** The entry of a blocking map at a path, if there is one. *)
+Fixpoint blk_lookup_opt (ζm: blk_map) (q: lpath) : option positive :=
+  match ζm with
+  | [] => None
+  | (q', ζi) :: ζm' => if decide (q = q') then Some ζi else blk_lookup_opt ζm' q
+  end.
+
+Lemma blk_lookup_opt_Some ζm q ζi : blk_lookup_opt ζm q = Some ζi → blk_lookup ζm q = ζi.
+Proof.
+  induction ζm as [|[q' ζi'] ζm IH]; [done|]. simpl. case_decide; [by intros [= ->]|apply IH].
+Qed.
+
+Lemma blk_lookup_opt_eq ζm ζm' q :
+  blk_lookup_opt ζm q = blk_lookup_opt ζm' q → blk_lookup ζm q = blk_lookup ζm' q.
+Proof.
+  intros Heq. destruct (blk_lookup_opt ζm q) as [ζi|] eqn:E.
+  - rewrite (blk_lookup_opt_Some _ _ _ E). symmetry. by apply blk_lookup_opt_Some.
+  - have H : ∀ ζm, blk_lookup_opt ζm q = None → blk_lookup ζm q = 1%positive.
+    { clear. induction ζm as [|[q' ζi'] ζm IH]; [done|]. simpl. by case_decide. }
+    rewrite !H //.
+Qed.
+
+(** The refinement of a blocked leaf of current value [x] at the path [q]: the prophecy of
+    the entry of the blocking map at [q]; without an entry (a blocked leaf from which nothing was
+    lent), its current value. *)
+Definition blk_rfn {𝔄} (x: ~~𝔄) (ζm: blk_map) (q: lpath) : place_rfn 𝔄 :=
+  match blk_lookup_opt ζm q with Some ζi => PlaceGhost x ζi | None => PlaceIn x end.
+
 (** The selector of field [j] of a struct: [false :: replicate j true]. The selectors of the
     fields are suffix-free (no one is a suffix of another), so the paths below different fields
     differ ([fcode_suffix_ne]). Field [0] has the selector of the pointee of a pointer
@@ -196,7 +224,9 @@ Section lty_rfn.
   Fixpoint lty_rfn {𝔄} (lt: lty 𝔄) : ~~𝔄 → blk_map → lpath → prfn 𝔄 :=
     match lt in lty 𝔄 return ~~𝔄 → blk_map → lpath → prfn 𝔄 with
     | OfTy _ => λ x _ _, inl (PlaceIn x)
-    | UniqBlocked _ _ => λ x ζm q, inl (PlaceGhost x (blk_lookup ζm q))
+    (* A blocked leaf: the prophecy of the entry of the blocking map at its path, or its
+       current value without an entry ([blk_rfn]). *)
+    | UniqBlocked _ _ => λ x ζm q, inl (blk_rfn x ζm q)
     (* A nested unique borrow: the referent location, the refinement of the
        referent (below the path [false :: q]) and the prophecy variable id. *)
     | UniqLty lt _ => λ x ζm q,
@@ -357,13 +387,32 @@ Section lty_rfn.
       else prfn_dummy x.
   Proof. done. Qed.
 
+  (** The refinement of a blocked leaf with an entry in the blocking map at its path: the
+      prophecy of the entry. *)
+  Lemma lty_rfn_ublk_entry {𝔄} (ty: type 𝔄) α x ζm q ζi :
+    blk_lookup_opt ζm q = Some ζi → lty_rfn (UniqBlocked ty α) x ζm q = inl (PlaceGhost x ζi).
+  Proof. intros H. by rewrite /= /blk_rfn H. Qed.
+
+  Lemma blk_rfn_entry {𝔄} (x: ~~𝔄) ζm q ζi :
+    blk_lookup_opt ζm q = Some ζi → blk_rfn x ζm q = PlaceGhost x ζi.
+  Proof. intros H. by rewrite /blk_rfn H. Qed.
+
+  (** A blocked leaf with no entry in the blocking map at its path keeps its current value. *)
+  Lemma lty_rfn_ublk_none {𝔄} (ty: type 𝔄) α x ζm q :
+    blk_lookup_opt ζm q = None → lty_rfn (UniqBlocked ty α) x ζm q = inl (PlaceIn x).
+  Proof. intros H. by rewrite /= /blk_rfn H. Qed.
+
+  (** The entry consed by a borrow at the path [q]. *)
+  Lemma blk_lookup_opt_cons_eq (ζm: blk_map) q ζi : blk_lookup_opt ((q, ζi) :: ζm) q = Some ζi.
+  Proof. by rewrite /= decide_True. Qed.
+
   (** The refinement only depends on the entries of the blocking map below [q]. *)
   Lemma lty_rfn_blk_irrel {𝔄} (lt: lty 𝔄) x ζm ζm' q :
-    (∀ r, blk_lookup ζm (r ++ q) = blk_lookup ζm' (r ++ q)) →
+    (∀ r, blk_lookup_opt ζm (r ++ q) = blk_lookup_opt ζm' (r ++ q)) →
     lty_rfn lt x ζm q = lty_rfn lt x ζm' q.
   Proof.
-    have Hsh : ∀ (s q: lpath), (∀ r, blk_lookup ζm (r ++ q) = blk_lookup ζm' (r ++ q)) →
-      ∀ r, blk_lookup ζm (r ++ s ++ q) = blk_lookup ζm' (r ++ s ++ q).
+    have Hsh : ∀ (s q: lpath), (∀ r, blk_lookup_opt ζm (r ++ q) = blk_lookup_opt ζm' (r ++ q)) →
+      ∀ r, blk_lookup_opt ζm (r ++ s ++ q) = blk_lookup_opt ζm' (r ++ s ++ q).
     { intros s0 q0 Heq r. rewrite app_assoc. apply Heq. }
     revert x q. induction 𝔄, lt as [| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH| | |𝔄 lt κ IH| |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind'; intros x q Heq; simpl; [done| | | | |by apply IHc| |done|done| |done| | | | | |first [done|by apply IHo|by rewrite IHo|idtac]|done| | |done| ].
@@ -597,7 +646,7 @@ Section lty_rfn.
 
   Lemma fields_rfn_blk_irrel {𝔄l} (lts: hlist lty 𝔄l) x ζm ζm' q j :
     (∀ j' r, j ≤ j' → j' < j + length 𝔄l →
-      blk_lookup ζm (r ++ fcode j' ++ q) = blk_lookup ζm' (r ++ fcode j' ++ q)) →
+      blk_lookup_opt ζm (r ++ fcode j' ++ q) = blk_lookup_opt ζm' (r ++ fcode j' ++ q)) →
     fields_rfn ζm q lts j x = fields_rfn ζm' q lts j x.
   Proof.
     induction lts as [|𝔄 𝔄l lt lts IH] in j, x |- *; intros Heq; [done|]. simpl.
@@ -2530,10 +2579,10 @@ Section pctx.
   Proof. intros H. by destruct (lty_rshape_any lt H) as [(? & ? & ?)|(? & ? & ?)]. Qed.
 
   (** An array refinement of a definite shape is recovered from its element refinements. *)
-  Lemma arr_join_split {𝔄} k (w: ~~(arrayₛ k 𝔄)) sh (r: prfn (arrayₛ k 𝔄)) :
-    sh ≠ RSAny → rshape_ok sh r → arr_join k sh w (arr_split r) = r.
+  Lemma arr_join_split_gen {𝔄} k (w: ~~(arrayₛ k 𝔄)) sh (r: prfn (arrayₛ k 𝔄)) :
+    sh ≠ RSAny → sh ≠ RSBlk → rshape_ok sh r → arr_join k sh w (arr_split r) = r.
   Proof.
-    destruct sh; try done; intros _.
+    destruct sh; try done; intros _ _.
     - intros [x ->]. rewrite /arr_join /arr_split. f_equal. f_equal.
       rewrite -{2}(parray_set_array_to_list k w x). f_equal.
       rewrite -list_fmap_compose (list_fmap_ext _ id); [apply list_fmap_id|].
@@ -2572,6 +2621,26 @@ Section pctx.
       rewrite (parray_set_full _ _ rs) ?length_parray_to_list //. apply parray_set_to_list.
   Qed.
 
+  (** The same for any definite shape; a blocked leaf of an empty array is a current value
+      (its element list does not tell a current value from a prophetic leaf). *)
+  Lemma arr_join_split {𝔄} k (w: ~~(arrayₛ k 𝔄)) sh (r: prfn (arrayₛ k 𝔄)) :
+    sh ≠ RSAny → (sh = RSBlk → 0 < k) → rshape_ok sh r → arr_join k sh w (arr_split r) = r.
+  Proof.
+    intros Hsh Hk. destruct sh; [| | | |]; try (by apply arr_join_split_gen); [done|].
+    clear Hsh.
+    (* A blocked leaf: as a current value or as a prophetic leaf. *)
+    { specialize (Hk eq_refl). intros [Hin|Hpr].
+      - have -> : arr_join k RSBlk w (arr_split r) = arr_join k RSIn w (arr_split r).
+        { destruct Hin as [x ->]. by rewrite /arr_join /arr_split prfns_in_fmap. }
+        apply (arr_join_split_gen k w RSIn); [done|done].
+      - have -> : arr_join k RSBlk w (arr_split r) = arr_join k RSProph w (arr_split r).
+        { destruct Hpr as (x₀ & f & fb & -> & _). rewrite /arr_join /arr_split.
+          destruct (array_to_list x₀) as [|y ys] eqn:Hx.
+          - exfalso. have := length_array_to_list x₀. rewrite Hx /=. lia.
+          - done. }
+        apply (arr_join_split_gen k w RSProph); [done|done]. }
+  Qed.
+
   (** The shape of the refinement of a plugged place. *)
   Lemma pctx_rfn_lshape {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt x ζm q r :
     prfn_lshape lt r → prfn_lshape (pctx_plug K lt) (pctx_rfn K x ζm q r).
@@ -2586,7 +2655,8 @@ Section pctx.
   Proof.
     rewrite /prfn_lshape. revert x q. induction 𝔄, lt using lty_ind'; intros x q; simpl; try (by eexists);
       try done.
-    - eexists _, _, _. split; [done|]. intros π. apply length_place_ghostb_v.
+    - rewrite /blk_rfn. destruct (blk_lookup_opt ζm q); [right|left; by eexists].
+      eexists _, _, _. split; [done|]. intros π. apply length_place_ghostb_v.
     - destruct (psum_proj i x); [done|]. intros π. simpl. lia.
     - case_decide; [done|]. intros π. simpl. lia.
     - destruct (to_xsum x). rewrite /prfn_sum. by eexists.

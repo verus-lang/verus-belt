@@ -267,8 +267,8 @@ Definition prfn_fit {𝔄} (r: prfn 𝔄) : Prop :=
 
 (** The shapes of refinements: a current value, a prophetic leaf (with a byte prophecy of the
     size of its witness), a structured refinement, any (with a byte prophecy no longer than
-    its witness). *)
-Inductive rshape := RSIn | RSProph | RSStruct | RSAny.
+    its witness), a blocked leaf (a current value or a prophetic leaf). *)
+Inductive rshape := RSIn | RSProph | RSStruct | RSAny | RSBlk.
 
 Definition rshape_ok {𝔄} (sh: rshape) (r: prfn 𝔄) : Prop :=
   match sh with
@@ -276,17 +276,24 @@ Definition rshape_ok {𝔄} (sh: rshape) (r: prfn 𝔄) : Prop :=
   | RSProph => ∃ x₀ f fb, r = inl (PlaceProph x₀ f fb) ∧ ∀ π, length (fb π) = syn_vbsize x₀
   | RSStruct => ∃ rs, r = inr rs
   | RSAny => prfn_fit r
+  | RSBlk => (∃ x, r = inl (PlaceIn x)) ∨
+      ∃ x₀ f fb, r = inl (PlaceProph x₀ f fb) ∧ ∀ π, length (fb π) = syn_vbsize x₀
   end.
 
 Lemma rshape_ok_fit {𝔄} sh (r: prfn 𝔄) : rshape_ok sh r → prfn_fit r.
 Proof.
-  destruct sh; simpl; [by intros [? ->]| |by intros [? ->]|done].
-  intros (x₀ & f & fb & -> & Hl) π. by rewrite Hl.
+  destruct sh; simpl; [by intros [? ->]| |by intros [? ->]|done|].
+  - intros (x₀ & f & fb & -> & Hl) π. by rewrite Hl.
+  - intros [[? ->]|(x₀ & f & fb & -> & Hl)]; [done|]. intros π. by rewrite Hl.
 Qed.
 
 (** The byte prophecy of a prophetic leaf. *)
 Definition prfn_fb {𝔄} (e: prfn 𝔄) : proph (list fbyte) :=
   match e with inl (PlaceProph _ _ fb) => fb | _ => λ _, [] end.
+
+(** The current values of the elements, if every element is refined by its current value. *)
+Definition prfns_in {𝔄} (es: list (prfn 𝔄)) : option (list (~~𝔄)) :=
+  mapM (λ e: prfn 𝔄, match e with inl (PlaceIn x) => Some x | _ => None end) es.
 
 Definition arr_join {𝔄} (k: nat) (sh: rshape) (w: ~~(arrayₛ k 𝔄)) (es: list (prfn 𝔄))
     : prfn (arrayₛ k 𝔄) :=
@@ -294,6 +301,9 @@ Definition arr_join {𝔄} (k: nat) (sh: rshape) (w: ~~(arrayₛ k 𝔄)) (es: l
   | RSIn => inl (@PlaceIn (arrayₛ k 𝔄) (parray_set k w (prfn_wit <$> es)))
   | RSProph => inl (@PlaceProph (arrayₛ k 𝔄) (parray_set k w (prfn_wit <$> es))
       (λ π, parray_set k (vπ w π) ((λ e, prfn_den e π) <$> es)) (λ π, concat ((λ e, prfn_fb e π) <$> es)))
+  | RSBlk => if prfns_in es then inl (@PlaceIn (arrayₛ k 𝔄) (parray_set k w (prfn_wit <$> es)))
+      else inl (@PlaceProph (arrayₛ k 𝔄) (parray_set k w (prfn_wit <$> es))
+        (λ π, parray_set k (vπ w π) ((λ e, prfn_den e π) <$> es)) (λ π, concat ((λ e, prfn_fb e π) <$> es)))
   | _ => inr (parray_set k (pmap (G:=λ 𝔅, prfn 𝔅) (λ _ x, inl (PlaceIn x)) w) es)
   end.
 
@@ -312,9 +322,6 @@ Definition prfn_list {𝔄} (r: prfn (sliceₛ 𝔄)) : list (prfn 𝔄) :=
   | inr es => es
   end.
 
-(** The current values of the elements, if every element is refined by its current value. *)
-Definition prfns_in {𝔄} (es: list (prfn 𝔄)) : option (list (~~𝔄)) :=
-  mapM (λ e: prfn 𝔄, match e with inl (PlaceIn x) => Some x | _ => None end) es.
 
 Definition slice_join {𝔄} (sh: rshape) (es: list (prfn 𝔄)) : prfn (sliceₛ 𝔄) :=
   match sh with
@@ -697,7 +704,7 @@ Section lty.
   Fixpoint lty_rshape {𝔄} (lt: lty 𝔄) : rshape :=
     match lt with
     | OfTy _ | ShrLty _ _ | OfRes _ | Moved _ | DropBlocked _ _ | MaybeMoved _ _ => RSIn
-    | UniqBlocked _ _ => RSProph
+    | UniqBlocked _ _ => RSBlk
     | ShrBlocked lt' _ | OpenedLty lt' _ _ _ => lty_rshape lt'
     | SumLty _ _ _ _ | UnionLty _ _ _ => RSAny
     | _ => RSStruct

@@ -14,7 +14,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10) | not started |
+| 4 | D3 (a), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10) | begun (D3 (a) in `lpath.v`/`ltype.v` on `slice-unfold-wip`); **blocked on the decision "Phantom leaves of prophecy-dependent types" below** |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice` | not started |
 | 6 | boxes in elements | not started |
 | 7 | enums in elements (`SumAnyLty`) | not started |
@@ -581,12 +581,94 @@ element (`lty_wfg` of the focused element `lt_x` allows it). Options:
 ## Next steps
 
 Stage 3 is done (clean `make -j16 vos && make -j16 vok`, on `slice-unfold`); see "Stage 3: state"
-below the table of printed changes. Next: stage 4 (D3 (a), D4 filter, column unblock, D6 (a)
+below the table of printed changes. Stage 4 is begun and waits for the decision in "Stage 4: state
+and open decision" below. Next: stage 4 (D3 (a), D4 filter, column unblock, D6 (a)
 fact, absorb, column freeze; see the staged plan), which must also revisit the stage-3 internal
 choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_excl` of
 `SliceAtLty` counts only the focused element).
 
-### Stage 4: audit of the change sites (not started)
+### Stage 4: state and open decision
+
+On `slice-unfold-wip` (does not build yet; `ltype.v` checks, `lpath.v` has three known failing
+proofs, listed below):
+- `lpath.v`: `blk_lookup_opt ζm q : option positive` (`blk_lookup` stays, with
+  `blk_lookup_opt_Some`, `blk_lookup_opt_eq`); the new printed definition
+  `blk_rfn x ζm q := match blk_lookup_opt ζm q with Some ζi => PlaceGhost x ζi | None => PlaceIn
+  x end` and `lty_rfn (UniqBlocked _ _) = λ x ζm q, inl (blk_rfn x ζm q)` (D3 (a); a named
+  definition, so that the proofs that treat the leaf refinement as an opaque `inl lr` keep working;
+  manifest: `@print blk_lookup_opt`, `@print blk_rfn` to add); `lty_rfn_ublk_entry`,
+  `lty_rfn_ublk_none`, `blk_rfn_entry`, `blk_lookup_opt_cons_eq`; `lty_rfn_blk_irrel` and
+  `fields_rfn_blk_irrel` now take the agreement of `blk_lookup_opt` (internal).
+- `ltype.v`: the shape `RSBlk` (`rshape_ok RSBlk r`: a current value or a prophetic leaf with fitting
+  bytes), `lty_rshape (UniqBlocked _ _) = RSBlk`, `arr_join k RSBlk w es` (a current value if every
+  element is one, otherwise the prophetic join); `prfns_in` moved before `arr_join`.
+- Known failing proofs in `lpath.v`: `lty_rfn_blk_irrel` (the `UniqBlocked` case: `by rewrite /=
+  /blk_rfn (Heq [])`), `lty_rfn_pmeta` (the `UniqBlocked` case: `place_rfn_wit (blk_rfn …) = x`,
+  a lemma `blk_rfn_wit` to add), `lty_blk_plain_dep` (the decision below).
+
+**Internal choice (decided): blocked leaves of empty arrays.** `arr_split` of an array refinement
+of length `0` is `[]` for a current value and for a prophetic leaf alike, so `arr_join` cannot tell
+a phantom blocked leaf (`PlaceIn`) of type `[T; 0]` from a real one (`PlaceGhost`).
+`arr_join_split` now has the premise `sh = RSBlk → 0 < k` (`arr_join_split_gen` is the old lemma
+for the other shapes). Its users are the `AsArrayLty k` nodes, whose `lty_wfg` requires `0 < k`;
+the internal lemmas at `AsArrayLty` (`ltype_obownb_asarray`, `view_asarray_rfn`, `lty_rok_rfn`,
+`lty_rok_plug`, `pctx_acc_asarray`, the `PAsArray` cases of `ltype_obown_gplug_open`/`_close`,
+`ltype_obown_plug_hole`, `view_pctx_*`) get `0 < k` (or `lty_rshape lt ≠ RSBlk`) where they
+need it. The alternative, a special case of `blk_rfn` at zero-length arrays, would change the
+printed form of D3 (a).
+
+**Internal choice (settled on paper, not implemented): the final bytes without an entry.**
+`vplace_blk_finb`/`oplace_blk_finb` (not printed) keep `PlaceGhostB` at the entry case; without
+an entry they are the bytes recorded above the hole (`pctx_bget K (syn_vbsize y) x`, `[]` if none
+is recorded, and then `pctx_bset` ignores them), and `vplace_blk_fin`/`oplace_blk_fin` are the
+current value (`vπ y π`). In the unblock proofs, the blocked leaf at `PlaceIn y` gives `y1 = y` and
+a constant byte state (`place_rfn_bdep` at `PlaceIn`), and `hole_agree` (the mask of `PlaceIn` is
+empty) gives `pctx_bagree K x B`: writing the tree bytes `B` is a no-op and the recorded bytes are
+`B`. `unblock_tctx_oplace_res` (place_res_ops.v, not printed) states its conclusion with
+`blk_lookup` and `PlaceGhostB` directly; it gets the same defaults.
+
+#### Open decision: phantom leaves of prophecy-dependent types (affects a printed rule)
+
+D3 (a) refines a blocked leaf without an entry by its current value, `PlaceIn x`, whose denotation
+`vπ x` depends on the prophecy variables inside `x` when the leaf type contains a unique borrow
+(`proph_indep` fails, e.g. `UniqBlocked (&mut u64) α`). This breaks the printed rule
+`tctx_drop_vplace_uniq` (place_resolve.v, "give up a unique-borrow place, no step (blocked or
+prophecy-independent leaves)"): its premise `lty_blk_plain lt` is `True` at every `UniqBlocked`
+leaf, and its proof pre-resolves the borrow's variable to `prfn_den (lty_rfn lt …)`, which needs
+the denotation to depend only on the reserved variables (`lty_blk_plain_dep`). For a phantom leaf
+of a prophecy-dependent type it depends on the variable of the nested borrow inside its value,
+which is locked in the leaf's inheritance (not reserved, not owned): the lemma is false, and the
+rule cannot be proved for such places. With entries only (today) the denotation is the reborrow's
+variable, which is reserved. The audit item "D3 (a) is a vacuous strengthening" holds for the
+unblock rules but not for this rule.
+
+Options:
+- **(a) Phantoms only at prophecy-independent leaf types.** The absorb and the column freeze
+  require `proph_indep` of the types of the leaves they make blocked (`OfTy ty ⊑ᵇ UniqBlocked ty
+  κ` only for prophecy-independent `ty`); the interpretation of a blocked leaf refined by a current
+  value records that its denotation is constant (internal: the `PlaceIn` case of the pure facts of
+  `uniq_blocked_owned_b`, today `place_rfn_bpin … = True`); the proof of
+  `tctx_drop_vplace_uniq` takes the dependency of these leaves from the body, inside the
+  pre-resolution callback. No printed statement changes. Excludes (for now) column borrows of a
+  whole field whose type contains a unique borrow: `a: &mut [(&mut u64, u64)]`, `let r = &mut
+  a[i].0;` (type `&mut &mut u64`). Reborrows through such a field (`&mut *a[i].0`, stage 8, whose
+  blocked leaves are at the referent type `u64`) are not affected. A later variant of the absorb
+  in the style of D3 (b) (a fresh variable per sibling, resolved at once to its value and
+  reserved) could add them.
+- (b) `lty_blk_plain (UniqBlocked (ty: type 𝔅) _) = proph_indep 𝔅`: a printed weakening of
+  `tctx_drop_vplace_uniq`, which then excludes today's programs that give up a borrow while a
+  blocked leaf of a prophecy-dependent type is inside its referent (e.g. `fn f(x: &mut (&mut u64,
+  u64)) -> &mut &mut u64 { &mut x.0 }`). Not recommended.
+- (c) D3 (b) instead of D3 (a) for all phantoms (a fresh, resolved and reserved variable per
+  sibling): no printed change and no exclusion, at the cost of the heavier specifications of M§3.1.1
+  (b), a variable per element in every column operation, and the reserved lists of the enclosing
+  borrows growing with the length.
+
+Recommendation: **(a)**. It keeps every existing statement, and the excluded programs (whole-field
+column borrows of `&mut`-typed fields of slice elements) are rare; (c) remains possible for them
+later.
+
+### Stage 4: audit of the change sites (order of work)
 
 Order of work (each step to a clean `vos` + `vok` before the next):
 1. **D3 (a)**, `lpath.v`: a lookup with a default, `blk_lookup_opt ζm q : option positive`
