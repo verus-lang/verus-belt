@@ -184,7 +184,7 @@ Section place_fat.
     shr_view κ (lty_fold (pctx_plug K lt)) y d g tid l -∗
     shr_view κ (lty_fold lt) (pctx_get K y) d g tid (pctx_thin_ptr K n y l).
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in y, l, lt |- *; simpl; try done.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in y, l, lt |- *; simpl; try done.
     - by iIntros (_) "$".
     - intros Hf. destruct u; [|done]. destruct la as [|? ? ? ?]; [|simpl in Hf; by destruct (pctx_sfat K)].
       simpl in Hf. iIntros "#(Pt & Shr)". iApply IH; [done|].
@@ -461,7 +461,7 @@ Section place_fat.
   Lemma vptr_ok_rtail {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
     pctx_rtail K = true → vptr_ok l x -∗ vptr_ok (pctx_thin_ptr K n x l) (pctx_get K x).
   Proof.
-    induction K as [| | | | | | |𝔅 𝔄' K IH r px|𝔅 𝔄' l' K IH px| | | | |] in x, l |- *;
+    induction K as [| | | | | | |𝔅 𝔄' K IH r px|𝔅 𝔄' l' K IH px| | | | | |𝔅 𝔄s ltS0 pxS wS K IH] in x, l |- *;
       simpl; intros Hr; try done.
     - by iIntros "$".
     - apply andb_prop in Hr as [[Hs _]%andb_prop Hr]. have ? : Sized 𝔄' by apply Is_true_true_2.
@@ -589,7 +589,7 @@ Section place_fat.
     shr_view κ (lty_fold (pctx_plug K lt)) y d g tid l -∗
     shr_view κ (lty_fold lt) (pctx_get K y) d g tid (pctx_thin_ptr K n y l).
   Proof.
-    induction K as [| | | | | | |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px| | | | |] in y, l, lt |- *; simpl; try done.
+    induction K as [| | | | | | |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px| | | | | |𝔅 𝔄s ltS0 pxS wS K IH] in y, l, lt |- *; simpl; try done.
     - by iIntros (_ _) "$".
     - intros [[Hz Hs]%andb_prop Hr]%andb_prop (_ & Hk & Hf & Hv & _).
       have ? : Sized 𝔄s by apply Is_true_true_2.
@@ -612,7 +612,7 @@ Section place_fat.
     pe_wp b E (pctx_place K r) (λ l0 pm0, ⌜l0 = pctx_thin_ptr K n x l ∧
       (b → pm0 = syn_pmeta (pctx_get K x))⌝ ∗ R).
   Proof.
-    induction K as [| | | | | | |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px| | | | |] in x, l, r, lt |- *; simpl; try done.
+    induction K as [| | | | | | |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px| | | | | |𝔅 𝔄s ltS0 pxS wS K IH] in x, l, r, lt |- *; simpl; try done.
     - intros _ _. iIntros "H". iApply (pe_wp_mono with "[] H"). iIntros (l1 pm1) "[(-> & -> & _) $]". done.
     - intros [_ Hr]%andb_prop [Hc HKc]. iIntros "H". iApply (IH with "[H]"); [done|done|]. cbn [pe_wp].
       iSplit; [done|]. iApply (pe_wp_mono with "[] H"). iIntros (l1 pm1) "[(-> & -> & (%Hok & %Hk & _ & %Hv & _) & %Hval) R]".
@@ -868,7 +868,7 @@ Section place_fat.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' bo n K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r px|𝔅 𝔄s l K IH px|𝔅 𝔄s w K IH|
-      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
+      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH];
       simpl; try done.
     - intros H. destruct (IH H) as (ob' & n' & K' & ->). by exists ob', n', (GPField Lay u lb K' la).
     - intros [Hh|H]%orb_true_iff.
@@ -886,6 +886,7 @@ Section place_fat.
     - intros H. destruct (IH H) as (ob' & n' & K' & ->). by exists ob', n', (PUnionF UL tyl os i w K').
     - intros H. destruct (IH H) as (ob' & n' & K' & ->). by exists ob', n', (POpened tyo κo κlo K').
     - intros H. destruct (IH H) as (ob' & n' & K' & ->). by exists ob', n', (PAsArray ka tya wa K').
+    - intros H. destruct (IH H) as (ob' & n' & K' & ->). by exists ob', n', (PSliceAt ltS0 pxS wS K').
   Qed.
 
   (** The whole pointee of a box at the hole of a path below the first shared reference (below
@@ -906,7 +907,7 @@ Section place_fat.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' bo n K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r px|𝔅 𝔄s l K IH px|𝔅 𝔄s w K IH|
-      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
+      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH];
       simpl; try done.
     - intros H. destruct (IH H) as (𝔄' & κ & K1 & ob & n & K2 & -> & ?).
       by exists 𝔄', κ, (GPField Lay u lb K1 la), ob, n, K2.
@@ -929,6 +930,8 @@ Section place_fat.
       by exists 𝔄', κ, (PUnionF UL tyl os i w K1), ob, n, K2.
     - intros H. destruct (IH H) as (𝔄' & κ & K1 & ob & n & K2 & -> & ?).
       by exists 𝔄', κ, (PAsArray ka tya wa K1), ob, n, K2.
+    - intros H. destruct (IH H) as (𝔄' & κ & K1 & ob & n & K2 & -> & ?).
+      by exists 𝔄', κ, (PSliceAt ltS0 pxS wS K1), ob, n, K2.
   Qed.
 
   (** The pointer ([b]) or the address of the whole pointee of a box at the hole of [K] (or, for
@@ -1182,7 +1185,7 @@ Section place_fat.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' bo n K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r px|𝔅 𝔄s l K IH px|𝔅 𝔄s w K IH|
-      𝔅 𝔄s n Hn ty K IH| |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]; simpl; try done.
+      𝔅 𝔄s n Hn ty K IH| |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH]; simpl; try done.
     - intros H. destruct (IH H) as (𝔄' & κ & K1 & K2 & -> & ? & ?).
       by exists 𝔄', κ, (GPField Lay u lb K1 la), K2.
     - intros H. destruct (IH H) as (𝔄'' & κ & K1 & K2 & -> & ? & ?).
@@ -1204,6 +1207,8 @@ Section place_fat.
       by exists 𝔄', κ, (PUnionF UL tyl os i w K1), K2.
     - intros H. destruct (IH H) as (𝔄' & κ & K1 & K2 & -> & ? & ?).
       by exists 𝔄', κ, (PAsArray ka tya wa K1), K2.
+    - intros H. destruct (IH H) as (𝔄' & κ & K1 & K2 & -> & ? & ?).
+      by exists 𝔄', κ, (PSliceAt ltS0 pxS wS K1), K2.
   Qed.
 
   (** The holes of a shared borrow below no shared reference: those of [pctx_uniq_bor_ok]
@@ -1488,7 +1493,7 @@ Section place_fat.
             apply (type_share_vplace_noshr_comp _ _ _ K lt α); [done|done|done|done|].
             by apply lctx_lft_alive_intersect. }
       rename select (PctxVRoot K) into HR. rename select (pctx_read K) into HK.
-      destruct K as [| |? ? bo n K| |? ? κ K|? ? κ K|? ? κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done;
+      destruct K as [| |? ? bo n K| |? ? κ K|? ? κ K|? ? κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|]; try done;
         simpl in HK.
       - destruct (pctx_read_split K HK) as [(HK' & _ & _)|[(𝔅' & κ & K1 & K2 & -> & HK1 & _ & _)|
           (𝔅' & κ & K1 & K2 & -> & HK1 & _ & _ & _)]].

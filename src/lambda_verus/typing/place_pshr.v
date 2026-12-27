@@ -739,7 +739,8 @@ Section pctx_shr.
     - destruct HS as [Hs HS]. have ? : Sized 𝔄s := Hs.
       iIntros "([_ %Hk] & S)". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro.
       intros Hl Hal. apply IH'.
-      + rewrite syn_vbsize_sized. eapply ptr_valid_range_shift; [exact Hl|]. simpl. nia.
+      + rewrite syn_vbsize_sized; [|exact Hs]. eapply ptr_valid_range_shift; [exact Hl|]. simpl.
+        rewrite -Nat.mul_succ_l. apply Nat.mul_le_mono_r. exact Hk.
       + rewrite -syn_align_slice. by apply thin_ptr_aligned_slice_shift.
   Qed.
 

@@ -748,7 +748,7 @@ Section shrin_share.
         rewrite node_view_sized node_xgrd_sized shr_view_sized. iFrame "Shr".
         iSplit; (iSplit; [by rewrite ty_bsize_eq|]);
           [iExists (inr <$> bs); iApply (lguards_weaken_later with "GZ"); lia|done].
-    - destruct lt' as [ty| | | | | | | | | | | | | | | | | |Aa ka Hka tya wa lta|𝔅s ELs ltss|]; try done.
+    - destruct lt' as [ty| | | | | | | | | | | | | | | | | |Aa ka Hka tya wa lta|𝔅s ELs ltss| |]; try done.
       iIntros "#LFT #PROPH #UNIQ #W [#Hf #Hfβ] £ Own". cbn.
       rewrite prfn_pmeta_inl prfn_wit_inl.
       iDestruct "Own" as (tπ') "((%bs & %Hbs & Cell) & %Hvv & #Vu & ⧗ & #TIME & T & Body)".
@@ -1773,7 +1773,7 @@ Section share_comp.
     pctx_fat K b = true → thin_ptr_aligned l (syn_align 𝔄) →
     thin_ptr_aligned (pctx_thin_ptr K n x l) (syn_align 𝔅).
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH]
       in x, l |- *; simpl; try done; [|by apply IH].
     destruct u; [|done]. destruct la; [|by rewrite andb_false_r]. simpl. intros Hf Hal.
     apply IH; [done|]. by apply thin_ptr_aligned_tstruct_tail.
@@ -1787,7 +1787,7 @@ Section share_comp.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
-      |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH] in x, l |- *;
+      |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in x, l |- *;
       simpl; intros Ht Hs; try done;
       try (iIntros "Ptrs"; by iApply IH); try (iIntros "(_ & Ptrs)"; by iApply IH).
     - iIntros "(_ & _ & Vp & Ptrs)". apply orb_prop in Ht as [Hf|Ht]; [|by iApply IH].
@@ -1802,7 +1802,7 @@ Section share_comp.
     pctx_vptrs K n x -∗ ⌜thin_ptr_aligned (pctx_vloc K n x) (syn_align 𝔅)⌝.
   Proof.
     rename select (PctxVRoot K) into HR. intros Ht Hs.
-    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka];
+    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|];
       try done; simpl in *.
     - iIntros "(_ & Vp & P)". apply orb_prop in Ht as [Hf|Ht];
         [|by iApply (pctx_ptrs_ltail_aligned with "P")].
@@ -1851,6 +1851,7 @@ Section share_comp.
     - destruct (IHK _ Hn Hu Hh) as [Hf|Ht]; [by rewrite pctx_fat_false in Hf|by right].
     - destruct (IHK _ Hn Hu Hh) as [Hf|Ht]; [by left|by right].
     - destruct (IHK _ Hn Hu Hh) as [Hf|Ht]; [by rewrite pctx_fat_false in Hf|by right].
+    - destruct (IHK _ Hn Hu Hh) as [Hf|Ht]; [by rewrite pctx_fat_false in Hf|by right].
   Qed.
 
   (** A hole at a fat position of the root pointer is the whole referent of a unique borrow or
@@ -1860,7 +1861,7 @@ Section share_comp.
   Proof.
     rename select (PctxVRoot K) into HR. rename select (PctxNoShr K) into HN.
     rewrite /pctx_cfat /pctx_falign. destruct (pctx_uend K) eqn:Hu; [by left|]. intros Hv. right.
-    destruct K as [| |? ? ? n' K| |? ? κ K| | | | | | | | |]; try done; simpl in *.
+    destruct K as [| |? ? ? n' K| |? ? κ K| | | | | | | | | |]; try done; simpl in *.
     - destruct (pctx_hfat_ltail K true HN Hu Hv) as [Hf|Ht]; by rewrite ?Hf ?Ht ?orb_true_r.
     - destruct K; try done; simpl in Hv;
         destruct (pctx_hfat_ltail _ true HN Hu Hv) as [Hf|Ht]; by rewrite /= ?Hf ?Ht ?orb_true_r.
@@ -1933,7 +1934,7 @@ Section share_comp.
     2: { iIntros "#Vp". iDestruct (vptr_ok_salign with "Vp") as %Ha.
       rewrite (vptr_ok_nodyn (pctx_thin_ptr K n x l) (pctx_get K x)) //.
       iPureIntro. by apply (pctx_fat_aligned K b). }
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|]
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH| |𝔅 𝔄s ltS0 pxS wS K IH]
       in x, l, Hf, Hl, Hk |- *; simpl in Hf |- *; try done.
     - by iIntros "$".
     - destruct u; [|done]. destruct la; [|by rewrite andb_false_r in Hf].
@@ -1953,7 +1954,7 @@ Section share_comp.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
-      |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH] in x, l |- *;
+      |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in x, l |- *;
       simpl; intros Ht; try done;
       try (iIntros "Ptrs"; by iApply IH); try (iIntros "(_ & Ptrs)"; by iApply IH).
     - iIntros "(_ & %Hv & #Vp & Ptrs)". apply orb_prop in Ht as [Hf|Ht]; [|by iApply IH].
@@ -1968,7 +1969,7 @@ Section share_comp.
   Proof.
     rename select (PctxVRoot K) into HR. rename select (PctxNoShr K) into HN.
     iIntros (Ht) "P". iDestruct (pctx_vbptrs_vptrs with "P") as "P". revert Ht.
-    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka];
+    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|];
       try done; simpl in *; intros Ht.
     - iDestruct "P" as "(%Hv & #Vp & P)". apply orb_prop in Ht as [Hf|Ht];
         [by iApply (vptr_ok_fat K true)|by iApply (pctx_ptrs_ltail_vptr with "P")].
@@ -3236,7 +3237,7 @@ Section cunblk.
   Proof.
     intros Hcu [Ho|(Hne & Hs & Hc & Hlt & Alv)] Un; [|by apply unblock_tctx_vplace_comp_deep].
     rename select (PctxVRoot K) into HR.
-    destruct K as [| |𝔅' 𝔄' ? n K0| | | | | | | | | | |]; try done; try (exfalso; exact HR).
+    destruct K as [| |𝔅' 𝔄' ? n K0| | | | | | | | | | | |]; try done; try (exfalso; exact HR).
     have ? : PctxOwnedPath K0 := Ho. by apply (unblock_tctx_oplace_comp p n α K0).
   Qed.
   (** Unblocking a shared-blocked compound place in [Owned] mode (in a place rooted at a value,

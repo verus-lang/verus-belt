@@ -339,6 +339,7 @@ Section rules.
     - clear tyl. induction IH as [|𝔅 𝔅l ol lts Hlt _ IHl]; [done|]. simpl.
       destruct ol as [lt|]; [specialize (Hlt lt eq_refl e mm)|]; simpl in *; lia.
     - induction IHs as [|𝔅 𝔅l lt lts Hlt _ IHl]; [done|]. simpl. specialize (Hlt e mm). lia.
+    - specialize (IHX e mm). lia.
   Qed.
 
   Local Lemma concat_nil_all {A} (xss: list (list A)) : Forall (λ xs, xs = []) xss → concat xss = [].
@@ -426,6 +427,8 @@ Section rules.
         simpl in Hp. apply app_eq_nil in Hp as [Hp1 Hp2].
         constructor; [intros; by apply Hlt|by apply IH']. }
       destruct (to_xsum x) as [j y]. rewrite !hmap_hlookup. f_equal. by apply (HForall_hlookup _ _ j Hall).
+    - rewrite pat_blk_lfts_struct /= app_nil_r in Hp. apply app_eq_nil in Hp as [Hp1 Hp2].
+      f_equal. apply imap_ext=> j y _. case_decide; [by apply IHX|by apply IHS].
   Qed.
 
   Lemma imap_rfn_irrel {𝔄} (lt: lty 𝔄) (xs: list (~~𝔄)) ζm q :

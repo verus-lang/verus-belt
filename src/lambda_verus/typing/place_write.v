@@ -612,7 +612,7 @@ Section write_acc.
           iApply ("HΦ" with "[//] W Cl").
     - (* A strong update, on an owned path. *)
       rename select (PctxVRoot K) into HR.
-      destruct K as [| |? 𝔄'' ? n K| | | | | | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done; try (exfalso; exact Hnu).
+      destruct K as [| |? 𝔄'' ? n K| | | | | | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|]; try done; try (exfalso; exact Hnu).
       have HnuK : PctxOwnedPath K by exact Hnu. intros _ HlE Hp Hwf.
       have ? : ↑naN ⊆ E by etrans; [apply lazyE_NllftG|exact HlE].
       iIntros "_ _ _ _ G £ ⧖ ⧗p Own HΦ".

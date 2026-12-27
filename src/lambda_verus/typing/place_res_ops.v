@@ -40,7 +40,7 @@ Section view_acc.
   Lemma pctx_sguards_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) n k k' G x l :
     k ≤ k' → pctx_sguards K n k G x l ⊢ pctx_sguards K n k' G x l.
   Proof.
-    intros ?. induction K in x, l |- *; simpl; [done|auto| |auto| | | | | | |auto|auto|auto| ];
+    intros ?. induction K in x, l |- *; simpl; [done|auto| |auto| | | | | | |auto|auto|auto| | ];
       try (iIntros "[#G R]"; (iSplit; [iApply (ptr_grd_later_mono with "G"); lia|]);
         by iApply IHK);
       try (iIntros "[(%pm & % & % & #Vp & #G) R]"; (iSplit; [iExists pm; iSplit; [done|];
@@ -353,7 +353,7 @@ Section view_acc.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in lt, x |- *;
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in lt, x |- *;
       intros Hs Hk Hin; simpl in Hs, Hk, Hin |- *; try done.
     - apply andb_prop_elim in Hk as [[_ Hk]%andb_prop_elim _]. destruct Hin as (_ & Hle & Hs' & _ & Hin).
       have := IH lt _ Hs' Hk Hin. rewrite /= length_take. lia.
@@ -370,7 +370,7 @@ Section view_acc.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in lt, x |- *;
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in lt, x |- *;
       intros Hreg Hin Hk; simpl in Hreg, Hin, Hk |- *; try done.
     - apply andb_prop_elim in Hk as [_ Hk]. apply Is_true_eq_true in Hk.
       rewrite hcmap_app /= foldr_andb_true_iff Forall_app Forall_cons in Hk.
@@ -420,7 +420,7 @@ Section view_acc.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in x, q, n |- *;
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in x, q, n |- *;
       intros Hreg Htm Hf; simpl in Hreg, Htm, Hf |- *; try done.
     all: try (match goal with |- _ ∧ _ => idtac end; destruct Hf as (Hb & Hf); destruct Htm as [Hnend Htm];
       split; [by erewrite <-(pctx_hole_offset_hoffset K _ Hnend)|by eapply IH]).
@@ -554,6 +554,22 @@ Section view_acc.
 
   (** At each union step of the path of [K], the masks of the siblings of the field of the hole
       are [None] on the range of the field ([union_msep] in the views of the unions). *)
+  (** The focused element of a focused slice node. *)
+  Lemma sliceat_node_at {𝔅} px (c cx: prfn 𝔅 → nat → nat → thread_id → thin_ptr → iProp Σ)
+      (fx f: nat → ~~𝔅 → prfn 𝔅) xs w d g tid l :
+    sliceat_node px c cx (inr (imap (λ j y, if decide (j = px_len px 0) then fx j y else f j y) xs))
+      d g tid l ⊢
+    ⌜px_ok px ∧ px_len px 0 < length xs⌝ ∗
+      cx (fx (px_len px 0) (nth (px_len px 0) xs w)) d g tid (l +ₗ (px_len px 0 * syn_bsize 𝔅)%nat).
+  Proof.
+    rewrite /sliceat_node /elems_node. iIntros "[[%Hok %Hk] V]". rewrite length_imap in Hk.
+    iSplit; [done|].
+    iDestruct (big_sepL_lookup _ _ (px_len px 0)
+      ((λ j y, if decide (j = px_len px 0) then fx j y else f j y) (px_len px 0) (nth (px_len px 0) xs w))
+      with "V") as "V"; [by rewrite list_lookup_imap (nth_lookup_lt _ _ w Hk)|].
+    cbn beta. destruct (decide (px_len px 0 = px_len px 0)); [iExact "V"|done].
+  Qed.
+
   Lemma view_pctx_umsep_pure {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r
       x ζm q d g tid l :
     prfn_lshape lt r →
@@ -564,7 +580,7 @@ Section view_acc.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm]. intros Hlsh.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH| |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|
-      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in HK, Hsw, Htm, κ, lt, m, p, r, Hlsh, x, q, d, g, l |- *;
+      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in HK, Hsw, Htm, κ, lt, m, p, r, Hlsh, x, q, d, g, l |- *;
       simpl; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros "V"; try by iDestruct "V" as "[]".
     - done.
     - destruct Htm as [Htp Htm].
@@ -617,6 +633,8 @@ Section view_acc.
         rewrite -(length_fmap (λ y, inl (PlaceIn y) : prfn Aa) x) -H. apply length_arr_split. }
       rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by apply pctx_rfn_lshape].
       iDestruct "V" as "[_ V]". by iApply (IH with "V").
+    - iDestruct (sliceat_node_at _ _ _ _ _ _ wS with "V") as "[_ V]". rewrite /pat_nth /=.
+      by iApply (IH with "V").
   Qed.
 
   Lemma view_pctx_umsep {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m p r
@@ -639,7 +657,7 @@ Section view_acc.
     intros Hsw Hpm Hm Hd.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ' K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in r, r', Hpm, Hm, Hd, x, q, Hsw |- *;
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in r, r', Hpm, Hm, Hd, x, q, Hsw |- *;
       simpl in Hsw; cbn [pctx_rfn]; try done.
     - (* a field *)
       destruct (IH (phd (psepr x)) (fcode (length 𝔄lb) ++ q) r r' Hsw Hpm Hm Hd) as (IHa & IHb & IHc).
@@ -871,7 +889,7 @@ Section view_acc.
     intros Hsw Hin Hpm Hm Hd H.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ' K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s n Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH]
       in lt, lt', r, r', Hpm, Hm, Hd, H, x, q, F, Hsw, Hin |- *;
       simpl in Hsw, Hin; cbn [pctx_plug pctx_rfn lty_bfacts]; try (by iIntros); [apply H|..].
     - (* a field *)
@@ -1037,7 +1055,7 @@ Section view_acc.
     intros Hreg Hin Hsw Htm Hum Hl Hpm0 Hpm Hfb HF Hmk Hms.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ' K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s n Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH]
       in lt, lt', r, r', Hpm, Hmk, Hms, x, q, l, F, Hreg, Hin, Hsw, Htm, Hum, Hl, Hpm0, Hfb, HF |- *;
       simpl in Hreg, Hin, Hsw, Htm, Hum, Hpm0, Hfb; try done;
       cbn [pctx_plug pctx_rfn pctx_bset pctx_hole_offset lty_bfacts]; try (by iIntros).
@@ -1243,7 +1261,7 @@ Section view_acc.
     intros Hreg Hin Hsw Htm Hpm.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ' K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s n Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH]
       in lt, lt', r, r', Hpm, x, q, F, Hreg, Hin, Hsw, Htm |- *;
       simpl in Hreg, Hin, Hsw, Htm; try done;
       cbn [pctx_plug pctx_rfn pctx_bset lty_bfacts]; try (by iIntros).
@@ -1355,7 +1373,7 @@ Section view_acc.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm]. intros Hlsh Hpmx.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH| |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|
-      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in HK, Hsw, Htm, κ, lt, m, p, r, Hlsh, Hpmx, x, q, d, g, l |- *;
+      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in HK, Hsw, Htm, κ, lt, m, p, r, Hlsh, Hpmx, x, q, d, g, l |- *;
       simpl; simpl in HK, Hsw, Htm, Hpmx; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros "#GR V"; try by iDestruct "V" as "[]".
     - iExists d, g. iSplit; [iPureIntro; lia|]. iFrame "V". iSplit; [done|]. iSplit.
       + iIntros (lt' p' r' dh' gh' dn gn ????? (?&?&?&?) _) "V'".
@@ -2023,7 +2041,7 @@ Section view_acc.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm]. intros Hsz Hlsh.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH| |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|
-      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in HK, Hsw, Htm, Hsz, κ, lt, m, p, r, Hlsh, x, q, d, g, l |- *;
+      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in HK, Hsw, Htm, Hsz, κ, lt, m, p, r, Hlsh, x, q, d, g, l |- *;
       simpl; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros (Hl) "V"; try by iDestruct "V" as "[]".
     - iPureIntro. intros _. by rewrite syn_vbsize_sized in Hl.
     - destruct Htm as [Htp Htm].
@@ -2117,6 +2135,11 @@ Section view_acc.
       iDestruct "V" as "[_ V]".
       iIntros ([Hk Hin]). iDestruct (IH with "V") as %H; [done..| |].
       { simpl in Hl |- *. by rewrite syn_bsize_array -Hk. }
+      iPureIntro. by apply H.
+    - iDestruct (sliceat_node_at _ _ _ _ _ _ wS with "V") as "[[%Hok %Hk] V]". rewrite /pat_nth /=.
+      iIntros ((_ & _ & Hin)). iDestruct (IH with "V") as %H; [done..| |].
+      { rewrite syn_vbsize_sized; [done|]. eapply ptr_valid_range_shift; [exact Hl|]. simpl.
+        rewrite -Nat.mul_succ_l. apply Nat.mul_le_mono_r. exact Hk. }
       iPureIntro. by apply H.
   Qed.
 
@@ -2471,6 +2494,7 @@ Section slice_view.
     - intros _. by eexists.
     - intros _. by eexists.
     - intros [H1 _]. by apply IHlt1.
+    - intros _. by eexists.
     - intros _. by eexists.
   Qed.
 
@@ -3707,7 +3731,7 @@ Section den.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ' K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in x, q, y |- *;
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in x, q, y |- *;
       intros Hin Hsw Htp Hpm Hreg Hdf Hv; simpl in Hin, Hsw, Htp, Hdf;
       try (match type of Htp with pctx_nend _ ∧ _ => destruct Htp as [_ Htp] end).
     - (* the hole *)
@@ -3846,7 +3870,7 @@ Section unblock.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm]. intros Hlsh Hpr.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH| |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|
-      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in HK, Hsw, Htm, κ, lt, m, p, r, Hlsh, Hpr, x, q, d, g, l |- *;
+      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in HK, Hsw, Htm, κ, lt, m, p, r, Hlsh, Hpr, x, q, d, g, l |- *;
       simpl; simpl in HK, Hsw, Htm, Hpr; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros "V"; try by iDestruct "V" as "[]".
     - done.
     - destruct Htm as [Htp Htm].
@@ -3917,6 +3941,8 @@ Section unblock.
         rewrite -(length_fmap (λ y, inl (PlaceIn y) : prfn Aa) x) -H. apply length_arr_split. }
       rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by apply pctx_rfn_lshape].
       iDestruct "V" as "[_ V]". by iApply (IH with "V").
+    - iDestruct (sliceat_node_at _ _ _ _ _ _ wS with "V") as "[_ V]". rewrite /pat_nth /=.
+      by iApply (IH with "V").
   Qed.
 
   Lemma pctx_nmm_owned {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} e mm :

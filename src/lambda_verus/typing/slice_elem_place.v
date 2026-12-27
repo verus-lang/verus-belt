@@ -72,7 +72,7 @@ Section slice_elem_place.
   Lemma rfn_conv_pctx_fields {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) x ζm q (r r': prfn 𝔅) :
     pctx_fields Ke → rfn_conv r r' → rfn_conv (pctx_rfn Ke x ζm q r) (pctx_rfn Ke x ζm q r').
   Proof.
-    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | |]
+    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
       in x, q, r, r', HK |- *; simpl in HK; try done.
     apply andb_True in HK as [Hu HK]. destruct u; [done|]. intros Hc.
     destruct (IH (phd (psepr x)) (fcode (length 𝔄lb) ++ q) r r' HK Hc) as (Hpm & Hd & Hr & Hm).
@@ -171,7 +171,7 @@ Section slice_elem_place.
     pctx_fields Ke → (lty_colok b X = true → lty_colok b X' = true) →
     lty_colok b (pctx_plug Ke X) = true → lty_colok b (pctx_plug Ke X') = true.
   Proof.
-    intros HK HX. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | |];
+    intros HK HX. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];
       simpl in HK; try done; try by apply HX.
     apply andb_True in HK as [_ HK]. cbn [pctx_plug lty_colok].
     rewrite !hcmap_app /= !forallb_app /= !andb_true_iff.
@@ -182,7 +182,7 @@ Section slice_elem_place.
     pctx_fields Ke → (∀ e mm, lty_ncol X' e mm ≤ lty_ncol X e mm) →
     ∀ e mm, lty_ncol (pctx_plug Ke X') e mm ≤ lty_ncol (pctx_plug Ke X) e mm.
   Proof.
-    intros HK HX. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | |];
+    intros HK HX. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];
       simpl in HK; try done; try by apply HX.
     apply andb_True in HK as [_ HK]. intros e mm. cbn [pctx_plug lty_ncol].
     rewrite !hsum_app /=. have Hle : lty_ncol (pctx_plug K X') e mm ≤ lty_ncol (pctx_plug K X) e mm by eapply IH. lia.
@@ -199,7 +199,7 @@ Section slice_elem_place.
     ltype_obownb bk true false false iv (pctx_plug Ke X') m (pctx_pat Ke p') (pctx_rfn Ke x ζm q r')
       tπ d g tid l.
   Proof.
-    intros HK HX. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | |]
+    intros HK HX. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
       in bk, iv, m, X, X', p, p', r, r', HX, x, q, tπ, d, l, HK |- *; simpl in HK; try done; try by apply HX.
     apply andb_True in HK as [Hu HK]. destruct u; [done|].
     cbn [pctx_plug pctx_pat pctx_rfn]. rewrite !(ltype_obown_gstruct_field bk).

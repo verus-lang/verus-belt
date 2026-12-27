@@ -185,7 +185,7 @@ Section puniq.
   Proof.
     rename select (PctxVRoot K) into HR. rename select (PctxNoShr K) into HS. iIntros "P".
     iDestruct (pctx_vbptrs_vptrs with "P") as "P".
-    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done;
+    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|]; try done;
       simpl; iDestruct "P" as "(%Hv & _ & P)"; iDestruct (pctx_ptrs_hvalid with "P") as %H;
       iPureIntro; apply H; first [exact Hv|exact (proj1 Hv)].
   Qed.
@@ -209,7 +209,7 @@ Section puniq.
   Proof.
     rename select (PctxVRoot K) into HR. iIntros (Hu) "P".
     iDestruct (pctx_vbptrs_vptrs with "P") as "P". revert Hu.
-    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ' K|𝔅 𝔄' κ' K|𝔅 𝔄' κ' K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done; simpl;
+    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ' K|𝔅 𝔄' κ' K|𝔅 𝔄' κ' K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|]; try done; simpl;
       intros Hu; try (destruct K; [by iDestruct "P" as "(_ & $ & _)"|..]);
       iDestruct "P" as "(_ & _ & P)"; by iApply (pctx_ptrs_uend_vptr with "P").
   Qed.
@@ -1046,7 +1046,7 @@ Section puniq.
     pctx_hmode K 0 + pctx_vne K ≤ pctx_dlev K.
   Proof.
     rename select (PctxVRoot K) into HR. rename select (PctxNoShr K) into HK.
-    destruct K as [| |𝔅 𝔄' ? n K| |𝔅 𝔄' κ K| | | | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done.
+    destruct K as [| |𝔅 𝔄' ? n K| |𝔅 𝔄' κ K| | | | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|]; try done.
     - have ?: PctxNoShr K by exact HK.
       pose proof (pctx_hmode_ne K 1 0 0). simpl in *. destruct (pctx_ulfts K); lia.
     - have ?: PctxNoShr K by exact HK.
@@ -1057,7 +1057,7 @@ Section puniq.
     pctx_dlev K ≤ pctx_hmode K 0 + pctx_vne K + 1.
   Proof.
     rename select (PctxVRoot K) into HR. rename select (PctxNoShr K) into HK.
-    destruct K as [| |𝔅 𝔄' ? n K| |𝔅 𝔄' κ K| | | | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done.
+    destruct K as [| |𝔅 𝔄' ? n K| |𝔅 𝔄' κ K| | | | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|]; try done.
     - have ?: PctxNoShr K by exact HK.
       pose proof (pctx_hmode_ne K 1 0 0). simpl in *. destruct (pctx_ulfts K); lia.
     - have ?: PctxNoShr K by exact HK.
@@ -1301,7 +1301,7 @@ Section puniq.
   Lemma pctx_vne_ulfts {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} : pctx_vne K = 0 → pctx_ulfts K = [].
   Proof.
     rename select (PctxVRoot K) into HR.
-    destruct K as [| |𝔅 𝔄' ? n K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done.
+    destruct K as [| |𝔅 𝔄' ? n K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|]; try done.
     - simpl. apply pctx_ne_ulfts.
     - simpl. have := pctx_ne_ge K 1 0. lia.
     - simpl. apply pctx_ne_ulfts.
@@ -1694,7 +1694,7 @@ Section puniq.
   Lemma pctx_fat_pmeta {𝔅 𝔄} (K: pctx 𝔅 𝔄) b x :
     pctx_fat K b = true → syn_pmeta (pctx_get K x) = syn_pmeta x.
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]; simpl; try done;
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH]; simpl; try done;
       [|by apply IH].
     destruct u; [|done]. destruct la; [|by rewrite andb_false_r]. simpl. intros Hf.
     rewrite (IH _ Hf). exact (eq_sym (syn_pmeta_tstruct (L:=L) (𝔄l:=𝔄lb) x)).
@@ -1709,7 +1709,7 @@ Section puniq.
     pctx_fat K b = true → ptr_valid_range l (syn_vbsize x) →
     ptr_valid_range (pctx_thin_ptr K n x l) (syn_vbsize (pctx_get K x)).
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in x, l |- *; simpl; try done;
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in x, l |- *; simpl; try done;
       [|by apply IH].
     intros Hf Hl. apply andb_prop in Hf as [_ Hf]. apply IH; [done|].
     by apply struct_field_vbound.
@@ -1806,7 +1806,7 @@ Section puniq.
       pm_valid (syn_pmeta (pctx_get K x))⌝.
   Proof.
     rename select (PctxVRoot K) into HR. intros Ht Hpm.
-    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done; simpl in *.
+    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ K|𝔅 𝔄' κ K|𝔅 𝔄' κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|]; try done; simpl in *.
     - iIntros "(%Hv & _ & P)". apply orb_prop in Ht as [Hf|Ht]; [|by iApply (pctx_ptrs_ltail_valid with "P")].
       iPureIntro. split; [by apply (pctx_fat_valid K true)|by rewrite (pctx_fat_pmeta K true)].
     - iIntros "([%Hv _] & _ & P)". apply orb_prop in Ht as [Hf|Ht]; [|by iApply (pctx_ptrs_ltail_valid with "P")].
@@ -1835,7 +1835,7 @@ Section puniq.
   Proof.
     rename select (PctxVRoot K) into HR.
     intros Hh Hwf. have HN : PctxSwf K by apply (pctx_swf_of_wf K lt Hh Hwf). clear Hh Hwf.
-    destruct K as [| |𝔅 𝔄' ? n K| |𝔅 𝔄' κ K| | | | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done; intros Hpm; rewrite /=.
+    destruct K as [| |𝔅 𝔄' ? n K| |𝔅 𝔄' κ K| | | | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|]; try done; intros Hpm; rewrite /=.
     - iDestruct 1 as (d g _ Hok) "_". iPureIntro. apply oroot_ok_pm_valid in Hok. move: Hok.
       rewrite -/(prfn_pmeta _) pctx_rfn_pmeta_get //;
         [by apply pctx_swf_c|by apply pctx_tpmok_c].

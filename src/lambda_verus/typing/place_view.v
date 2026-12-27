@@ -47,7 +47,8 @@ Section view.
             |by eexists _, _, (PAsSlice _ _ K1), _
             |by eexists _, _, (PUnionF _ _ _ _ _ K1), _
             |by eexists _, _, (POpened _ _ _ K1), _
-            |by eexists _, _, (PAsArray _ _ _ K1), _].
+            |by eexists _, _, (PAsArray _ _ _ K1), _
+            |by eexists _, _, (PSliceAt _ _ _ K1), _].
   Qed.
 
   (** Every position of a view is in a view, where no opened node is well formed. *)
@@ -61,7 +62,8 @@ Section view.
             |intros (_ & _ & _ & H); eapply IHK; [|exact H]; by rewrite /= ?Hv
             |intros (_ & _ & _ & _ & H); eapply IHK; [|exact H]; by rewrite /= ?Hv
             |intros (_ & _ & _ & _ & H & _); eapply IHK; [|exact H]; by rewrite /= ?Hv
-            |intros (_ & _ & _ & _ & _ & H); eapply IHK; [|exact H]; by rewrite /= ?Hv].
+            |intros (_ & _ & _ & _ & _ & H); eapply IHK; [|exact H]; by rewrite /= ?Hv
+            |intros (_ & _ & _ & _ & _ & _ & H); eapply IHK; [|exact H]; by rewrite /= ?Hv].
   Qed.
 
   Lemma lctx_lft_alive_view E L {𝔅 𝔄' 𝔄} (K1: pctx (at_thin_ptrₛ 𝔄') 𝔄) κ (K2: pctx 𝔅 𝔄') :
@@ -408,7 +410,7 @@ Section fhole.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' bo n K IH|𝔅 𝔄l EL tyl i w' K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r px|𝔅 𝔄s l K IH px|𝔅 𝔄s w' K IH|
-      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w' K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
+      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w' K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH];
       simpl; try done.
     - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?).
       by exists ℭ, (GPField Lay u lb K0 la), n, K2.
@@ -426,6 +428,7 @@ Section fhole.
       by exists ℭ, (PUnionF UL tyl os i w' K0), n, K2.
     - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?). by exists ℭ, (POpened tyo κo κlo K0), n, K2.
     - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?). by exists ℭ, (PAsArray ka tya wa K0), n, K2.
+    - intros H. destruct (IH H) as (ℭ & K0 & n & K2 & -> & ?). by exists ℭ, (PSliceAt ltS0 pxS wS K0), n, K2.
   Qed.
 
   Lemma pctx_nbfat_split {𝔅 𝔄} w (K: pctx 𝔅 𝔄) :
@@ -444,7 +447,7 @@ Section fhole.
     pctx_owned K ∧ pctx_fat K true = true ∧ (w = true → pctx_holeb K = true) ∧
     ∀ lt, pat_blk_lfts (lty_pat (pctx_plug K lt)) = pat_blk_lfts (lty_pat lt).
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la| | | | | | | | | | | |]; cbn [pctx_btail]; try done.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]; cbn [pctx_btail]; try done.
     intros Hb. destruct w; [by simpl in Hb|]. destruct u; [|by simpl in Hb]. destruct la; [|by simpl in Hb].
     match type of Hb with context [match ?c with [] => _ | _ :: _ => _ end] =>
       destruct c eqn:Hlb; [|done] end.
@@ -461,7 +464,7 @@ Section fhole.
     (wp_uk (pctx_gpos K s) = UNone ∨ wp_uk (pctx_gpos K s) = URoot ∨ wp_uk (pctx_gpos K s) = UTail) ∧
     (w = true → pctx_gpos K s = s).
   Proof.
-    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la| | | | | | | | | | | |] in s, lt |- *; cbn [pctx_btail];
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH] in s, lt |- *; cbn [pctx_btail];
       try done.
     intros Hb Hp Hr Hrt Hk Hw. destruct w; [by simpl in Hb|]. destruct u; [|by simpl in Hb]. destruct la; [|by simpl in Hb].
     match type of Hb with context [match ?c with [] => _ | _ :: _ => _ end] =>

@@ -41,7 +41,7 @@ Section raw.
     pctx_uend K = Some κ → pctx_vbptrs K n x bss -∗ ⌜pm_valid (syn_pmeta (pctx_get K x))⌝.
   Proof.
     rename select (PctxVRoot K) into HR.
-    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ' K|𝔅 𝔄' κ' K|𝔅 𝔄' κ' K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka];
+    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ' K|𝔅 𝔄' κ' K|𝔅 𝔄' κ' K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|];
       try done; simpl; intros Hu;
       try (destruct K; [by iIntros "[(_ & _ & %) _]"|..]);
       iIntros "(_ & _ & P)"; iDestruct (pctx_bptrs_ptrs with "P") as "P";

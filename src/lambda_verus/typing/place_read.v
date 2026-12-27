@@ -93,7 +93,7 @@ Section pctx_read.
   Lemma pctx_no_res_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
     wp_view s = false → wp_uk s ≠ UNone → lty_wfg s (pctx_plug K lt) → pctx_no_res K.
   Proof.
-    revert lt. induction K in s |- *; intros lt Hv Hk; cbn [pctx_plug pctx_no_res]; try done.
+    revert lt. induction K in s |- *; intros ltp Hv Hk; cbn [pctx_plug pctx_no_res]; try done.
     - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & _ & _ & H & _).
       eapply IHK; [| |exact H]; [done|]. simpl. try unfold lty_wknode in *; destruct (wp_uk s), u, (hnilb la); done.
     - intros (_ & _ & _ & H). eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
@@ -107,6 +107,7 @@ Section pctx_read.
     - intros (_ & _ & _ & H). apply foldr_and_hlist_set_at in H. destruct H as [_ H]. eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
     - intros (_ & _ & _ & _ & _ & _ & H). eapply IHK; [| |exact H]; done.
     - intros (_ & _ & _ & _ & _ & H). eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
+    - intros (_ & _ & _ & _ & _ & _ & H). eapply IHK; [| |exact H]; [done|]. simpl. by try unfold lty_wknode in *; destruct (wp_uk s).
   Qed.
 
   Fixpoint pctx_read {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
@@ -129,7 +130,7 @@ Section pctx_read.
   Lemma pctx_read_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
     lty_wfg s (pctx_plug K lt) → wp_view s = false → pctx_hnsl K → pctx_read K.
   Proof.
-    revert lt. induction K in s |- *; intros lt; cbn [pctx_hnsl pctx_plug pctx_read]; try done.
+    revert lt. induction K in s |- *; intros ltp; cbn [pctx_hnsl pctx_plug pctx_read]; try done.
     - rewrite lty_wfg_struct ltys_wfg_app. intros (_ & _ & _ & _ & _ & _ & H & Ha) Hv Hh.
       split; [exact (ltys_wfg_tpmok s u la Hv Ha)|exact (IHK _ _ H Hv Hh)].
     - intros (_ & _ & _ & H) Hv Hh. exact (IHK _ _ H Hv Hh).
@@ -151,6 +152,7 @@ Section pctx_read.
     - intros (_ & _ & _ & Hk & _ & _ & H) Hv Hh. split; [|exact (IHK _ _ H Hv Hh)].
       eapply pctx_no_res_of_wfg; [| |exact H]; by rewrite /= ?Hv.
     - intros (_ & _ & _ & _ & _ & H) Hv Hh. exact (IHK _ _ H Hv Hh).
+    - intros (_ & _ & _ & _ & _ & _ & H) Hv Hh. exact (IHK _ _ H Hv Hh).
   Qed.
 
   Lemma pctx_read_of_wf {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) :
@@ -196,7 +198,7 @@ Section pctx_read.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' bo n K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r px|𝔅 𝔄s l K IH px|𝔅 𝔄s w K IH|
-      𝔅 𝔄s n Hn ty K IH| |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]; simpl.
+      𝔅 𝔄s n Hn ty K IH| |? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH]; simpl.
     - by left.
     - intros [Ht H]. destruct (IH H) as [?|[(𝔅' & κ & K1 & K2 & -> & ?)|(𝔅' & κ & K1 & K2 & -> & ?)]];
         [left; naive_solver|right; left|right; right].
@@ -257,6 +259,10 @@ Section pctx_read.
         [left; naive_solver|right; left|right; right].
       + by exists 𝔅', κ, (PAsArray ka tya wa K1), K2.
       + by exists 𝔅', κ, (PAsArray ka tya wa K1), K2.
+    - intros H. destruct (IH H) as [?|[(𝔅' & κ & K1 & K2 & -> & ?)|(𝔅' & κ & K1 & K2 & -> & ?)]];
+        [left; naive_solver|right; left|right; right].
+      + by exists 𝔅', κ, (PSliceAt ltS0 pxS wS K1), K2.
+      + by exists 𝔅', κ, (PSliceAt ltS0 pxS wS K1), K2.
   Qed.
 
   Lemma pctx_rleaf_noshr {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt ty κs :
@@ -1869,7 +1875,7 @@ Section read_acc.
     have ?: ↑NllftG ⊆ E. { trans lazyE; [apply lazyE_NllftG|done]. }
     have HK : pctx_read K by apply (pctx_read_of_wf K lt Hwf).
     rename select (PctxVRoot K) into HR.
-    destruct K as [| |? ? bo n K| |? ? κ K|? ? κ K|? ? κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka]; try done; simpl in HK.
+    destruct K as [| |? ? bo n K| |? ? κ K|? ? κ K|? ? κ K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|]; try done; simpl in HK.
     - destruct (pctx_read_split K HK) as [(HK' & _ & _)|[(𝔅' & κ & K1 & K2 & -> & HK1 & _ & _)|
         (𝔅' & κ & K1 & K2 & -> & HK1 & _ & _ & _)]].
       + have ?: PctxNoShr (GPOwn bo n K) := HK'.
