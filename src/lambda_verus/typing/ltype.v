@@ -1020,7 +1020,7 @@ Section lty.
     | ShrLty lt _ => λ x, lty_vin lt (snd x)
     | SliceLty lt => λ xs, Forall (lty_vin lt) xs
     | SliceAtLty lt px lt_x => λ xs, px_ok px ∧ px_len px 0 < length xs ∧
-        ∀ j x, xs !! j = Some x → if decide (j = px_len px 0) then lty_vin lt_x x else lty_vin lt x
+        lty_fold lt_x = lty_fold lt ∧ ∀ j x, xs !! j = Some x → if decide (j = px_len px 0) then lty_vin lt_x x else lty_vin lt x
     | ArrayLty n lt => λ xs, length xs = n ∧ Forall (lty_vin lt) xs
     | ConcatLty l r px => λ xs, px_ok px ∧ px_len px (length xs) ≤ length xs ∧ lty_fold l = lty_fold r ∧
         lty_vin l (take (px_len px (length xs)) xs) ∧ lty_vin r (drop (px_len px (length xs)) xs)

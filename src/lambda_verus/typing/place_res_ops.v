@@ -94,7 +94,7 @@ Section view_acc.
     | PUnionF _ _ _ _ _ _ => true
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUniq _ K | PResUniq _ K
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
-    | PAsArray _ _ _ K => pctx_unode K
+    | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_unode K
     end.
 
   Lemma upat_p_pset_some {F: syn_type → Type} {𝔄l} (rs: plist (λ 𝔅, option (F 𝔅)) 𝔄l) i a b :
@@ -3658,6 +3658,8 @@ Section den.
     | PElem w K => λ xs ζm q, pctx_dfits K (hd w xs) ζm (fcode 0 ++ q)
     | PAsSlice _ _ K => λ xs ζm q, pctx_dfits K (array_to_list xs) ζm (fcode 0 ++ q)
     | PAsArray k _ w K => λ xs ζm q, pctx_dfits K (parray_set k w xs) ζm (fcode 0 ++ q)
+    | PSliceAt _ px w K => λ xs ζm q,
+        pctx_dfits K (nth (px_len px 0) xs w) ζm (fcode (px_len px 0) ++ q)
     end.
 
   (** The masks of a region when the ghost leaf at the hole is unblocked and its final bytes

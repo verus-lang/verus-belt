@@ -321,6 +321,8 @@ Section lty_mem.
     (* Not supported: an enum at any variant is freed after a case on its variant or after its
        elaborated drop. *)
     | SumAnyLty _ _ => false
+    (* Not supported: a focused slice place is unfocused before its memory is freed. *)
+    | SliceAtLty _ _ _ => false
     end.
 
   Definition lty_freeb {𝔄} (lt: lty 𝔄) : bool := lty_sized lt && lty_mfreeb lt.
@@ -414,7 +416,8 @@ Section lty_mem.
         lty_omem_gen M m lt' (PMLen n) l ∗ struct_pad (array_lay n 𝔅) (replicate n 𝔅) l
     | UniqBlocked _ _ | ShrBlocked _ _ | DropBlocked _ _ => λ _ _, True
     (* Not freed ([lty_mfreeb]). *)
-    | UnionLty _ _ _ | OpenedLty _ _ _ _ | AsArrayLty _ _ _ _ | SumAnyLty _ _ => λ _ _, True
+    | UnionLty _ _ _ | OpenedLty _ _ _ _ | AsArrayLty _ _ _ _ | SumAnyLty _ _ | SliceAtLty _ _ _ =>
+        λ _ _, True
     end%I.
 
   (** The memory of the fields [lts] of a struct (at [l], at the offsets [offsets]; the tail at

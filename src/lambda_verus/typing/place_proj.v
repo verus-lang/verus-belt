@@ -1387,6 +1387,7 @@ Section proj_unf.
     | PAsSlice n ty K'' => λ _ K, pctx_meq K'' (pctx_app K (PAsSlice n ty PHole))
     | POpened ty κo κl K'' => λ _ K, pctx_meq K'' (pctx_app K (POpened ty κo κl PHole))
     | PAsArray k ty w K'' => λ _ K, pctx_meq K'' (pctx_app K (PAsArray k ty w PHole))
+    | PSliceAt lt px w K'' => λ _ K, pctx_meq K'' (pctx_app K (PSliceAt lt px w PHole))
     end.
 
   (** [proj_unf E L K pjs T K' ty g s o k]: the leaf [OfTy T] at the hole of [K] is unfolded

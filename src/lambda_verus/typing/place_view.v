@@ -358,7 +358,7 @@ Section fhole.
     | GPOwn b _ K => (negb b && pctx_btail w K) || pctx_nbin w K
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PUniq _ K
     | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K
-    | PAsArray _ _ _ K => pctx_nbin w K
+    | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_nbin w K
     end.
 
   (** The hole is on a tail path of the pointee of a box that is not the root of the place

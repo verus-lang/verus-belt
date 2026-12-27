@@ -66,7 +66,8 @@ Section pctx_read.
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PUniq _ K
     | POpened _ _ _ K => pctx_rleaf K
     | PResUniq _ K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_rleaf K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_rleaf K
     | PShr _ _ => λ lt ty κs, ty = lty_fold lt ∧ κs = static
     end.
 
@@ -75,8 +76,8 @@ Section pctx_read.
     match K with
     | PHole | PShr _ _ => True
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PUniq _ K
-    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K =>
-        pctx_no_res K
+    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K | POpened _ _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_no_res K
     | PResUniq _ _ => False
     end.
 
@@ -113,7 +114,7 @@ Section pctx_read.
     | PHole => True
     | PShr _ _ => True
     | GPField _ u _ K la => ltys_tpmok u la ∧ pctx_read K
-    | GPOwn _ _ K | PSum _ _ _ _ K | PElem _ K | PAsArray _ _ _ K => pctx_read K
+    | GPOwn _ _ K | PSum _ _ _ _ K | PElem _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_read K
     | PUnionF _ _ _ _ _ K => pctx_nend K ∧ pctx_read K
     | PResUniq _ K => pctx_read K
     (* No resolved unique borrow below a unique borrow (an opened node is below one). *)

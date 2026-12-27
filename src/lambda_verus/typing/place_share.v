@@ -227,7 +227,8 @@ Section pctx_share.
     | PHole => λ lt ty, lty_sleaf E L α false lt ty lt
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PUniq _ K | POpened _ _ _ K =>
         pctx_vsleaf E L K α
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_vsleaf E L K α
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_vsleaf E L K α
     | PShr _ _ => λ lt ty, ty = lty_fold lt
     | PResUniq _ _ => λ _ _, False
     end.
@@ -260,7 +261,8 @@ Section pctx_share.
     | PHole => lty_sleaf E L α true
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PUniq _ K | POpened _ _ _ K =>
         pctx_sleaf E L K α
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_sleaf E L K α
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_sleaf E L K α
     | PShr _ _ => λ lt ty lt', ty = lty_fold lt ∧ lt' = lt
     | PResUniq _ K => λ lt ty lt', pctx_rsleaf E L K α lt ty ∧ lt' = lt
     end.
@@ -304,7 +306,8 @@ Section pctx_share.
     match K with
     | PHole => λ lt, lty_vslft κ lt
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_vslft K κ
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_vslft K κ
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_vslft K κ
     | PUniq κ' K | PResUniq κ' K => pctx_vslft K (κ ⊓ κ')
     | PShr κ' K => λ _, pctx_slft K κ'
     end.

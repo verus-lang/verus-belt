@@ -71,6 +71,7 @@ Section pctx_bset_set.
     - by apply IHK.
     - destruct Hin as [Hl Hin].
       by rewrite take_pad_eq ?length_array_to_list // parray_set_array_to_list IHK.
+    - destruct Hin as (_ & Hk & Hin). by rewrite nth_list_insert // IHK.
   Qed.
 
   Lemma pctx_in_bset {𝔅 𝔄} (K: pctx 𝔅 𝔄) x o fb :
@@ -97,6 +98,8 @@ Section pctx_bset_set.
     - intros. by apply IHK.
     - intros [Hl Hin]. rewrite decide_True // length_array_to_list parray_set_array_to_list.
       split; [done|by apply IHK].
+    - intros (Hp & Hk & Hin). rewrite length_insert nth_list_insert //.
+      split_and!; [done|done|by apply IHK].
   Qed.
 
   (** Writing bytes above the hole commutes with setting the hole. *)
@@ -136,6 +139,7 @@ Section pctx_bset_set.
       rewrite (decide_True _ _ Hl).
       rewrite decide_True ?length_array_to_list // parray_set_array_to_list.
       by rewrite take_ge ?length_array_to_list // drop_ge ?length_array_to_list // app_nil_r IHK // parray_set_array_to_list.
+    - intros (_ & Hk & Hin) Hy. rewrite !nth_list_insert // !list_insert_insert IHK //.
   Qed.
 End pctx_bset_set.
 

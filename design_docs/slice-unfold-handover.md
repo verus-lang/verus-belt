@@ -524,6 +524,21 @@ On `slice-unfold-wip` only (`slice-unfold` is at the end of stage 2):
   `pctx_acc_elem`). `pctx_xacc.v`: `pctx_hoffset` (`k * syn_bsize + …`), `pctx_xfree`,
   `pctx_ufit` cases; its proofs are blocked by the open point below.
 
+- After decision (a) below (checked on /tmp copies): `lty_excl`/`pctx_excl` cases (ltype.v,
+  lpath.v), the five `PSliceAt` cases of `pctx_xacc.v` (as `PSum`); `lpath.v`, `pctx_tree.v`,
+  `pctx_acc.v`, `pctx_xacc.v`, `vplace.v`, `place_ghost.v`, `place_own.v` (`pctx_hole_offset_set`,
+  `pctx_in_bset`, `pctx_bset_set`), `place_shr.v`, `place_resolve.v` pass.
+- **Internal choices (stage 3, later files):** `lty_mfreeb (SliceAtLty _ _ _) = false` and
+  `lty_omem_gen` of it `True` (a focused slice place is unfocused before its memory is freed;
+  printed `lty_mfreeb`: a new-constructor case); `pctx_ltail`, `pctx_nbin`, `pctx_unode`:
+  `PSliceAt` passes through (as `PElem`). `lty_vin (SliceAtLty lt px lt_x)` also records
+  `lty_fold lt_x = lty_fold lt` (a new-constructor case; as `ConcatLty`): the shared view of the
+  focused element needs it (`shr_pctx_view`), and `pctx_feq (PSliceAt lt0 …) X` is
+  `lty_fold (pctx_plug K X) = lty_fold lt0 ∧ pctx_feq K X` (as `PConcatR`), so that
+  `lty_vin_plug` holds. `pctx_vin (PSliceAt lt px w K) ys`: `px_ok px`, `px_len px 0 < length
+  ys`, the other elements in `lt`, and `pctx_vin K` at the focused element. `pctx_sguards`: the
+  pure facts and the guards of the focused element at its offset.
+
 ### Exclusive bytes of `SliceAtLty` (decided: (a))
 
 **Decision (orchestrator, 2026-12-27): option (a).** `lty_excl (SliceAtLty lt px lt_x) =

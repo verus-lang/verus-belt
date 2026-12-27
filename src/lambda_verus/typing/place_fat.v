@@ -859,7 +859,8 @@ Section place_fat.
     | GPOwn _ _ K => pctx_holeb K || pctx_lown K
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PUniq _ K | PShr _ K
     | PResUniq _ K | POpened _ _ _ K => pctx_lown K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_lown K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_lown K
     end.
 
   Lemma pctx_lown_split {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
@@ -894,7 +895,8 @@ Section place_fat.
     | PHole | PResUniq _ _ | POpened _ _ _ _ => false
     | PShr _ K => pctx_lown K
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | GPOwn _ _ K | PUniq _ K => pctx_sbox K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_sbox K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_sbox K
     end.
 
   Lemma pctx_sbox_split {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
@@ -1168,7 +1170,8 @@ Section place_fat.
     | PHole | PResUniq _ _ => false
     | PShr _ K => pctx_sfat K || pctx_rtail K
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | GPOwn _ _ K | PUniq _ K => pctx_stail K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_stail K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_stail K
     | POpened _ _ _ _ => false
     end.
 

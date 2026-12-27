@@ -1738,7 +1738,8 @@ Section puniq.
     match K with
     | PHole | PShr _ _ | PResUniq _ _ => false
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_ltail K
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_ltail K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_ltail K
     | GPOwn _ _ K => pctx_fat K true || pctx_ltail K
     | PUniq _ K => negb (pctx_holeb K) && pctx_fat K true || pctx_ltail K
     end.
