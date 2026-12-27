@@ -270,6 +270,9 @@ Done (on `slice-unfold`, each commit at a clean `vos` + `vok`; no existing print
     lte` at a slice-typed hole for `pat_blk_lfts (lty_pat lte) = []` (paths do not matter);
     the splits also need `∀ e mm, lty_ncol lte e mm = 0`. The `OfTy` rules (D10) are now their
     instances (one-line proofs), with unchanged statements.
+- `place_proj_cases.v`: `type_vplace_asslice_{split_path,split_const,join_path,join_const}_elem_instr`
+  (and `ghost_*`): the same at the slice place of an array (`AsSliceLty n ty (pctx_plug Ks
+  (SliceLty lte))`); the `OfTy` asslice split/join rules are their instances.
 - `slice_own_place.v` (new): `hole_bconv_nonleaf`, `lty_colok_struct_ofty`,
   `lty_ncol_struct_ofty`, `slice_bmask_none`, `prfn_bmask_slice_fields_in`,
   `slice_struct_unfold_bconv`, `slice_struct_fold_bconv` (the tree of every element is the leaf
@@ -314,11 +317,13 @@ the copy the same way), else (c).
 ## Next steps
 
 Stage 2, in this order:
-1. The `AsSliceLty n ty (SliceLty lt)` forms: the `_elem` versions of the
-   `type_vplace_asslice_*` rules (the same changes as for the `type_vplace_slice_*` rules:
-   rename to `_elem`, `SliceLty (OfTy ty)` → `SliceLty lte` with a new parameter `lte`, the
-   premises, and the receipt, pattern, refinement, `lty_vin` and bconv steps), and the
-   element-wise struct unfold/fold below `AsSliceLty`.
+1. The rest of the `AsSliceLty n ty (SliceLty lt)` forms: `_elem` versions of
+   `type_vplace_asslice_subslice_to_array_instr`/`_array_to_subslice_instr` (as the slice-hole
+   `_elem` array rules, with the length precondition in both directions), and the element-wise
+   struct unfold/fold below `AsSliceLty` (check whether `tctx_unfold_oplace_slice_struct` applies
+   at `K := pctx_app K' (PAsSlice n ty PHole)`, i.e. whether `pctx_hnsl` holds there; otherwise
+   an asslice form through `asslice_concats_bconv`-style lemmas). The `AsArrayLty` rules stay at
+   `OfTy` (their refinement lemmas are `OfTy`-specific).
 2. The element-wise conversions in `Uniq` mode and at any `K` with `PctxNoRes` (the vplace
    form, shr-fold style): a `vplace_conv_pre`-style conversion with `hole_keep` (the tree does
    not change, see `slice_struct_unfold_bconv`) and, at the whole referent of a unique
