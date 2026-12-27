@@ -466,6 +466,22 @@ On `slice-unfold-wip` only (`slice-unfold` is at the end of stage 2):
   `[∗ list] j ↦ x; tπj ∈ xs; tπs, if decide (j = k) then emp else ltype_obownb bk true false
   false iv lt …`, as `big_sepL2_delete` gives, and the hole at `tπs !! k`); instances
   `PctxSwf`, `PctxNoShr`, `PctxOwnedPath`, `PctxSized` (`Sized` of the element, as `PElem`).
+- `lpath.v`: all proofs of the `PSliceAt` cases pass (checked on a /tmp copy; `lpath.vos`
+  builds). New list helpers `nth_list_insert`, `nth_list_insert_ne`, `imap_list_insert`,
+  `list_insert_nth_id`, `nth_lookup_lt` (the focused element `nth k xs w`).
+- `lty_wf.v` (all proofs pass on a /tmp copy; `lty_wf.vos` builds): `lty_snode`, `lty_nouq`,
+  `lty_has_ublk`, `lty_wknode` (`SliceAtLty _ px _`: `px_end px = false ∧ px_closed px`),
+  `lty_wfg (SliceAtLty lt px lt_x) = Sized ∧ lty_wfg (wpos_child …) lt ∧ lty_colok false lt ∧
+  lty_wfg (wpos_child …) lt_x`, `pctx_gpos`/`pctx_hnsl` of `PSliceAt` as `PElem`;
+  `lty_colok` and `lty_shrinb` keep `false`/`False` for `SliceAtLty` (no focus inside an
+  element, no share of a focused slice as a whole).
+- `bown_obs.v`: `lty_rok` (the focused element at `pat_nth p 1`), the `SliceAtLty` cases of
+  `lty_rok_rfn`, `lty_rok_plug` and the four node inductions (`ltype_bown_obs_gen`,
+  `_dep_gen`, `_pin_gen`, `_len_gen`: the `SliceLty` case with `destruct (decide (j = k))`,
+  `IHX o` at the focused element and `IHS true` at the others).
+- Helper for the stage-3 checks: `~/vb-scratch/dt/allerr.py` misses errors whose message spans
+  two lines (the `awk` filter of `cgk`); an unfiltered copy (the `coqc` call without the `awk`)
+  finds them all.
 - `place_expr.v` (all proofs pass): `PEIndex px sz p` (last constructor), MiniRust's `Index`
   (`@minirust` permalink at 063d7841 in its comment): thin, at `+ px_len px 0 * sz` (the
   `PESubR` address program, `px_expr`; junk `pe_place_a p` at `EndLength`), `pe_wp` with
