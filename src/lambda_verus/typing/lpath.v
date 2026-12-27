@@ -3006,11 +3006,12 @@ Section pctx.
     | PAsArray k _ w K => λ xs ζm q r tπh Xh bkh tπ d g tid l,
         ⌜length xs = k⌝ ∗
         pctx_obgownb bk o false iv K n pm m (parray_set k w xs) ζm (fcode 0 ++ q) r tπh Xh bkh tπ d g tid l
-    (* The other elements at [lt0] ([sliceat_bnode], at the flag [true]), and the pure facts
-       of the node. *)
+    (* The other elements at [lt0] ([sliceat_bnode], at the flag [true]), the pure facts
+       of the node, and the lengths of the trees of the other elements. *)
     | @PSliceAt _ 𝔄' lt0 px w K => λ xs ζm q r tπh Xh bkh tπ d g tid l,
         ⌜px_ok px ∧ px_len px 0 < length xs⌝ ∗
         ∃ tπs tπk, ⌜tπs !! px_len px 0 = Some tπk⌝ ∗ ⌜∀ π, tπ π = elems_tree tπs π⌝ ∗
+          ⌜∀ π j tπj, j ≠ px_len px 0 → tπs !! j = Some tπj → length (bt_bytes (tπj π)) = syn_bsize 𝔄'⌝ ∗
           ([∗ list] j ↦ x; tπj ∈ xs; tπs, if decide (j = px_len px 0) then emp else
             ltype_obownb bk true false false iv lt0 m (lty_pat lt0) (lty_rfn lt0 x ζm (fcode j ++ q))
               tπj d g tid (l +ₗ (j * syn_bsize 𝔄')%nat)) ∗
@@ -3112,7 +3113,7 @@ Section pctx.
       iPureIntro. by split.
     - iIntros "(_ & A)". by iApply IHK.
     - iIntros "(% & A)". iDestruct (IHK with "A") as %?. iPureIntro. naive_solver.
-    - iIntros "(% & % & % & % & % & _ & A)". iDestruct (IHK with "A") as %?. iPureIntro. naive_solver.
+    - iIntros "(% & % & % & % & % & % & _ & A)". iDestruct (IHK with "A") as %?. iPureIntro. naive_solver.
   Qed.
 
   Lemma pctx_own_in {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm m x ζm q d g tid l :
@@ -3268,7 +3269,7 @@ Section pctx.
       iIntros "(_ & _ & % & % & % & _ & _ & _ & _ & _ & A)". by iApply IHK.
     - iIntros "(_ & A)". by iApply IHK.
     - iIntros "(_ & A)". by iApply IHK.
-    - iIntros "(_ & % & % & _ & _ & _ & A)". by iApply IHK.
+    - iIntros "(_ & % & % & _ & _ & _ & _ & A)". by iApply IHK.
   Qed.
 
   Lemma pctx_own_mode_le {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) n pm m x ζm q d g tid l :
@@ -3307,7 +3308,7 @@ Section pctx.
     - iIntros "(_ & A)". by iDestruct (IHK with "A") as %IH.
     - iIntros "(_ & A)". iDestruct (IHK with "A") as %IH. iPureIntro. intros _ Hh.
       apply IH; [apply pctx_fat_false|done].
-    - iIntros "(_ & % & % & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH. iPureIntro.
+    - iIntros "(_ & % & % & _ & _ & _ & _ & A)". iDestruct (IHK with "A") as %IH. iPureIntro.
       intros _ Hh. apply IH; [apply pctx_fat_false|done].
   Qed.
 

@@ -885,7 +885,7 @@ Section bmask_plug.
       + by rewrite (pset_lookup_ne (F:=λ 𝔅, option (prfn 𝔅))).
     - iDestruct "H" as "[_ H]". by iApply IH.
     - iDestruct "H" as "(_ & H)". by iApply IH.
-    - iDestruct "H" as "(_ & %tπs & %tπk & _ & _ & _ & H)". by iApply IH.
+    - iDestruct "H" as "(_ & %tπs & %tπk & _ & _ & _ & _ & H)". by iApply IH.
   Qed.
 End bmask_plug.
 
