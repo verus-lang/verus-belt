@@ -535,6 +535,7 @@ src/lambda_verus/typing/examples/uniq_giveup.v
 src/lambda_verus/typing/examples/whole_referent.v
 src/lambda_verus/typing/examples/box_slice.v
 src/lambda_verus/typing/examples/box_slice_whole.v
+src/lambda_verus/typing/examples/slice_unfold.v
 src/lambda_verus/typing/examples/box_fat_nodes.v
 src/lambda_verus/typing/examples/box_conv.v
 src/lambda_verus/typing/examples/box_conv_tail.v

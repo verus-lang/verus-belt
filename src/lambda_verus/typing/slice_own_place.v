@@ -492,4 +492,122 @@ Section slice_own_place.
       [intros []|apply lty_wf_to_all=> s; apply (lty_wfg_own_slice_fold s n ty)|done|done|done|done|].
     apply ownptr_slice_fold_bconv.
   Qed.
+
+  (** ** The elements of a slice place unfolded into the structs of their fields, and back
+
+      The tree of an element is the leaf of its bytes, for the leaf of the struct and for the
+      struct of its fields ([struct_ofty_frz_bown], [struct_bown_ofty_frz]): the tree of the
+      slice place does not change. *)
+  Lemma lty_colok_struct_ofty b {𝔄l} L (tyl: typel 𝔄l) :
+    lty_colok b (StructLty L (hmap (λ _ ty, OfTy ty) tyl)) = true.
+  Proof. cbn [lty_colok]. rewrite orb_true_r /=. induction tyl as [|𝔄 𝔄l ty tyl IH]; [done|]. exact IH. Qed.
+
+  Lemma lty_ncol_struct_ofty {𝔄l} L (tyl: typel 𝔄l) e mm :
+    lty_ncol (StructLty L (hmap (λ _ ty, OfTy ty) tyl)) e mm = 0.
+  Proof. cbn [lty_ncol]. induction tyl as [|𝔄 𝔄l ty tyl IH]; [done|]. exact IH. Qed.
+
+  Lemma slice_bmask_none {𝔅} (es: list (prfn 𝔅)) n π :
+    Forall (λ e, ∀ n π, prfn_bmask e n π = replicate n None) es →
+    prfn_bmask (𝔄:=sliceₛ 𝔅) (inr es) n π = replicate n None.
+  Proof.
+    intros H. cbn [prfn_bmask]. apply fill_fields_none. apply Forall_lookup=> j e.
+    rewrite list_lookup_imap. intros (r & Hr & ->)%fmap_Some. simpl.
+    by rewrite (Forall_lookup_1 _ _ _ _ H Hr) length_replicate.
+  Qed.
+
+  Lemma prfn_bmask_slice_fields_in {𝔄l} L (tyl: typel 𝔄l) xs ζm q n π :
+    prfn_bmask (lty_rfn (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl))) xs ζm q) n π =
+      replicate n None.
+  Proof.
+    rewrite lty_rfn_slice_irrel; [|apply pat_blk_lfts_ofty_fields]. apply slice_bmask_none.
+    apply Forall_fmap, Forall_forall=> x _. rewrite /compose. intros n' π'.
+    by rewrite lty_rfn_struct_ofty prfn_bmask_fields_in.
+  Qed.
+
+  (** A conversion of a place that is not a fat leaf, at any validity flag. *)
+  Lemma hole_bconv_nonleaf v m {𝔅} (lt lt': lty 𝔅) f :
+    lty_fatb lt = false → lty_fatb lt' = false → hole_bconv false m lt lt' f → hole_bconv v m lt lt' f.
+  Proof.
+    intros Hn Hn' Hc. iIntros (bk iv y ζm q tπ d g tid l Hv) "BK H".
+    destruct v; [|by iApply (Hc with "BK H")].
+    rewrite (ltype_bown_nonleaf false lt) // (ltype_bown_nonleaf false lt') //.
+    iApply (Hc with "BK H"). by intros [].
+  Qed.
+
+  Lemma slice_struct_unfold_bconv v m {𝔄l} L (tyl: typel 𝔄l) :
+    hole_bconv v m (SliceLty (OfTy (struct_ty L tyl)))
+      (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl))) (=).
+  Proof.
+    apply hole_bconv_nonleaf; [done|done|].
+    iIntros (bk iv ys ζm q tπ d g tid l _) "_ H !>". iExists ys, tπ. iSplit; [done|]. iSplit.
+    { iPureIntro. apply hole_keep_bytes; [done| |apply hole_rpin_same].
+      intros n π. by rewrite prfn_bmask_slice_fields_in prfn_bmask_slice_in. }
+    rewrite ltype_obown_slice ltype_obown_slice_elem; [|apply pat_blk_lfts_ofty_fields].
+    iDestruct "H" as (tπs Ht) "B". iExists tπs. iSplit; [done|].
+    iApply (big_sepL2_mono with "B"). iIntros (j x tπ' _ _) "(%bπ & %Ht' & %x' & %fb & -> & %Hb & B)".
+    rewrite lty_rfn_struct_ofty.
+    have -> : tπ' = λ _, bt_leaf fb. { fun_ext=> π. by rewrite Ht' Hb. }
+    iApply struct_ofty_frz_bown. iFrame.
+  Qed.
+
+  Lemma slice_struct_fold_bconv v m {𝔄l} L (tyl: typel 𝔄l) :
+    hole_bconv v m (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl)))
+      (SliceLty (OfTy (struct_ty L tyl))) (=).
+  Proof.
+    apply hole_bconv_nonleaf; [done|done|].
+    iIntros (bk iv ys ζm q tπ d g tid l _) "_ H !>". iExists ys, tπ. iSplit; [done|]. iSplit.
+    { iPureIntro. apply hole_keep_bytes; [done| |apply hole_rpin_same].
+      intros n π. by rewrite prfn_bmask_slice_fields_in prfn_bmask_slice_in. }
+    rewrite ltype_obown_slice ltype_obown_slice_elem; [|apply pat_blk_lfts_ofty_fields].
+    iDestruct "H" as (tπs Ht) "B". iExists tπs. iSplit; [done|].
+    iApply (big_sepL2_mono with "B"). iIntros (j x tπ' _ _) "H".
+    rewrite lty_rfn_struct_ofty. iDestruct (struct_bown_ofty_frz with "H") as (fb Ht') "[B G]".
+    iExists (λ _, fb). iSplit; [done|]. iExists x, fb. by iFrame.
+  Qed.
+
+  Lemma lty_wfg_slice_unfold_struct s {𝔄l} L (tyl: typel 𝔄l) :
+    Forall Sized 𝔄l →
+    lty_wfg s (SliceLty (OfTy (struct_ty L tyl))) →
+    lty_wfg s (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl))).
+  Proof.
+    intros Hz (Hp & Hr & Hu & Hs & Hw & _). split_and!; [done|done| |done| |by apply lty_colok_struct_ofty].
+    - rewrite /lty_wknode /lty_uknode in Hu |- *. by destruct (wp_uk s).
+    - apply (lty_wfg_unfold_struct _ _ (struct_ty L tyl)); [done|apply lty_ileafb_hmap_ofty|done].
+  Qed.
+
+  Lemma lty_wfg_slice_fold_struct s {𝔄l} L (tyl: typel 𝔄l) :
+    lty_wfg s (SliceLty (StructLty L (hmap (λ _ ty, OfTy ty) tyl))) →
+    lty_wfg s (SliceLty (OfTy (struct_ty L tyl))).
+  Proof.
+    intros (Hp & Hr & Hu & Hs & Hw & _). split_and!; [done|done| |done| |done].
+    - rewrite /lty_wknode /lty_uknode in Hu |- *. by destruct (wp_uk s).
+    - apply (lty_wfg_fold_ofty _ (StructLty L (hmap (λ _ ty, OfTy ty) tyl))); [by intros []|done|done].
+  Qed.
+
+  (** The rules, at a slice-typed hole of an owned place that is not a part of a slice place. *)
+  Lemma tctx_unfold_oplace_slice_struct {𝔄l 𝔄} `{!TCForall Sized 𝔄l} E L p n Lay
+      (K: pctx (sliceₛ (structₛ Lay 𝔄l)) 𝔄) `{!PctxOwnedPath K} (tyl: typel 𝔄l) :
+    pctx_hnsl K →
+    tctx_incl E L +[p ◁ₗown{n} pctx_plug K (SliceLty (OfTy (struct_ty Lay tyl)))]
+      +[p ◁ₗown{n} pctx_plug K (SliceLty (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)))]
+      (λ post '-[x], post -[x]).
+  Proof.
+    intros Hh. apply (tctx_oplace_change_bhole _ _ _ _ K);
+      [by intros|apply lty_wf_to_all=> s; apply lty_wfg_slice_unfold_struct; by apply TCForall_Forall|
+       by rewrite /= lty_fold_ofty_fields|done|intros e mm; cbn [lty_num_receipts]; rewrite lty_ncol_struct_ofty; simpl; lia|done|].
+    apply slice_struct_unfold_bconv.
+  Qed.
+
+  Lemma tctx_fold_oplace_slice_struct {𝔄l 𝔄} E L p n Lay
+      (K: pctx (sliceₛ (structₛ Lay 𝔄l)) 𝔄) `{!PctxOwnedPath K} (tyl: typel 𝔄l) :
+    pctx_hnsl K →
+    tctx_incl E L +[p ◁ₗown{n} pctx_plug K (SliceLty (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)))]
+      +[p ◁ₗown{n} pctx_plug K (SliceLty (OfTy (struct_ty Lay tyl)))]
+      (λ post '-[x], post -[x]).
+  Proof.
+    intros Hh. apply (tctx_oplace_change_bhole _ _ _ _ K);
+      [by intros|apply lty_wf_to_all=> s; apply lty_wfg_slice_fold_struct|
+       by rewrite /= lty_fold_ofty_fields|done|intros e mm; cbn [lty_num_receipts]; rewrite lty_ncol_struct_ofty; simpl; lia|done|].
+    apply slice_struct_fold_bconv.
+  Qed.
 End slice_own_place.
