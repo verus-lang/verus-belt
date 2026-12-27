@@ -6038,6 +6038,7 @@ Section cpd.
       intros Hl Hj. by apply Hl.
     - revert H. rewrite !foldr_and_hcmap !HForall_hlookup_iff. intros H j.
       by apply (HForall_hlookup _ _ j IHs), H.
+    - destruct H as [H1 H2]. split; [by apply IHS|by apply IHX].
   Qed.
 
   (** At a position that is not fat, the node is sized (no slice place, no struct with an
@@ -7075,6 +7076,7 @@ Section cpd.
     - intros _. by exists (lty_fold lt).
     - simpl in IH1 |- *. intros (_ & H1 & _). by apply IH1.
     - intros _. by exists tya.
+    - intros _. by exists (lty_fold ltS).
   Qed.
 
   Lemma lty_uok_esl_elem {𝔄} (lt: lty (sliceₛ 𝔄)) :
@@ -7264,7 +7266,7 @@ Section cpd.
       iApply (cpd_own_unblock_fold _ _ _ _ _ _ _ _ _ _ _ _ (Hfold Hc) with
         "LFT PROPH UNIQ Gκ' Gty Ok †κ G £ C"). }
     rewrite (lty_cpdb_not_cpd _ Hnc). iDestruct "C" as "[C _]".
-    destruct lt as [𝔅 ty|𝔅 ty α|𝔅 lt κ''|𝔅 n lt|𝔅l L u lts|𝔅 ltc α|𝔅l tyl i lt|𝔅 lt κ''|𝔅 ty|𝔅 lt κ''|𝔅 ty|𝔅 ty|𝔅 n lt|𝔅 lt1 lt2 px|𝔅 n Hn ty lt|𝔅l UL tyl ults|𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅l EL lts|];
+    destruct lt as [𝔅 ty|𝔅 ty α|𝔅 lt κ''|𝔅 n lt|𝔅l L u lts|𝔅 ltc α|𝔅l tyl i lt|𝔅 lt κ''|𝔅 ty|𝔅 lt κ''|𝔅 ty|𝔅 ty|𝔅 n lt|𝔅 lt1 lt2 px|𝔅 n Hn ty lt|𝔅l UL tyl ults|𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅l EL lts| |];
       simpl in Hnc; try (exfalso; by apply Hnc);
       [| |destruct (lty_ofty_case ltc) as [[ty ->]|Hn']; [|by exfalso; apply Hnc]|iDestruct "C" as "[C _]"|
         by iDestruct "C" as "[]"|by iDestruct "C" as "[]"|by iDestruct "C" as "[]"|by iDestruct "C" as "[]"
@@ -8152,6 +8154,30 @@ Section cpd.
       intros [Hs|[[] _]]. apply fat_bytes_unblock_owned; [done|]. by apply HA.
     - (* [MaybeMoved]: not below a unique borrow *)
       split_and!; [by intros [[] _]|by intros [[] _]|by intros [[[] _]|[[] _]]].
+    - (* [SliceAtLty]: the elements, the focused one at its place type. *)
+      destruct IHS as (IHSA & _ & _). destruct IHX as (IHXA & _ & _).
+      assert (HB : lty_uok UESl (SliceAtLty ltS pxS ltX) →
+        slice_bytes_unblock (SliceAtLty ltS pxS ltX) κ tid).
+      { intros [Hn [HeS HeX]].
+      intros bk iv ty m p r bπ d g l Heq _ _. destruct r as [lr|es]; [by iIntros "_ _ _ _ _ _ _ []"|].
+      iIntros "#LFT #PROPH #UNIQ #BK #Ok #†κ #⧖ [_ (%bπs & %Hbπ & N)]".
+      iAssert (|={lazyB}=> [∗ list] j ↦ e; bπ' ∈ es; bπs,
+        elem_bytes_unblock bk m ty e bπ' tid (l +ₗ (j * syn_bsize 𝔄)%nat))%I with "[N]" as ">E".
+      { iApply big_sepL2_fupd. iApply (big_sepL2_impl with "N"). iIntros "!>" (j e bπ' _ _) "N".
+        destruct (decide _).
+        - iDestruct (pat_ok_nth _ _ 1 with "Ok") as "Ok'".
+          iMod (IHXA HeX with "LFT PROPH UNIQ BK Ok' †κ ⧖ N") as "E".
+          iModIntro. iApply (elem_bytes_unblock_slice_eq _ _ (lty_fold ltX) with "E").
+          simpl in Heq, Hn. by rewrite -Hn.
+        - iDestruct (pat_ok_nth _ _ 0 with "Ok") as "Ok'".
+          iMod (IHSA HeS with "LFT PROPH UNIQ BK Ok' †κ ⧖ N") as "E".
+          iModIntro. by iApply (elem_bytes_unblock_slice_eq _ _ (lty_fold ltS)). }
+      iModIntro. by iApply (slice_elems_unblock_of_elems with "⧖ E"). }
+      split_and!; [by intros [[] _]|exact HB|].
+      intros Hs. have Hn' : lty_uknode UESl (SliceAtLty ltS pxS ltX).
+      { destruct Hs as [[[_ ?] _]|[[_ ?] _]]; done. }
+      destruct (lty_uok_fat_esl _ Hs Hn') as [He Hz]. have ? : Sized 𝔄 := Hz.
+      apply fat_bytes_unblock_slice; [done|by apply lty_uok_esl_elem|by apply HB].
   Qed.
 
   Lemma ltype_owned_bytes_unblock {𝔄} (lt: lty 𝔄) κ tid :

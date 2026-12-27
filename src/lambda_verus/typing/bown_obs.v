@@ -740,7 +740,7 @@ Section bown_obs.
   Proof.
     iIntros (Hr) "H". iModIntro.
     destruct lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ'|𝔅 n lt'|𝔅l L u lts|𝔅 ltc α|𝔅l EL tyl i lt'|𝔅 lt' κ'|𝔅 ty|
-      𝔅 lt' κ'|𝔅 ty|𝔅 ty|𝔅 n lt'|𝔅 lt1 lt2 px|𝔅 n ? ty lt'|𝔅l UL tyl ub ults|𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss|];
+      𝔅 lt' κ'|𝔅 ty|𝔅 ty|𝔅 n lt'|𝔅 lt1 lt2 px|𝔅 n ? ty lt'|𝔅l UL tyl ub ults|𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss| |];
       simpl in Hr; try shrblk_icase "H"; simpl in Hr;
       try (destruct ub; [by iDestruct "H" as "[]"|]);
       try (iApply (leaf_uniq_mobs with "[H]"); [done|by destruct v]);

@@ -188,7 +188,7 @@ Section vplace_uniq.
     iDestruct (guards_transitive with "GL Lκ") as "#Gκ".
     have [Hnc|Hc] : ¬ lty_is_cpd lt ∨ lty_is_cpd lt by (destruct (lty_is_cpd_dec lt); tauto).
     { (* A leaf referent, of a prophecy-independent type. *)
-      destruct lt as [ty| | | | | | | | | | | | | | | |𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss|]; try (exfalso; apply Hnc; exact I); try done;
+      destruct lt as [ty| | | | | | | | | | | | | | | |𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss| |]; try (exfalso; apply Hnc; exact I); try done;
         try (match goal with Hn: ¬ lty_is_cpd (ShrBlocked ?lt' _) |- _ =>
           destruct (lty_ofty_case lt') as [[? ->]|Ho]; [|by exfalso; apply Hn] end); simpl in Hb.
       (* A blocked or shared-blocked referent: pre-resolved through its

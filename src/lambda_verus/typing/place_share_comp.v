@@ -708,7 +708,7 @@ Section shrin_share.
     intros HF Hl Hv. have ?: ↑Nllft ⊆ F by trans lazyE; [rewrite /lazyE; solve_ndisj|done].
     have ?: ↑NllftG ⊆ F by trans lazyE; [apply lazyE_NllftG|done].
     destruct y as [[[[[l' x0] ξi] dy] gy] idy].
-    destruct lt as [ty| | | | |? lt' β| | | | | | | | | | | | |Aa ka Hka tya wa lta|𝔅s ELs ltss|]; try done.
+    destruct lt as [ty| | | | |? lt' β| | | | | | | | | | | | |Aa ka Hka tya wa lta|𝔅s ELs ltss| |]; try done.
     - iIntros "#LFT _ _ #W [#Hf _] £ Own". cbn.
       rewrite prfn_pmeta_inl prfn_wit_inl.
       iDestruct "Own" as (tπ') "((%bs & %Hbs & Cell) & %Hvv & #Vu & ⧗ & #TIME & T & Body)".
@@ -857,7 +857,7 @@ Section shrin_share.
     have ?: ↑NllftG ⊆ F by trans lazyE; [apply lazyE_NllftG|done].
     have ?: ↑Nllft ∪ ↑prophN ⊆ F by trans lazyE; [rewrite /lazyE; solve_ndisj|done].
     destruct y as [[[[[l' x0] ξi] dy] gy] idy].
-    destruct lt as [| | | | |𝔅 lt' β| | | | | | | | | | | | |Aa ka Hka tya wa lta|𝔅s ELs ltss|]; try done.
+    destruct lt as [| | | | |𝔅 lt' β| | | | | | | | | | | | |Aa ka Hka tya wa lta|𝔅s ELs ltss| |]; try done.
     destruct Hu as (Hn & Hz & Hc & Huk & Hs & Hq). have ? : Sized 𝔅 := Hz.
     set r' := lty_rfn lt' x0 ζm (false :: q). set ty := lty_fold lt'.
     have Hrsv : prfn_rsv r' [] by apply lty_rfn_ushrin_rsv.

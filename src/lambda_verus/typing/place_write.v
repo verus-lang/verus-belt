@@ -392,7 +392,7 @@ Section write_acc.
         + by rewrite /uniq_persγ Hpm (uniq_idx_bor_gen_retarget _ _ x0).
       - (* A leaf: a shared reference, the leaf of its folded type ([Moved], [OfRes] and
            [ResUniqLty] are not in [Uniq] mode; a union in pool mode is not forgettable). *)
-        destruct lt as [| | | | | | |𝔅' lt' κ'| | | | | | | | | | |Aa ka Hka tya wa lta|𝔅s ELs ltss|]; try done;
+        destruct lt as [| | | | | | |𝔅' lt' κ'| | | | | | | | | | |Aa ka Hka tya wa lta|𝔅s ELs ltss| |]; try done;
           try (exfalso; by apply Hnc); try (by iDestruct "H" as "[]");
           try (exfalso; apply Hnc; exact (proj1 (proj1 (lty_forget_union _ _ _ _) Hfg))).
         iDestruct "H" as "[(%x & %idx & %Hx & %Hm & Body) %Hvin]". simpl in Hx. subst x.

@@ -13,7 +13,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 0 | audit, re-check of both designs against d7f05d15, this handover | done |
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
-| 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | not started |
+| 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | in progress on `slice-unfold-wip` (does not build): `SliceAtLty` in `ltype.v` done (see "Stage 3: state") |
 | 4 | D3 (a), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10) | not started |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice` | not started |
 | 6 | boxes in elements | not started |
@@ -418,6 +418,35 @@ fixpoint: about 35 cases, the node lemmas), `lpath.v` (pctx step, about 60 fixpo
 `lty_rfn`, `lty_ncol`), `lty_wf.v`, `bown_obs.v`, `pctx_tree.v`, `pctx_acc.v`, `pctx_xacc.v`,
 `bmask_plug.v`, `place_*.v`; then 88 `lty_ind'` inductions and about 55 `pctx` inductions with
 explicit intro patterns gain a case each.
+
+## Stage 3: state
+
+On `slice-unfold-wip` only (`slice-unfold` is at the end of stage 2):
+- `ltype.v` (checks to its end on a /tmp copy against the `.vos` of its dependencies): the
+  constructor `SliceAtLty lt px lt_x` (last of `lty`), the case `H22` of `lty_ind'`, the cases
+  of `lty_core`, `lty_pat`, `lty_otoks` (E1), `lty_fold`, `lty_feq` (with `lty_fold lt_x =
+  lty_fold lt`), `lty_ufeq`, `lty_cpdb`, `lty_vin` (`px_ok`, `px_len px 0 < length`, the element
+  place types by lookup), `lty_blft`, `lty_view`, `ltype_own_ogcp` (`Owned`: `sliceat_node`,
+  the focused element at the flag `o`, the others at `o = true`; `Uniq`: `cpd_own` of
+  `sliceat_bnode`, as `SliceLty`), `ltype_obownb`, `lty_is_cpd`, `lty_no_opened`,
+  `lty_uknode` (`URoot`/`UTail`: `lty_esized` and the fold equation; `UESl`: the fold
+  equation; `UIn`: none, as `SliceLty`), `lty_uok`, `lty_uniq_bor_ok`; the other fixpoints of
+  `ltype.v` keep their defaults (`lty_sshapeb`, `lty_fatb`, `lty_excl`, `lty_vknown`,
+  `lty_bfacts`: as `SliceLty`). New node lemmas: `sliceat_node`/`sliceat_bnode` (the pure fact
+  `px_ok px ∧ px_len px 0 < length es` and `elems_node`/`elems_bnode` of the child `λ j, if
+  decide (j = px_len px 0) then cx else c`), `sliceat_node_bown`, `big_sepL2_at_sep`,
+  `elems_bnode_at_sep`, `sliceat_bnode_sep`; the inductions of `ltype.v` have their
+  `SliceAtLty` cases.
+- In all files, the explicit intro patterns of `lty_ind'` inductions end with the new case
+  `|𝔄 ltS pxS ltX IHS IHX]` (70 patterns), and the `destruct lt as [...]` patterns have one
+  more (empty) branch, written `| |]` (`||` is a token and does not parse).
+- Next: `lpath.v` (`lty_rfn`: `imap` with `lt_x` at `px_len px 0`; `lty_ncol = lty_ncol lt +
+  lty_ncol lt_x`, `lty_num_receipts = lty_ncol lt + lty_num_receipts lt_x` (E7);
+  `lty_blk_plain`; the `pctx` step `PSliceAt` and all `pctx_*` cases), then the files in build
+  order. A typical new induction case is the `SliceLty` one with the child chosen by
+  `destruct (decide _)` (IH `IHX` at the focused element, `IHS` elsewhere), or for lemmas that
+  move resources of the focused element only, `sliceat_bnode_sep`.
+- Pitfall: `||` in an intro pattern is the `||` token; write `| |`.
 
 ## Next steps
 

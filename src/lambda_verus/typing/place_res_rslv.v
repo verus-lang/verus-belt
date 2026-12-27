@@ -946,7 +946,7 @@ Section typing.
         fractional.half γ))%I with "[N H1]" as "T".
     { have [Hnc|Hc] : ¬ lty_is_cpd lt ∨ lty_is_cpd lt by (destruct (lty_is_cpd_dec lt); tauto).
       - (* A leaf referent, or a shared reference viewed as a place. *)
-        destruct lt as [𝔅 ty| | | | | | |𝔅 lt' κ''| | | | | | | | |𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss|];
+        destruct lt as [𝔅 ty| | | | | | |𝔅 lt' κ''| | | | | | | | |𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss| |];
           try (exfalso; apply Hnc; exact I); try done; try (by destruct Hw as (_ & _ & [] & _));
         try (match goal with Hn: ¬ lty_is_cpd (ShrBlocked ?lt' _) |- _ =>
           destruct (lty_ofty_case lt') as [[? ->]|Ho]; [|by exfalso; apply Hn] end).

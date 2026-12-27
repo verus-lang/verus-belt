@@ -3622,7 +3622,7 @@ Section lty_share_view4.
         have Hcpd : lty_is_cpd lt → share_view_stmt (UniqLty lt κ').
         { intros Hc. apply share_view_uniq_cpd; [done|done|exact (lty_wfg_pmok lt wpos_uref eq_refl Hw)|by apply (proj2 IH)]. }
         destruct lt as [ty|ty α|lt' κ''|n lt'|L u lts|ty α|EL tyl i lt'|lt' κ''|ty|lt' κ''|ty|ty|
-          n lt'|lt1 lt2 px|n ty lt'| |𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss|].
+          n lt'|lt1 lt2 px|n ty lt'| |𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss| |].
         - apply share_view_uniq_leaf.
         - apply share_view_uniq_blk.
         - by apply Hcpd.
