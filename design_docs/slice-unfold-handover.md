@@ -701,8 +701,8 @@ see below). `view_discr.v`, `place_read.v`, `place_res_case.v`, `place_share.v`,
 `place_share_comp.v`: statements only (`place_read.v` line 1491 already names the hole's segments
 `segsh`, to be introduced from `view_pctx_acc`); proofs not checked. Next: the proofs of
 `place_res_ops.v` (first `uvchild_view_depth_mono` and the small lemmas, then
-`view_pctx_acc_gen`), then `make -k -j16 vok` to list the rest. Helper: `/tmp`-only script
-`ins.py FILE NAME NARGS [ARG [LO HI]]` (insert `ARG` after the `NARGS`-th argument of `NAME`;
+`view_pctx_acc_gen`), then `make -k -j16 vok` to list the rest. Helper: `~/vb-scratch/su/ins.py
+FILE NAME NARGS [ARG [LO HI]]` (insert `ARG` after the `NARGS`-th argument of `NAME`;
 under zsh pass `LO HI` as two words) was used for the mechanical insertions.
 
 **Plan for the rest (place_res_ops.v and after):**
