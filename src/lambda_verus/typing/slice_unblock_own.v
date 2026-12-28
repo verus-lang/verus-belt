@@ -1,11 +1,12 @@
 (** * Column unblock in [Owned] mode
 
 The column unblock of [slice_unblock_place.v] for a uniform slice place that is the whole
-pointee of a box ([pctx_box_whole]), at any context above the box. The leaves of the column
-become unblocked leaves at the bytes their inheritances give back; the masks of the real
-lenders' leaves shrink (a prophetic leaf becomes an unblocked one), so the access is closed with
-written bytes: the bytes recorded for the slice in the box, with the final bytes of the column
-written at the column of every element ([vplace_col_finb]). The bytes of the slice before the
+pointee of a box, the unsized tail of a struct there, or a part of a split slice place there
+([pctx_box_tail]), at any context above the box. The leaves of the column become unblocked
+leaves at the bytes their inheritances give back; the masks of the real lenders' leaves shrink
+(a prophetic leaf becomes an unblocked one), so the access is closed with written bytes: the
+bytes recorded for the slice in the box, with the final bytes of the column written at the
+column of every element ([vplace_col_finb]). The bytes of the slice before the
 unblock are the recorded bytes overlaid with its mask ([hole_breg]), so the new bytes are the
 new recorded bytes overlaid with the new mask, also at the other (still blocked) columns. *)
 
@@ -21,14 +22,26 @@ Set Default Proof Using "Type".
 Section slice_unblock_own.
   Context `{!typeG Σ}.
 
-  (** The hole is the whole pointee of a box, below any steps: the nearest pointer step above the
-      hole is a box ([GPOwn]) whose pointee is the hole. *)
-  Fixpoint pctx_box_whole {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
+  (** The hole is reached by the tail fields of structs and the parts of split slice places
+      (concatenation steps): [pctx_fat] with the concatenation steps. *)
+  Fixpoint pctx_cfat {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     match K with
-    | GPOwn _ _ K => pctx_holeb K || pctx_box_whole K
+    | PHole => true
+    | GPField _ u _ K la => u && hnilb la && pctx_cfat K
+    | POpened _ _ _ K | PConcatL K _ _ | PConcatR _ K _ => pctx_cfat K
+    | _ => false
+    end.
+
+  (** The hole is the whole pointee of a box, the unsized tail of a struct there, or a part of a
+      split slice place there, below any steps: the nearest pointer step above the hole is a box
+      ([GPOwn]) whose pointee reaches the hole by tail fields and concatenation steps
+      ([pctx_cfat]). *)
+  Fixpoint pctx_box_tail {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
+    match K with
+    | GPOwn _ _ K => pctx_cfat K || pctx_box_tail K
     | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K | PUniq _ K
     | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
-    | PSliceAt _ _ _ K => pctx_box_whole K
+    | PSliceAt _ _ _ K => pctx_box_tail K
     | _ => false
     end.
 
@@ -49,31 +62,77 @@ Section slice_unblock_own.
 
   (** ** Contexts *)
 
-  Lemma pctx_box_whole_region {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_box_whole K = true → pctx_in_region K = false.
-  Proof. induction K; simpl; intros H; try discriminate; try done; by apply IHK. Qed.
-
-  Lemma pctx_box_whole_ltail {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_box_whole K = true → pctx_ltail K = true.
+  Lemma pctx_cfat_region {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_cfat K = true → pctx_in_region K = true.
   Proof.
-    induction K; simpl; intros H; try discriminate; try by apply IHK.
-    - apply orb_true_iff in H as [H|H]; [|by rewrite IHK // orb_true_r].
-      destruct K; try discriminate. done.
-    - by rewrite IHK // orb_true_r.
+    induction K; simpl; intros H; try discriminate; try done; try by apply IHK.
+    apply andb_prop in H as [_ H]. by apply IHK.
   Qed.
 
-  Lemma pctx_box_whole_bget {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x : pctx_box_whole K = true → is_Some (pctx_bget K n x).
+  Lemma pctx_cfat_rmk {𝔅 𝔄} (K: pctx 𝔅 𝔄) mk : pctx_cfat K = true → pctx_rmk K mk = mk.
+  Proof.
+    induction K; simpl; intros H; try discriminate; try done; try by apply IHK.
+    apply andb_prop in H as [_ H]. by apply IHK.
+  Qed.
+
+  Lemma pctx_cfat_xseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_cfat K = true → pctx_xseen K = false.
+  Proof.
+    induction K; simpl; intros H; try discriminate; try done; try by apply IHK.
+    apply andb_prop in H as [_ H]. by apply IHK.
+  Qed.
+
+  Lemma pctx_cfat_uexcl {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_cfat K = true → pctx_uexcl K = true.
+  Proof.
+    induction K; simpl; intros H; try discriminate; try done; try by apply IHK.
+    apply andb_prop in H as [_ H]. by apply IHK.
+  Qed.
+
+  Lemma pctx_cfat_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_cfat K = true → pctx_uend K = None.
+  Proof.
+    induction K; simpl; intros H; try discriminate; try done; try by apply IHK.
+    apply andb_prop in H as [_ H]. by apply IHK.
+  Qed.
+
+  Lemma pctx_box_tail_region {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_box_tail K = true → pctx_in_region K = false.
+  Proof. induction K; simpl; intros H; try discriminate; try done; by apply IHK. Qed.
+
+  Lemma pctx_box_tail_hasptr {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_box_tail K = true → pctx_hasptr K = true.
+  Proof. induction K; simpl; intros H; try discriminate; try done; by apply IHK. Qed.
+
+  Lemma pctx_box_tail_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_box_tail K = true → pctx_uend K = None.
+  Proof.
+    induction K; simpl; intros H; try discriminate; try by apply IHK.
+    - apply orb_true_iff in H as [H|H]; [by apply pctx_cfat_uend|by apply IHK].
+    - destruct K; try discriminate; by apply IHK.
+  Qed.
+
+  Lemma pctx_box_tail_xseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_box_tail K = true → pctx_xseen K = false.
+  Proof.
+    induction K; simpl; intros H; try discriminate; try by apply IHK.
+    - apply orb_true_iff in H as [H|H]; [by apply pctx_cfat_xseen|by apply IHK].
+    - by rewrite (pctx_box_tail_region K H) IHK.
+  Qed.
+
+  Lemma pctx_box_tail_uexcl {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_box_tail K = true → PctxUExcl K.
+  Proof.
+    rewrite /PctxUExcl. induction K; simpl; intros H; try discriminate; try by apply IHK.
+    - apply orb_true_iff in H as [H|H]; [by rewrite pctx_cfat_uexcl|by apply IHK].
+    - rewrite (pctx_box_tail_hasptr K H) /=. by apply IHK.
+  Qed.
+
+  Lemma pctx_box_tail_bget {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x : pctx_box_tail K = true → is_Some (pctx_bget K n x).
   Proof.
     induction K in x |- *; simpl; intros H; try discriminate; try by apply IHK.
     apply orb_true_iff in H as [H|H].
-    - destruct K; try discriminate. simpl. by eexists.
-    - rewrite (pctx_box_whole_region K H). by apply IHK.
+    - rewrite (pctx_cfat_region K H). by eexists.
+    - rewrite (pctx_box_tail_region K H). by apply IHK.
   Qed.
 
-  Lemma pctx_box_whole_bmk {𝔅 𝔄} (K: pctx 𝔅 𝔄) mk : pctx_box_whole K = true → pctx_bmk K mk = mk.
+  Lemma pctx_box_tail_bmk {𝔅 𝔄} (K: pctx 𝔅 𝔄) mk : pctx_box_tail K = true → pctx_bmk K mk = mk.
   Proof.
     induction K; simpl; intros H; try discriminate; try by apply IHK.
     apply orb_true_iff in H as [H|H].
-    - destruct K; try discriminate. done.
-    - rewrite (pctx_box_whole_region K H). by apply IHK.
+    - rewrite (pctx_cfat_region K H). by apply pctx_cfat_rmk.
+    - rewrite (pctx_box_tail_region K H). by apply IHK.
   Qed.
 
   (** ** Bytes *)
@@ -646,14 +705,14 @@ Section slice_unblock_own.
 
   (** ** The rule *)
 
-  (** The column unblock at the whole pointee of a box ([pctx_box_whole], below any steps): after
-      [κ], the column [Ke] of every element is given back, as in [unblock_tctx_vplace_slice_col],
-      and the bytes recorded for the slice in the box get the final bytes of the column
-      ([vplace_col_finb]). *)
+  (** The column unblock at the whole pointee of a box, the unsized tail of a struct there, or a
+      part of a split slice place there ([pctx_box_tail], below any steps): after [κ], the column
+      [Ke] of every element is given back, as in [unblock_tctx_vplace_slice_col], and the bytes
+      recorded for the slice in the box get the final bytes of the column ([vplace_col_finb]). *)
   Lemma unblock_tctx_vplace_slice_col_own {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄} `{!Sized 𝔇} p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ
       (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
-    pctx_fields Ke → pctx_hnsl K → pctx_box_whole K = true →
+    pctx_fields Ke → pctx_hnsl K → pctx_box_tail K = true →
     lctx_lft_alive E L (pctx_lft K ⊓ ty_lft ty) → unblock_tctx E L κ T T' f →
     unblock_tctx E L κ (p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (UniqBlocked ty κ))) +:: T)
       (p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OfTy ty))) +:: T')
@@ -667,7 +726,7 @@ Section slice_unblock_own.
   Proof.
     iIntros (HKe Hh Hbw Alv Un G tid [x xl] ?) "#LFT #LCNT #TIME #PROPH #UNIQ #E #L G #†κ /=[(%v & %Hp & Own) T]".
     destruct x as [x₀ ζm].
-    have Htl := pctx_box_whole_ltail K Hbw. have Hu := pctx_ltail_uend K Htl.
+    have Hu := pctx_box_tail_uend K Hbw.
     set lt := SliceLty (pctx_plug Ke (UniqBlocked ty κ)). set lt' := SliceLty (pctx_plug Ke (OfTy ty)).
     have ? := pctx_fields_noshr Ke HKe.
     iEval (rewrite vplace_own_open) in "Own". iDestruct "Own" as (Hwf D) "(#⧖0 & ⧗ & Own)".
@@ -716,7 +775,7 @@ Section slice_unblock_own.
     iMod (vroot_xbacc_gen K lt with "LFT PROPH UNIQ Hu H1 £a Own")
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & #(_ & %Hbk & _) & Hb & P & #UI & Cl)";
       [done|done|solve_ndisj|exact Hpm|solve_lshape|..].
-    { intros _ Hx. by rewrite (pctx_ltail_xseen K Htl) in Hx. }
+    { intros _ Hx. by rewrite (pctx_box_tail_xseen K Hbw) in Hx. }
     have -> : bkh = [] by apply Hbk.
     destruct Hdh as (Hdh & Hgh & Hin).
     iEval (rewrite (pctx_kind_owned K) //) in "Hb".
@@ -759,7 +818,7 @@ Section slice_unblock_own.
     set Dn := D `max` (ne - 1 + S R').
     iCombine "⧖0 ⧖2" as "⧖D".
     (* The bytes recorded for the slice in the box, and the new ones. *)
-    destruct (pctx_box_whole_bget K (length ys * syn_bsize 𝔄) x₀ Hbw) as [F HF].
+    destruct (pctx_box_tail_bget K (length ys * syn_bsize 𝔄) x₀ Hbw) as [F HF].
     have Hlen : ∀ j tπj, tπs !! j = Some tπj → ∀ π, length (bt_bytes (tπj π)) = syn_bsize 𝔄.
     { intros j tπj Htj π. have [y Hy] : is_Some (ys !! j) by apply lookup_lt_is_Some_2; rewrite -Hlt; eapply lookup_lt_Some.
       have [c Hc] : is_Some (cs !! j) by apply lookup_lt_is_Some_2; rewrite Hcl; eapply lookup_lt_Some.
@@ -770,7 +829,7 @@ Section slice_unblock_own.
       intros [= <-]. by apply (Hlen j tπj). }
     have Hbr : ∀ π, bt_bytes (tπh π) = prfn_breg (lty_rfn lt ys ζm q) F π ∧ bmark_ok (bt_marks (tπh π)) F.
     { intros π. destruct (proj2 Hagr _ F π (Hnt π) HF) as [H1 H2]. split; [done|].
-      by rewrite (pctx_box_whole_bmk K _ Hbw) in H2. }
+      by rewrite (pctx_box_tail_bmk K _ Hbw) in H2. }
     set fb := concat (imap (λ j y, list_inserts (pctx_hole_offset Ke y) (cs !!! j).2
       (list_slice (j * syn_bsize 𝔄) (syn_bsize 𝔄) F)) ys).
     have Hnew : ∀ π, bt_bytes (elems_tree tπs' π) = prfn_breg (lty_rfn lt' ys' ζm q) fb π ∧
@@ -803,10 +862,10 @@ Section slice_unblock_own.
     { apply lty_rok_rfn. }
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
-    { split; [|left; by apply pctx_ltail_uexcl]. split.
+    { split; [|left; by apply pctx_box_tail_uexcl]. split.
       - left. intros π. destruct (Hnew π) as (H1 & H2 & _). by split.
       - intros π. by destruct (Hnew π) as (_ & _ & H3 & _). }
-    { intros Hx. by rewrite (pctx_ltail_xseen K Htl) in Hx. }
+    { intros Hx. by rewrite (pctx_box_tail_xseen K Hbw) in Hx. }
     { iApply proph_obs_true=> π. rewrite !lty_rfn_sem_sshape //. rewrite /ys' length_zip_with Hl Nat.min_id //. }
     { iLeft. iPureIntro. subst lt lt'. cbn [lty_pat]. rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug.
       split; [apply pat_blk_lfts_plug_mono; set_solver|].
