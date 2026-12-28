@@ -75,14 +75,6 @@ Section slice_unblock_place.
     apply andb_True in HK as [_ HK]. by apply IH.
   Qed.
 
-  Lemma pctx_fields_noshr {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_fields Ke → PctxNoShr Ke.
-  Proof.
-    intros HK. rewrite /PctxNoShr.
-    induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];
-      simpl in HK |- *; try done.
-    apply andb_True in HK as [_ HK]. by apply IH.
-  Qed.
-
   Lemma pctx_fields_swf {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_fields Ke → pctx_swf Ke.
   Proof.
     intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];

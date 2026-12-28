@@ -11,7 +11,11 @@ paths of the column in the other elements ([blk_col_filter]). See
 An element of a slice place whose elements have blocked leaves or receipts is focused and
 unfocused by [type_vplace_slice_focus_blk_path_instr], [type_vplace_slice_focus_blk_const_instr]
 and [type_vplace_slice_unfocus_blk_instr]: the focused copy holds the receipts of an element,
-minted by the [Skip]s of the focus. *)
+minted by the [Skip]s of the focus.
+
+The column freeze ([type_vplace_slice_freeze_instr]) blocks the position [Ke] of every element
+of a uniform slice place at a lifetime [κ] without a lender (the absorb without a focused
+element), so that control-flow paths that blocked different columns reach one place type. *)
 
 From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
@@ -479,4 +483,165 @@ Section slice_absorb_place.
     typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
       (λ post '-[a], post -[a]).
   Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_vplace_slice_unfocus_blk. Qed.
+
+  (** ** The column freeze *)
+
+  Lemma pctx_fields_noshr {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_fields Ke → PctxNoShr Ke.
+  Proof.
+    intros HK. rewrite /PctxNoShr.
+    induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];
+      simpl in HK |- *; try done.
+    apply andb_True in HK as [_ HK]. by apply IH.
+  Qed.
+
+
+  (** The refinement of a uniform slice place whose column [Ke] is unblocked does not depend on
+      the entries of the blocking map at the paths of the column. *)
+  Lemma lty_rfn_freeze_filter {𝔄 𝔅} (Ke: pctx 𝔅 𝔄) (ty: type 𝔅) xs ζm q :
+    lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) xs (blk_col_filter (pctx_path Ke []) q None ζm) q =
+    lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) xs ζm q.
+  Proof.
+    cbn [lty_rfn]. f_equal. apply imap_ext=> j x _.
+    rewrite !lty_rfn_plug. cbn [lty_rfn].
+    apply pctx_rfn_blk_irrel=> t Ht. apply blk_lookup_opt_col_filter_in.
+    intros (j' & _ & Heq). destruct (decide (j' = j)) as [->|Hne].
+    - apply (Ht []). by rewrite /= Heq (pctx_path_app Ke (fcode j ++ q)).
+    - by apply (fcode_suffix_ne t (pctx_path Ke []) q j j'); [lia|].
+  Qed.
+
+  Lemma lty_vrfn_freeze_filter {𝔄 𝔅 𝔇} (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄)
+      (ty: type 𝔇) y ζm :
+    let X := SliceLty (pctx_plug Ke (OfTy ty)) in
+    lty_vrfn (pctx_plug K X) y (blk_col_filter (pctx_path Ke []) (pctx_vpath K) None ζm) =
+    lty_vrfn (pctx_plug K X) y ζm.
+  Proof.
+    intros X. rewrite !lty_vrfn_plug /X lty_rfn_freeze_filter. apply (pctx_vrfn_blk_irrel K)=> t Ht.
+    apply blk_lookup_opt_col_filter_in. intros (j & _ & ->). apply (Ht (pctx_path Ke [] ++ fcode j)).
+    by rewrite -!app_assoc.
+  Qed.
+
+  (** Without entries at the paths of the column, the column blocked at a type whose values do
+      not depend on prophecies has the refinement of the unblocked one. *)
+  Lemma lty_rfn_freeze {𝔄 𝔅} (Ke: pctx 𝔅 𝔄) (ty: type 𝔅) κ xs ζm q :
+    syn_pindep 𝔅 = true →
+    (∀ p, col_path (pctx_path Ke []) q None p → blk_lookup_opt ζm p = None) →
+    lty_rfn (SliceLty (pctx_plug Ke (UniqBlocked ty κ))) xs ζm q =
+    lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) xs ζm q.
+  Proof.
+    intros Hi Hn. cbn [lty_rfn]. f_equal. apply imap_ext=> j x _.
+    apply lty_rfn_phantom_none; [done|]. apply Hn. exists j. split; [done|].
+    by rewrite (pctx_path_app Ke (fcode j ++ q)).
+  Qed.
+
+  (** The node: every element gets a blocked leaf from which nothing was lent at [Ke]. *)
+  Lemma slice_freeze_bconv {iv: bool} {𝔄 𝔅} `{!Sized 𝔅} (Ke: pctx 𝔅 𝔄) (ty: type 𝔅) α m ζm ys q
+      tπ d g tid l :
+    let lt := pctx_plug Ke (OfTy ty) in
+    let lt' := pctx_plug Ke (UniqBlocked ty α) in
+    pctx_fields Ke → syn_pindep 𝔅 = true →
+    (∀ p, col_path (pctx_path Ke []) q None p → blk_lookup_opt ζm p = None) →
+    ⧖((m + S d) `max` g) -∗
+    ltype_obownb [] false false false iv (SliceLty lt) m (lty_pat (SliceLty lt))
+      (lty_rfn (SliceLty lt) ys ζm q) tπ d g tid l -∗
+    ltype_obownb [] false false false iv (SliceLty lt') m (lty_pat (SliceLty lt'))
+      (lty_rfn (SliceLty lt') ys ζm q) tπ d g tid l.
+  Proof.
+    intros lt lt' HK Hi Hn. rewrite (lty_rfn_freeze Ke ty α ys ζm q Hi Hn).
+    subst lt lt'. cbn [ltype_obownb lty_pat lty_rfn].
+    rewrite /slice_bnode /elems_bnode /pat_nth /=.
+    iIntros "#⧖ (%tπs & %Ht & B)". iExists tπs. iSplit; [done|].
+    iApply (big_sepL2_impl with "B"). iIntros "!>" (j e tπ' He _) "H".
+    rewrite list_lookup_imap in He. apply fmap_Some in He as (y & Hy & ->).
+    rewrite !lty_rfn_plug !lty_pat_plug. cbn [lty_rfn].
+    by iApply (obown_plug_fields_phantom with "⧖ H").
+  Qed.
+
+  Lemma lty_wfg_slice_freeze s {𝔄 𝔅} (Ke: pctx 𝔅 𝔄) (ty: type 𝔅) κ :
+    pctx_fields Ke → lty_colok false (pctx_plug Ke (UniqBlocked ty κ)) = true →
+    lty_wfg s (SliceLty (pctx_plug Ke (OfTy ty))) → lty_wfg s (SliceLty (pctx_plug Ke (UniqBlocked ty κ))).
+  Proof.
+    intros HK Hc'. cbn [lty_wfg]. intros (H1 & H2 & H3 & Hs & Hw & Hc).
+    split_and!; try done.
+    eapply (lty_wfg_plug_change Ke _ (OfTy ty)); [done|exact Hw|].
+    eapply (lty_wfg_leaf _ (OfTy ty)); [done|done|]. by eapply lty_wfg_plug.
+  Qed.
+
+  (** The column freeze (E10, [design_docs/slice-unfold-d8-design.md] §2.2): the absorb without
+      a focused element. Every element of the uniform slice place gets a blocked leaf at [κ] from
+      which nothing was lent at the position [Ke], and the blocking map loses its entries at the
+      paths of the column. Two control-flow paths that blocked different columns of a slice
+      place so reach one place type (each freezes the column the other blocked). As for a
+      borrow, [κ] is included in the lifetimes of the enclosing borrows; the batch of receipts of
+      the new column is minted by the [Skip]s of the rule. The leaf type does not depend on
+      prophecies ([syn_pindep]). *)
+  Lemma ghost_vplace_slice_freeze {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ :
+    let lt := pctx_plug Ke (OfTy ty) in
+    let lt' := pctx_plug Ke (UniqBlocked ty κ) in
+    pctx_fields Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
+    pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    lctx_lft_incl E L κ (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
+    vplace_ghost E L p (pctx_plug K (SliceLty lt)) +[] (pctx_plug K (SliceLty lt')) +[]
+      (S (pctx_vne K) + 2)
+      (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path Ke []) (pctx_vpath K) None a.2)]).
+  Proof.
+    intros lt lt' HK Hi Hc Hh Hfat Hincl Alv.
+    have Hc' : lty_colok false lt' = true by eapply lty_colok_plug_fields.
+    set rc := pctx_path Ke [].
+    eapply vplace_ghost_tr; [|eapply (vplace_ghost_seq E L p _ (pctx_plug K (SliceLty lt)) _
+      +[] +[] +[] 0 (S (pctx_vne K) + 2));
+      [apply (vplace_ghost_blk_map _ _ _ _ _ (blk_col_filter rc (pctx_vpath K) None))|
+       apply (vplace_ghost_change_hole_rfnmI E L p K (SliceLty lt) (SliceLty lt') +[] +[] -[]
+         (λ _, True) (λ _ ζm q _, ∀ p, col_path rc q None p → blk_lookup_opt ζm p = None) True
+         (S (pctx_vne K)))]].
+    - intros post [a []] mask π Hpost. simpl. split; [|by intros _].
+      intros p' Hp'. by apply blk_lookup_opt_col_filter_out.
+    - intros y ζm. exact (lty_vrfn_freeze_filter K Ke ty y ζm).
+    - exact Alv.
+    - cbn [lty_fold]. f_equal. by apply lty_fold_plug_eq'.
+    - subst lt lt'. cbn [lty_num_receipts].
+      have := lty_ncol_plug_fields_eq Ke (UniqBlocked ty κ) (OfTy ty) (pctx_vne K) (pctx_vnmm K) HK.
+      simpl. lia.
+    - apply Forall_forall=> α Hα. subst lt lt'. cbn [lty_pat] in Hα |- *.
+      rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug in Hα |- *.
+      destruct (pat_blk_lfts_plug Ke (lty_pat (OfTy ty)) (lty_pat (UniqBlocked ty κ)) α Hα) as [Hκ|Hold].
+      + right. have -> : α = κ by cbn in Hκ; set_solver. exact Hincl.
+      + left. split; [exact Hold|].
+        rewrite !(pat_okeys_plug Ke) //; exact (pctx_fields_noshr Ke HK).
+    - done.
+    - intros _ _. apply lty_wf_to_all=> s. by apply lty_wfg_slice_freeze.
+    - intros xl y ζm q _ Hn. apply rfn_conv_eq. by rewrite lty_rfn_freeze.
+    - by iIntros.
+    - split.
+      + intros κ' Hu. apply uniq_hole_conv_slice_rfnmFI; [done|done| | |].
+        * cbn [lty_fold]. f_equal. by apply lty_fold_plug_eq'.
+        * intros xl xs ζm q _ Hn. apply rfn_conv_eq. by rewrite lty_rfn_freeze.
+        * iIntros (xl _ E' ζm ys q tπ d g tid l Hn) "#⧖ H !>". iSplit; [done|].
+          by iApply (slice_freeze_bconv Ke ty κ 0 with "⧖ H").
+      + intros Hu.
+        have Hv : pctx_vfat K = true.
+        { destruct Hfat as [[κ' Hκ]|Ht]; [by rewrite Hu in Hκ|by apply pctx_ltail_vfat]. }
+        have Hx : pctx_xseen K = false.
+        { rename select (PctxVRoot K) into HR. destruct (pctx_xseen K) eqn:Hs; [|done]. exfalso.
+          destruct K; try (exfalso; exact HR); simpl in Hv, Hs; try done.
+          all: try destruct (pctx_holeb _); try done.
+          all: have := pctx_xseen_hfat_gen _ true (Is_true_eq_left _ Hs); congruence. }
+        split_and!; [done|done|by intros Hs; rewrite Hx in Hs|].
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn) "#⧖ H !>".
+        have -> : bk = [] by apply Hbk; rewrite Hv.
+        iSplit; [done|]. by iApply (slice_freeze_bconv Ke ty κ m with "⧖ H").
+    - by iIntros.
+  Qed.
+
+  Lemma type_vplace_slice_freeze_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L I p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ :
+    let lt := pctx_plug Ke (OfTy ty) in
+    let lt' := pctx_plug Ke (UniqBlocked ty κ) in
+    pctx_fields Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
+    pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    lctx_lft_incl E L κ (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (SliceLty lt)] (skips (S (pctx_vne K)) (Seq Skip Skip))
+      (const +[p ◁ₗ pctx_plug K (SliceLty lt')])
+      (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path Ke []) (pctx_vpath K) None a.2)]).
+  Proof. intros. apply typed_instr_of_ghost_skips. by eapply ghost_vplace_slice_freeze. Qed.
 End slice_absorb_place.
