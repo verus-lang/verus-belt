@@ -361,7 +361,7 @@ Section view_laws.
 
   Definition segs_change (segs segs': byte_segments) : Prop :=
     Forall2 (λ s s', s.1 = s'.1 ∧
-      ∀ k b, (∀ π, s.2 π !! k = Some b) → ∀ π, s'.2 π !! k = Some b) segs segs'.
+      ∀ k b, in_ranges s.1.2 k → (∀ π, s.2 π !! k = Some b) → ∀ π, s'.2 π !! k = Some b) segs segs'.
 
   Lemma segs_change_refl segs : segs_change segs segs.
   Proof. induction segs; constructor; naive_solver. Qed.
@@ -381,20 +381,20 @@ Section view_laws.
     segs_tree segs l bπ → (∀ π, ∃ n, bt_bytes (tπ π) = list_slice o n (bt_bytes (bπ π))) →
     segs_tree segs (l +ₗ o) tπ.
   Proof.
-    intros Hs Ht π ls F Hin. destruct (Hs π ls F Hin) as (k & -> & Hag).
+    intros Hs Ht π ls chs F Hin. destruct (Hs π ls chs F Hin) as (k & -> & Hag).
     exists (k + o)%nat. split; [by rewrite shift_thin_ptr_assoc_nat|].
-    intros i b Hb. destruct (Ht π) as [n Hn].
+    intros i b Hb Hc. destruct (Ht π) as [n Hn].
     rewrite Hn /list_slice lookup_take_Some lookup_drop in Hb.
-    destruct Hb as [Hb _]. rewrite -Nat.add_assoc. by apply Hag.
+    destruct Hb as [Hb _]. rewrite -Nat.add_assoc. apply Hag; [done|]. by rewrite Nat.add_assoc.
   Qed.
 
   (** The segment of a union, over a part at an offset of its bytes. *)
-  Lemma segs_tree_cons segs l (F: proph (list fbyte)) (o: nat) (tπ: proph btree) :
+  Lemma segs_tree_cons segs l chs (F: proph (list fbyte)) (o: nat) (tπ: proph btree) :
     segs_tree segs (l +ₗ o) tπ → (∀ π, ∃ n, bt_bytes (tπ π) = list_slice o n (F π)) →
-    segs_tree ((l, F) :: segs) (l +ₗ o) tπ.
+    segs_tree ((l, chs, F) :: segs) (l +ₗ o) tπ.
   Proof.
-    intros Hs Ht π ls F' Hin. apply elem_of_cons in Hin as [[= -> ->]|Hin]; [|by apply Hs].
-    exists o. split; [done|]. intros i b Hb. destruct (Ht π) as [n Hn].
+    intros Hs Ht π ls chs' F' Hin. apply elem_of_cons in Hin as [[= -> -> ->]|Hin]; [|by apply Hs].
+    exists o. split; [done|]. intros i b Hb _. destruct (Ht π) as [n Hn].
     rewrite Hn /list_slice lookup_take_Some lookup_drop in Hb. by destruct Hb as [Hb _].
   Qed.
 
@@ -426,7 +426,7 @@ Section view_laws.
   Lemma segs_tree_app_l segs l bπ (tπ1 tπ2: proph btree) :
     segs_tree segs l bπ → (∀ π, bπ π = bt_app (tπ1 π) (tπ2 π)) → segs_tree segs l tπ1.
   Proof.
-    intros Hs Ht π ls F Hin. destruct (Hs π ls F Hin) as (k & -> & Hag).
+    intros Hs Ht π ls chs F Hin. destruct (Hs π ls chs F Hin) as (k & -> & Hag).
     exists k. split; [done|]. intros i b Hb. apply Hag. rewrite Ht /bt_app /=.
     by apply lookup_app_l_Some.
   Qed.
@@ -477,16 +477,16 @@ Section view_laws.
     segs_change segs segs' → segs_pin segs lr bπ l → segs_pin segs' lr bπ l.
   Proof.
     intros Hc. destruct lr as [x|]; [|done]. intros [Hk Ha]. split; [done|].
-    intros π ls' F' Hin.
+    intros π ls' chs' F' Hin.
     apply elem_of_list_lookup in Hin as [j Hj].
-    destruct (Forall2_lookup_r _ _ _ _ _ Hc Hj) as ([ls F] & Hj0 & Hls & HF).
-    simpl in Hls, HF. subst ls'.
-    destruct (Ha π ls F) as (k & Hl & _); [by eapply elem_of_list_lookup_2|].
-    exists k. split; [done|]. intros i b Hb.
-    apply (HF (k + i)%nat b). intros π'.
-    destruct (Ha π' ls F) as (k' & Hl' & Hag); [by eapply elem_of_list_lookup_2|].
+    destruct (Forall2_lookup_r _ _ _ _ _ Hc Hj) as ([[ls chs] F] & Hj0 & Hls & HF).
+    simpl in Hls, HF. injection Hls as -> ->.
+    destruct (Ha π ls chs F) as (k & Hl & _); [by eapply elem_of_list_lookup_2|].
+    exists k. split; [done|]. intros i b Hb Hr.
+    apply (HF (k + i)%nat b Hr). intros π'.
+    destruct (Ha π' ls chs F) as (k' & Hl' & Hag); [by eapply elem_of_list_lookup_2|].
     rewrite Hl in Hl'. apply shift_thin_ptr_inj_nat in Hl' as <-.
-    apply Hag. by rewrite (Hk π' π).
+    apply Hag; [|done]. by rewrite (Hk π' π).
   Qed.
 
   Lemma view_leaf_segs_change {𝔄} κ m segs segs' (ty: type 𝔄) p r d g tid l :
@@ -496,6 +496,15 @@ Section view_laws.
     intros Hc. destruct r as [lr|]; [|done]. rewrite /view_leaf.
     destruct p; try (by iIntros "$").
     iIntros "[$ (%bπ & %Hp & B)]". iExists bπ. iFrame "B". iPureIntro. by eapply segs_pin_change.
+  Qed.
+
+  (** The view of a leaf that is not blocked does not depend on the segments. *)
+  Lemma view_leaf_pat_segs {𝔄} κ m segs segs' (ty: type 𝔄) p r d g tid l :
+    (∀ α, p ≠ PatUniqBlocked α) →
+    view_leaf κ m segs ty p r d g tid l ⊢ view_leaf κ m segs' ty p r d g tid l.
+  Proof.
+    intros Hp. destruct r as [lr|]; [|done]. rewrite /view_leaf.
+    destruct p; try done. exfalso. by eapply Hp.
   Qed.
 
   Lemma lty_view_segs_change {𝔄} (lt: lty 𝔄) κ m segs segs' p r d g tid l :
@@ -1024,7 +1033,7 @@ Section view_laws.
       iDestruct "V" as (Hpc X fbs bπu Hf) "(#G1 & #GB & Vs)".
       iAssert ([∗ list] j ∈ finite.fin_enum (length 𝔄l),
         uvchild (hmap (λ _ ol, match ol with
-            Some lt => Some (lty_view lt κ m) | None => None end) lts +!! j) ((l, bπu) :: segs)
+            Some lt => Some (lty_view lt κ m) | None => None end) lts +!! j) ((l, union_chs UL 𝔄l, bπu) :: segs)
           (pat_nth (pat_sum (lty_pat (UnionLty UL tyl lts))) j) (rs -!! j) d g tid
           (l +ₗ union_offset UL 𝔄l j) ∗
         □ (∀ r, ⌜rs -!! j = Some r⌝ -∗
@@ -2847,7 +2856,7 @@ Section lty_share_view2.
     iMod (bor_big_sepL_share E κ G (m + 2 * d + 3)
       (λ _ j, uchild (cs +!! j) (γ :: bk) (pat_nth p j) (rs -!! j) (tπs j) d g tid
         (l +ₗ union_offset UL 𝔄l j))
-      (λ _ j, uvchild (csv +!! j) ((l, λ π, bt_bytes (bπ π)) :: segs) (pat_nth p j) (rs -!! j) d g' tid
+      (λ _ j, uvchild (csv +!! j) ((l, union_chs UL 𝔄l, λ π, bt_bytes (bπ π)) :: segs) (pat_nth p j) (rs -!! j) d g' tid
         (l +ₗ union_offset UL 𝔄l j) ∗
         match lts +!! j, x.2 -!! j with
         | Some lt, Some y => lty_sv κ (g' + 1) lt y (tπs j) (l +ₗ union_offset UL 𝔄l j)
@@ -2867,7 +2876,7 @@ Section lty_share_view2.
       rewrite Hri /uchild (Hp _ _ Hj). cbn [uvchild].
       iAssert (κ ⊑ ty_lft (lty_fold lt))%I as "#Inclj".
       { iApply (llftl_incl_trans with "Incl"). by iApply lty_lft_union. }
-      iApply (HForall_hlookup _ _ j IH lt Hj (γ :: bk) false κ m ((l, λ π, bt_bytes (bπ π)) :: segs)
+      iApply (HForall_hlookup _ _ j IH lt Hj (γ :: bk) false κ m ((l, union_chs UL 𝔄l, λ π, bt_bytes (bπ π)) :: segs)
         y ζm (fcode j ++ q) (tπs j) d g g' tid (l +ₗ union_offset UL 𝔄l j) Hh E
         with "LFT PROPH UNIQ W' Hκ Inclj H B"); [done..| |].
       { apply ptr_valid_range_vsize; eapply ptr_valid_range_shift; [done|apply union_offset_bound]. }

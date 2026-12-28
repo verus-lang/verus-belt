@@ -257,7 +257,7 @@ Section place_res.
       { solve_typing. }
       { apply unblock_tctx_cons_just.
         eapply (unblock_tctx_oplace_res vx PTR_SIZE γ PHole α (PUniq β (PField PL +[] PHole +[OfTy i32t]))
-          i32t); [done|solve_typing|solve_typing|].
+          i32t); [done|by simpl|solve_typing|solve_typing|].
         apply unblock_tctx_nil. }
       (* ( **x).0 *)
       tylet (apply (type_read_place_instr _ _ _ vx

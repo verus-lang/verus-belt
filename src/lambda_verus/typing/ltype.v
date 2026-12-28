@@ -2616,16 +2616,17 @@ Section ltype_own.
         ▷^m (∃ d' g', ⌜d' ≤ d ∧ g' ≤ g⌝ ∗ ty.(ty_gho_res) x d' g' tid)
     end%I.
 
-  (** The recorded bytes above a place in a view: the locations and the byte states of the
-      unfolded unions above it in its region (between it and the nearest pointer above it,
-      [union_vpin_at]). *)
-  Definition byte_segments : Type := list (thin_ptr * proph (list fbyte)).
+  (** The recorded bytes above a place in a view: the locations, the chunks and the byte states
+      of the unfolded unions above it in its region (between it and the nearest pointer above
+      it, [union_vpin_at]). Only the bytes in the chunks are recorded (the chunks of the byte
+      state are those of the union). *)
+  Definition byte_segments : Type := list (thin_ptr * list (nat * nat) * proph (list fbyte)).
 
   (** The bytes [bs] at [l] are inside every segment of [segs] (at an offset [k]), whose bytes
-      there are [bs], at [π]. *)
+      in its chunks are those of [bs], at [π]. *)
   Definition segs_agree (segs: byte_segments) (l: thin_ptr) (bs: list fbyte) (π: proph_asn) : Prop :=
-    ∀ ls F, (ls, F) ∈ segs → ∃ k: nat, l = ls +ₗ k ∧
-      ∀ i b, bs !! i = Some b → F π !! (k + i)%nat = Some b.
+    ∀ ls chs F, (ls, chs, F) ∈ segs → ∃ k: nat, l = ls +ₗ k ∧
+      ∀ i b, bs !! i = Some b → in_ranges chs (k + i) → F π !! (k + i)%nat = Some b.
 
   (** The byte state [bπ] at [l] of a blocked leaf refined by its current value is constant and
       agrees with the segments [segs]. *)
@@ -3000,7 +3001,7 @@ Section ltype_own.
           (@[κ ⊓ β] &&{↑NllftG; g+1}&&> ubytes_out l X fbs) ∗
           (@[κ ⊓ β] &&{↑NllftG; g+1}&&> ubfacts UL bfs rs fbs) ∗
           [∗ list] j ∈ fin_enum (length 𝔅l),
-            uvchild (cs +!! j) ((l, bπ) :: segs) (pat_nth p j) (rs -!! j) d g tid
+            uvchild (cs +!! j) ((l, union_chs UL 𝔅l, bπ) :: segs) (pat_nth p j) (rs -!! j) d g tid
               (l +ₗ union_offset UL 𝔅l j)
     end%I.
 
