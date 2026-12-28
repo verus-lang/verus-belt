@@ -1458,7 +1458,7 @@ Section puniq.
         have Hc : ∀ π', bπ π' = bπ inhabitant.
         { intros π'. apply (Hbd [] I). intros ? []%elem_of_nil. }
         have HB : pctx_bagree K x₀ (bπ inhabitant).
-        { apply Hagr; [intros k π'; by rewrite prfn_bmask_inl|].
+        { apply (proj1 Hagr); [intros k π'; by rewrite prfn_bmask_inl|].
           intros π'. by rewrite Htπh /= Hc. }
         rewrite -(Hlen inhabitant) (pctx_bset_bget_agree K x₀ _ HB) -Heq2 Hc /=.
         by destruct HB as [-> _].

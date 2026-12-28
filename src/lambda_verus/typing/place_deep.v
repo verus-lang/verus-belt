@@ -138,7 +138,7 @@ Section leaf_acc.
       iMod (lc_fupd_elim_laterN with "£ Gho1") as "Gho1".
       iAssert (∃ B, ⌜pctx_bagree K x₀ B⌝ ∗ bytes_frz ty (pctx_vloc K (lty_size (OfTy ty)) x₀) y B)%I
         with "[Pt1]" as "Pt1".
-      { iExists fbs. iFrame "Pt1". iPureIntro. apply Hag; [intros k π; by rewrite prfn_bmask_inl|].
+      { iExists fbs. iFrame "Pt1". iPureIntro. apply (proj1 Hag); [intros k π; by rewrite prfn_bmask_inl|].
         intros π. by rewrite Htπ Hb. }
       iModIntro. iExists G', dh, gh, bss. iSplit; [done|]. iFrame "G' Gho1 Pt1 P".
       iSplit; [done|]. iSplit; [done|]. iSplitR; [done|].

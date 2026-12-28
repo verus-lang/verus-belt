@@ -1824,12 +1824,42 @@ Section pctx_acc.
     pctx_bset K x 0 B = x ∧ (∀ o fb, o + length fb ≤ length B →
       pctx_bset K x o fb = pctx_bset K x 0 (list_inserts o fb B)) ∧
     ∀ fb'', pctx_bget K (length B) x = Some fb'' → fb'' = B.
-  Definition hole_agree {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~𝔄) (r: prfn 𝔅) (tπh: proph btree) : Prop :=
+  Definition hole_bagree {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~𝔄) (r: prfn 𝔅) (tπh: proph btree) : Prop :=
     (∀ k π, prfn_bmask r k π = replicate k None) → ∀ B, (∀ π, bt_bytes (tπh π) = B) →
       pctx_bagree K x B.
 
+  (** The marks of the hole as the region root of the hole sees them ([pctx_rmk] of the steps
+      below that root), along the path of [pctx_bget]. *)
+  Fixpoint pctx_bmk {𝔅 𝔄} (K: pctx 𝔅 𝔄) (mk: list (option fbyte)) : list (option fbyte) :=
+    match K with
+    | GPOwn _ _ K => if pctx_in_region K then pctx_rmk K mk else pctx_bmk K mk
+    | GPField _ _ _ K _ | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PUniq _ K | PResUniq _ K
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | POpened _ _ _ K
+    | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_bmk K mk
+    | _ => mk
+    end.
+
+  (** The bytes of the hole are the bytes recorded for it at its region root ([pctx_bget])
+      overlaid with its mask, and the marks of the hole agree with the recorded bytes. *)
+  Definition hole_breg {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~𝔄) (r: prfn 𝔅) (tπh: proph btree) : Prop :=
+    ∀ n fb π, length (bt_bytes (tπh π)) = n → pctx_bget K n x = Some fb →
+      bt_bytes (tπh π) = prfn_breg r fb π ∧ bmark_ok (pctx_bmk K (bt_marks (tπh π))) fb.
+
+  Definition hole_agree {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~𝔄) (r: prfn 𝔅) (tπh: proph btree) : Prop :=
+    hole_bagree K x r tπh ∧ hole_breg K x r tπh.
+
+  Lemma pctx_bget_reg {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x : pctx_in_region K → pctx_bget K n x = None.
+  Proof. revert x. induction K; intros x H; simpl in *; try done; by apply IHK. Qed.
+
+  Lemma list_slice_bover o n M B :
+    list_slice o n (bover M B) = bover (list_slice o n M) (list_slice o n B).
+  Proof.
+    apply list_eq=> i. rewrite lookup_list_slice !lookup_bover !lookup_list_slice.
+    by destruct (decide (i < n)).
+  Qed.
+
   Lemma hole_agree_hole {𝔅} (x: ~~𝔅) r tπh : hole_agree PHole x r tπh.
-  Proof. intros _ B _. by split_and!. Qed.
+  Proof. split; [intros _ B _; by split_and!|]. by intros ????. Qed.
 
   (** At the whole referent of a unique borrow nothing is recorded above the hole. *)
   Lemma pctx_bset_uend {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ x o fb : pctx_uend K = Some κ → pctx_bset K x o fb = x.
@@ -1883,7 +1913,10 @@ Section pctx_acc.
   Lemma hole_agree_own_noreg {𝔅 𝔄'} bo n (K: pctx 𝔅 𝔄') (x: ~~(boxₛ 𝔄')) r tπh :
     pctx_in_region K = false → hole_agree K x.2 r tπh → hole_agree (GPOwn bo n K) x r tπh.
   Proof.
-    intros Hreg H Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). destruct x as [[l bs] y].
+    intros Hreg [H Hbr]. split; last first.
+    { intros n0 fb0 π0 Hl0 Hg0. destruct x as [[l bs] y]. cbn [pctx_bget pctx_bmk snd] in Hg0 |- *.
+      rewrite Hreg in Hg0 |- *. by apply (Hbr n0 fb0 π0). }
+    intros Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). destruct x as [[l bs] y].
     rewrite /pctx_bagree in H1 H2 H3 |- *. cbn [pctx_bset pctx_bget fst snd] in *. rewrite Hreg H1.
     split_and!; [done| |done]. intros o fb Hb. by rewrite H2.
   Qed.
@@ -1891,7 +1924,10 @@ Section pctx_acc.
   Lemma hole_agree_sum {EL 𝔅 𝔄l} (tyl: typel 𝔄l) i w (K: pctx 𝔅 (𝔄l !!ₗ i)) x y r tπh :
     psum_proj i x = Some y → hole_agree K y r tπh → hole_agree (PSum EL tyl i w K) x r tπh.
   Proof.
-    intros Hy H Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
+    intros Hy [H Hbr]. split; last first.
+    { intros n0 fb0 π0 Hl0 Hg0. cbn [pctx_bget pctx_bmk] in Hg0 |- *.
+      rewrite (psum_proj_Some _ _ _ Hy) psum_proj_or_pinj in Hg0. by apply (Hbr n0 fb0 π0). }
+    intros Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
     cbn [pctx_bset pctx_bget]. rewrite Hy H1. split_and!.
     - by rewrite (psum_proj_Some _ _ _ Hy).
     - intros o fb Hb. by rewrite H2.
@@ -1902,7 +1938,10 @@ Section pctx_acc.
     pctx_in_region K = false → x.2 -!! i = Some y → hole_agree K y r tπh →
     hole_agree (PUnionF UL tyl os i w K) x r tπh.
   Proof.
-    intros Hreg Hy H Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
+    intros Hreg Hy [H Hbr]. split; last first.
+    { intros n0 fb0 π0 Hl0 Hg0. cbn [pctx_bget pctx_bmk] in Hg0 |- *.
+      rewrite (union_get_Some i x y w Hy) in Hg0. by apply (Hbr n0 fb0 π0). }
+    intros Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
     cbn [pctx_bset pctx_bget]. rewrite Hy Hreg H1. split_and!.
     - rewrite -Hy pset_lookup_id; by destruct x.
     - intros o fb Hb. by rewrite H2.
@@ -1912,7 +1951,9 @@ Section pctx_acc.
   Lemma hole_agree_uniq {𝔅 𝔄'} κ (K: pctx 𝔅 𝔄') x r tπh :
     hole_agree K (uniq_bor_current x) r tπh → hole_agree (PUniq κ K) x r tπh.
   Proof.
-    intros H Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree. cbn [pctx_bset pctx_bget].
+    intros [H Hbr]. split; last first.
+    { intros n0 fb0 π0 Hl0 Hg0. cbn [pctx_bget pctx_bmk] in Hg0 |- *. by apply (Hbr n0 fb0 π0). }
+    intros Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree. cbn [pctx_bset pctx_bget].
     rewrite H1 uniq_bor_set_current_id. split_and!; [done| |done]. intros o fb Hb. by rewrite H2.
   Qed.
 
@@ -1920,7 +1961,9 @@ Section pctx_acc.
       (x: ~~(gstructₛ L u (𝔄lb ++ 𝔄 :: 𝔄la))) r tπh :
     hole_agree K (phd (psepr x)) r tπh → hole_agree (GPField L u lb K la) x r tπh.
   Proof.
-    intros H Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
+    intros [H Hbr]. split; last first.
+    { intros n0 fb0 π0 Hl0 Hg0. cbn [pctx_bget pctx_bmk] in Hg0 |- *. by apply (Hbr n0 fb0 π0). }
+    intros Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
     cbn [pctx_bset pctx_bget]. rewrite H1. split_and!; [|intros o fb Hb; by rewrite H2|done].
     have -> : phd (psepr x) -:: ptl (psepr x) = psepr x by destruct (psepr x). apply psep_app.
   Qed.
@@ -1928,7 +1971,9 @@ Section pctx_acc.
   Lemma hole_agree_concat_l {𝔅 𝔄} (K: pctx 𝔅 (sliceₛ 𝔄)) r0 px xs r tπh :
     hole_agree K (take (px_len px (length xs)) xs) r tπh → hole_agree (PConcatL K r0 px) xs r tπh.
   Proof.
-    intros H Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
+    intros [H Hbr]. split; last first.
+    { intros n0 fb0 π0 Hl0 Hg0. cbn [pctx_bget pctx_bmk] in Hg0 |- *. by apply (Hbr n0 fb0 π0). }
+    intros Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
     cbn [pctx_bset pctx_bget]. rewrite H1 take_drop.
     split_and!; [done| |done]. intros o fb Hb. by rewrite H2.
   Qed.
@@ -1936,7 +1981,9 @@ Section pctx_acc.
   Lemma hole_agree_concat_r {𝔅 𝔄} l0 (K: pctx 𝔅 (sliceₛ 𝔄)) px xs r tπh :
     hole_agree K (drop (px_len px (length xs)) xs) r tπh → hole_agree (PConcatR l0 K px) xs r tπh.
   Proof.
-    intros H Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
+    intros [H Hbr]. split; last first.
+    { intros n0 fb0 π0 Hl0 Hg0. cbn [pctx_bget pctx_bmk] in Hg0 |- *. by apply (Hbr n0 fb0 π0). }
+    intros Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
     cbn [pctx_bset pctx_bget]. rewrite H1 take_drop.
     split_and!; [done| |done]. intros o fb Hb. by rewrite H2.
   Qed.
@@ -1945,7 +1992,9 @@ Section pctx_acc.
     px_len px 0 < length xs →
     hole_agree K (nth (px_len px 0) xs w) r tπh → hole_agree (PSliceAt lt0 px w K) xs r tπh.
   Proof.
-    intros Hk H Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
+    intros Hk [H Hbr]. split; last first.
+    { intros n0 fb0 π0 Hl0 Hg0. cbn [pctx_bget pctx_bmk] in Hg0 |- *. by apply (Hbr n0 fb0 π0). }
+    intros Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
     cbn [pctx_bset pctx_bget] in *. rewrite H1 list_insert_nth_id //. split_and!; [done| |done].
     intros o fb Hb. by rewrite H2.
   Qed.
@@ -1953,14 +2002,18 @@ Section pctx_acc.
   Lemma hole_agree_elem {𝔅 𝔄} w (K: pctx 𝔅 𝔄) xs r tπh :
     hole_agree K (hd w xs) r tπh → hole_agree (PElem w K) xs r tπh.
   Proof.
-    intros H Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree. destruct xs as [|x xs]; [done|].
+    intros [H Hbr]. split; last first.
+    { intros n0 fb0 π0 Hl0 Hg0. cbn [pctx_bget pctx_bmk] in Hg0 |- *. by apply (Hbr n0 fb0 π0). }
+    intros Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree. destruct xs as [|x xs]; [done|].
     cbn [pctx_bset pctx_bget hd] in *. rewrite H1. split_and!; [done| |done]. intros o fb Hb. by rewrite H2.
   Qed.
 
   Lemma hole_agree_asslice {𝔅 𝔄} n `{!ArrayLen n} ty (K: pctx 𝔅 (sliceₛ 𝔄)) xs r tπh :
     hole_agree K (array_to_list xs) r tπh → hole_agree (PAsSlice n ty K) xs r tπh.
   Proof.
-    intros H Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
+    intros [H Hbr]. split; last first.
+    { intros n0 fb0 π0 Hl0 Hg0. cbn [pctx_bget pctx_bmk] in Hg0 |- *. by apply (Hbr n0 fb0 π0). }
+    intros Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
     cbn [pctx_bset pctx_bget]. rewrite H1 parray_set_to_list.
     split_and!; [done| |done]. intros o fb Hb. by rewrite H2.
   Qed.
@@ -1968,7 +2021,9 @@ Section pctx_acc.
   Lemma hole_agree_asarray {𝔅 𝔄} k `{!ArrayLen k} ty w (K: pctx 𝔅 (arrayₛ k 𝔄)) xs r tπh :
     length xs = k → hole_agree K (parray_set k w xs) r tπh → hole_agree (PAsArray k ty w K) xs r tπh.
   Proof.
-    intros Hl H Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
+    intros Hl [H Hbr]. split; last first.
+    { intros n0 fb0 π0 Hl0 Hg0. cbn [pctx_bget pctx_bmk] in Hg0 |- *. by apply (Hbr n0 fb0 π0). }
+    intros Hm B HB. destruct (H Hm B HB) as (H1 & H2 & H3). rewrite /pctx_bagree.
     cbn [pctx_bset pctx_bget]. rewrite decide_True // H1 array_to_list_parray parray_to_list_set //.
     split_and!; [done| |done]. intros o fb Hb. by rewrite H2.
   Qed.
@@ -1979,23 +2034,53 @@ Section pctx_acc.
 
   Lemma pctx_obgown_hole_agree {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh Xh bkh tπ
       d g tid l :
-    prfn_pmeta r = pm → prfn_pmeta r = syn_pmeta (pctx_get K x) →
+    pctx_in_region K → prfn_pmeta r = pm → prfn_pmeta r = syn_pmeta (pctx_get K x) →
     pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
     ⌜hole_agree K x r tπh⌝.
   Proof.
-    iIntros (Hpm Hpx) "Fr". rewrite /hole_agree /pctx_bagree. iIntros (Hnm B HB).
-    by iApply (pctx_obgown_agree with "Fr").
+    iIntros (Hreg Hpm Hpx) "Fr".
+    iAssert ⌜hole_bagree K x r tπh⌝%I with "[Fr]" as %Hb.
+    { rewrite /hole_bagree /pctx_bagree. iIntros (Hnm B HB). by iApply (pctx_obgown_agree with "Fr"). }
+    iPureIntro. split; [done|]. intros n0 fb0 π0 _. by rewrite pctx_bget_reg.
   Qed.
 
   (** The root box of a region, at the pins of its pointee tree [tπ']. *)
   Lemma hole_agree_own_reg {𝔅 𝔄'} bo n (K: pctx 𝔅 𝔄') l' bs (y: ~~𝔄') ζm q r tπh tπ' :
     (∀ π, bt_bytes (tπ' π) = prfn_breg (pctx_rfn K y ζm q r) bs π) →
+    (∀ π, bmark_ok (bt_marks (tπ' π)) bs) →
     pctx_mplug K y ζm q r (prfn_pmeta r) (length bs) tπh →
     (pctx_in_region K → ∀ π, pctx_hole_offset K y + length (bt_bytes (tπh π)) ≤ length (bt_bytes (tπ' π)) ∧
       list_inserts (pctx_hole_offset K y) (bt_bytes (tπh π)) (bt_bytes (tπ' π)) = bt_bytes (tπ' π)) →
+    (pctx_in_region K → ∀ π,
+      list_inserts (pctx_hole_offset K y) (pctx_rmk K (bt_marks (tπh π))) (bt_marks (tπ' π)) = bt_marks (tπ' π)) →
     hole_agree K y r tπh → hole_agree (GPOwn bo n K) ((l', bs), y) r tπh.
   Proof.
-    intros Hpin Hmp Hself Hag Hnm B HB. destruct (Hag Hnm B HB) as (Hag1 & Hins & Hget).
+    intros Hpin Hmk Hmp Hself Hmself [Hag Hbr]. split; last first.
+    { intros n0 fb π Hl Hg. cbn [pctx_bget pctx_bmk fst snd] in Hg |- *.
+      destruct (pctx_in_region K) eqn:Hreg; [|by apply (Hbr n0 fb π)].
+      injection Hg as <-. subst n0.
+      have Hr : pctx_in_region K by rewrite Hreg.
+      destruct (Hself I π) as [Hs1 Hs2].
+      have HlT : length (bt_bytes (tπ' π)) = length bs by rewrite Hpin prfn_breg_length.
+      have HH := list_slice_inserts_self _ _ _ Hs1 Hs2.
+      set M := prfn_bmask (pctx_rfn K y ζm q r) (length bs) π.
+      have HM : list_slice (pctx_hole_offset K y) (length (bt_bytes (tπh π))) M =
+          prfn_bmask r (length (bt_bytes (tπh π))) π.
+      { rewrite -{1}(length_prfn_bmask r (length (bt_bytes (tπh π))) π).
+        apply list_slice_inserts_self; [rewrite /M !length_prfn_bmask; lia|].
+        rewrite /M -(Hmp Hr π r) //. }
+      have Hls : length (list_slice (pctx_hole_offset K y) (length (bt_bytes (tπh π))) bs) =
+          length (bt_bytes (tπh π)).
+      { rewrite /list_slice length_take length_drop. lia. }
+      split.
+      - rewrite -{1}HH Hpin /prfn_breg Hls -HM list_slice_bover. done.
+      - have HlM : length (pctx_rmk K (bt_marks (tπh π))) = length (bt_bytes (tπh π)).
+        { by rewrite length_pctx_rmk length_bt_marks. }
+        have HMk : list_slice (pctx_hole_offset K y) (length (bt_bytes (tπh π))) (bt_marks (tπ' π)) =
+            pctx_rmk K (bt_marks (tπh π)).
+        { rewrite -{1}HlM. apply list_slice_inserts_self; [rewrite length_bt_marks; lia|exact (Hmself I π)]. }
+        rewrite /bmark_ok -HMk -list_slice_bover. f_equal. apply (Hmk π). }
+    intros Hnm B HB. destruct (Hag Hnm B HB) as (Hag1 & Hins & Hget).
     have Hbs : pctx_in_region K → list_inserts (pctx_hole_offset K y) B bs = bs.
     { intros Hreg. set π := @inhabitant _ proph_asn_inhabited.
       destruct (Hself Hreg π) as [Hs1 Hs2]. rewrite HB in Hs1 Hs2.
@@ -2207,7 +2292,7 @@ Section pctx_acc.
     iDestruct (ltype_obown_gplug_open with "Own") as (tπh bkh) "(H & Fr & %Hlh)"; [done|done|by apply Hv|].
     iDestruct (pctx_obgownb_in with "Fr") as %Hin.
     iDestruct (pctx_obgown_bptrs _ _ _ (lty_size lt) with "Fr") as %Hptrs.
-    iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [done|done|].
+    iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [done|done|done|].
     iDestruct (pctx_obgownb_bkwf with "Fr") as "#Wf".
     iDestruct (pctx_obgownb_hfat with "Fr") as %Hfk.
     iEval (rewrite pctx_in_region_depth //) in "H".
@@ -2268,7 +2353,8 @@ Section pctx_acc.
     iEval (rewrite oroot_fr_m; change (syn_pmeta (prfn_wit ?r)) with (prfn_pmeta r); rewrite Hpmr) in "Fr0".
     iEval (rewrite pctx_in_region_depth //) in "H".
     iDestruct (pctx_obgown_self with "[//] Fr") as %Hself.
-    iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [done|done|].
+    iDestruct (pctx_obgown_mself with "[//] Fr") as %Hmself.
+    iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [done|done|done|].
     have Hag' : hole_agree (GPOwn bo n K) (l', bs, y) r tπh.
     { by apply (hole_agree_own_reg bo n K l' bs y ζm (false :: q) r tπh tπ'). }
     iMod (Hk with "Fr H") as (Xh bkh' [Hxb Hbk']) "(Fr & H & Xcl)"; [done..|].
@@ -3887,7 +3973,7 @@ Section vroot.
       iDestruct (pctx_obgown_bptrs _ _ _ (lty_size lt) with "Fr") as %Hptrs.
       iDestruct (pctx_obgown_self with "[//] Fr") as %Hself.
       iDestruct (pctx_obgown_mself with "[//] Fr") as %Hmself.
-      iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [done|done|].
+      iDestruct (pctx_obgown_hole_agree with "Fr") as %Hag; [by rewrite Hreg|done|done|].
       iDestruct (pctx_obgownb_umsep with "Fr") as %Hums.
       iDestruct (pctx_obgownb_bkwf with "Fr") as "#Wf".
       iDestruct (pctx_obgownb_hfat with "Fr") as %Hfk.

@@ -925,7 +925,7 @@ Section typing.
         have Hc : ∀ π', bπ π' = bπ inhabitant.
         { intros π'. apply (Hbd [] I). intros ? []%elem_of_nil. }
         have HB : pctx_bagree (POwn n K) x (bπ inhabitant).
-        { apply Hagr; [intros k π'; by rewrite prfn_bmask_inl|].
+        { apply (proj1 Hagr); [intros k π'; by rewrite prfn_bmask_inl|].
           intros π'. by rewrite Htπh /= Hc. }
         rewrite -(Hlen inhabitant) (pctx_bset_bget_agree (POwn n K) x _ HB) -Heq2 Hc.
         by destruct HB as [-> _].
@@ -1088,7 +1088,7 @@ Section typing.
     iDestruct (bkfrz_pbrel with "Pt1") as %Hwit.
     iDestruct (bkfrz_aligned with "Pt1") as %Hal.
     have Hag : pctx_bagree K x₀ fbs0.
-    { apply Hagr; [intros k π; by rewrite prfn_bmask_inl|]. intros π. by rewrite Htπh Hb. }
+    { apply (proj1 Hagr); [intros k π; by rewrite prfn_bmask_inl|]. intros π. by rewrite Htπh Hb. }
     iApply (wp_wand with "[P G']").
     { iApply (wp_pctx_vbptrs E K (lty_size (OfTy ty)) G' x₀ bss p True%I with "[G'] P").
       - etrans; [|exact HE]. apply lazyE_NllftG.
