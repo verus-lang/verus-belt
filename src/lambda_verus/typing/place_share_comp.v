@@ -484,7 +484,7 @@ Section shrin_share.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
       𝔄 lt κ IH| |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
       𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
-      intros Hv Hs Hz κv m y ζm q d g tid l; simpl in Hv; try done.
+      intros Hv Hs Hz κv m segs y ζm q d g tid l; simpl in Hv; try done.
     - iIntros "_ !%". apply prfn_sval_in_refl.
     - (* A box: its location and bytes, and the shared value of its pointee. *)
       destruct Hv as [Hz' Hv]. destruct Hs as [_ Hs]. destruct y as [[l' bs] y0].
@@ -570,7 +570,7 @@ Section shrin_share.
     iDestruct "Body" as "(#Incl & #Obs & %d' & %g' & %Hle & V)".
     iEval (rewrite /res_upers) in "Obs". rewrite ?Hw.
     iDestruct (lty_vcl_view_sval lt Hvc Hsh Hz with "V") as %Hsv.
-    iDestruct (proj1 (vcleaf_view_gen κ) _ lt Hvl 0 x0 ζm q d' g' tid l' with "V") as "[V [#NV _]]";
+    iDestruct (proj1 (vcleaf_view_gen κ) _ lt Hvl 0 [] x0 ζm q d' g' tid l' with "V") as "[V [#NV _]]";
       [exact Hz|by rewrite ty_vvalid_sized ty_bsize_eq in Hvv|].
     rewrite node_view_sized. iDestruct "NV" as "(Pt0 & Shr0)".
     iAssert (α ⊓ κ ⊑ κ ⊓ lty_rlft lt)%I as "#Iβ".

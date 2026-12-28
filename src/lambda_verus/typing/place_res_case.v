@@ -151,8 +151,8 @@ Section view_case.
         (𝔅' & κ' & K1 & K2 & -> & HK1 & Hsw & Htm & _)]].
     - (* Below no shared reference: the hole is accessed in the view. *)
       have ? : PctxNoShr K := HK. have ? : PctxSwf K := conj Hsw Htm.
-      iDestruct (view_pctx_acc_gen K κ lt0 m (lty_pat lt0) _ z ζm q d g tid l G with "Gs V")
-        as (dh gh) "([%Hdh [%Hgh [%Hin %Hno]]] & Vh & #Gp & [Cl _])"; [solve_lshape|by apply lty_rfn_pmeta|].
+      iDestruct (view_pctx_acc_gen K κ lt0 m _ (lty_pat lt0) _ z ζm q d g tid l G with "Gs V")
+        as (dh gh segsh) "([%Hdh [%Hgh [%Hin [%Hno _]]]] & Vh & #Gp & [Cl _])"; [solve_lshape|by apply lty_rfn_pmeta|].
       iEval (rewrite Hz) in "Vh".
       iDestruct (view_ofty_sum with "Vh") as "[#Vs Vh]".
       iAssert (G &&{↑NllftG}&&> @[pctx_slft K κ])%I as "#Gsl".
@@ -187,8 +187,8 @@ Section view_case.
       rewrite (pctx_lft'_slft_noshr K1) //.
       set y := pctx_get K1 z. set κh := pctx_slft K1 κ.
       set sl0 := ShrLty (pctx_plug K2 lt0) κ'. set sl1 := ShrLty (pctx_plug K2 lt1) κ'.
-      iDestruct (view_pctx_acc K1 κ sl0 m PatLeaf (inl (PlaceIn y)) z ζm q d g tid l G with "[] V")
-        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|by rewrite prfn_pmeta_inl|..].
+      iDestruct (view_pctx_acc K1 κ sl0 m _ PatLeaf (inl (PlaceIn y)) z ζm q d g tid l G with "[] V")
+        as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gp & [Cl _])"; [solve_lshape|by rewrite prfn_pmeta_inl|..].
       { iApply (guards_transitive with "Gs"). rewrite (pctx_lft'_slft_noshr K1) //.
         iApply llftl_incl_trans; [by iApply pctx_lft'_incl|]. iApply llftl_intersect_incl_l. }
       set lh := pctx_thin_ptr K1 (lty_size sl0) z l.
@@ -246,8 +246,8 @@ Section view_case.
     - (* A resolved unique borrow in a view: its view is empty. *)
       have ? : PctxNoShr K1 := pctx_owned_noshr K1 HK1. have ? : PctxSwf K1 := conj Hsw Htm.
       rewrite pctx_plug_app pctx_pat_app pctx_rfn_app.
-      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 lt0) κ') m _ _ _ _ _ _ _ _ _ _ with "[] V")
-        as (dh gh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
+      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 lt0) κ') m _ _ _ _ _ _ _ _ _ _ _ with "[] V")
+        as (dh gh segsh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
       iApply guards_refl.
   Qed.
 
@@ -348,8 +348,8 @@ Section view_case.
     set lt0 := SumAnyLty EL lts. set lt1 := SumLty EL (sumany_tyl lts) j (lts +!! j).
     have Hf1 : lty_fold lt1 = lty_fold lt0 by apply lty_fold_sumany_sum.
     iDestruct (view_pctx_no_opened K κ lt0 with "V") as "[V %Hno]"; [solve_lshape|by apply lty_rfn_pmeta|].
-    iDestruct (view_pctx_acc K κ lt0 m (lty_pat lt0) _ z ζm q d g tid l G with "Gs V")
-      as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|by apply lty_rfn_pmeta|].
+    iDestruct (view_pctx_acc K κ lt0 m _ (lty_pat lt0) _ z ζm q d g tid l G with "Gs V")
+      as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gp & [Cl _])"; [solve_lshape|by apply lty_rfn_pmeta|].
     iEval (rewrite Hz) in "Vh".
     iDestruct (view_sumany_sum with "Vh") as "[#Gr Vh]".
     iAssert (G &&{↑NllftG}&&> @[pctx_slft K κ])%I as "#Gsl".
@@ -481,7 +481,7 @@ Section rules.
   Lemma view_case_ofty {EL 𝔄l 𝔅} (K: pctx (enumₛ EL 𝔄l) 𝔅) (tyl: typel 𝔄l) :
     view_case K (OfTy (enum_ty EL tyl)) (λ j, SumLty EL tyl j (OfTy (tyl +!! j))).
   Proof.
-    intros HK HS Hmk E κ j a m z ζm q d g tid l M G R r Φ ??????.
+    intros HK HS Hmk E κ j a m segs z ζm q d g tid l M G R r Φ ??????.
     iIntros "#Gs G £ V WPe HΦ".
     have ? : pctx_read K := HK. have ? : PctxSized K := HS.
     have Hx : pctx_rext K ∨ ∃ 𝔅' κ' (K1: pctx (uniq_borₛ 𝔅') 𝔅) (K2: pctx (enumₛ EL 𝔄l) 𝔅'),
@@ -496,8 +496,8 @@ Section rules.
       iIntros (lh Hal). by iApply "HΦ".
     - (* A resolved unique borrow in a view: its view is empty. *)
       rewrite pctx_plug_app pctx_pat_app pctx_rfn_app.
-      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 (OfTy (enum_ty EL tyl))) κ') m _ _ _ _ _ _ _ _ _ _ with "[] V")
-        as (dh gh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
+      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 (OfTy (enum_ty EL tyl))) κ') m _ _ _ _ _ _ _ _ _ _ _ with "[] V")
+        as (dh gh segsh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
       iApply guards_refl.
   Qed.
 
@@ -505,7 +505,7 @@ Section rules.
     sumany_discr EL lts →
     view_case K (SumAnyLty EL lts) (λ j, SumLty EL (sumany_tyl lts) j (lts +!! j)).
   Proof.
-    intros Hr HK HS Hmk E κ j a m z ζm q d g tid l M G R r Φ ??????.
+    intros Hr HK HS Hmk E κ j a m segs z ζm q d g tid l M G R r Φ ??????.
     iIntros "#Gs G £ V WPe HΦ".
     destruct (pctx_read_split K HK)
       as [(HK' & Hsw & Htm)|[(𝔅' & κ' & K1 & K2 & -> & HK1 & Hsw & Htm)|
@@ -517,8 +517,8 @@ Section rules.
     - (* A resolved unique borrow in a view: its view is empty. *)
       have ? : PctxNoShr K1 := pctx_owned_noshr K1 HK1. have ? : PctxSwf K1 := conj Hsw Htm.
       rewrite pctx_plug_app pctx_pat_app pctx_rfn_app.
-      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 (SumAnyLty EL lts)) κ') m _ _ _ _ _ _ _ _ _ _ with "[] V")
-        as (dh gh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
+      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 (SumAnyLty EL lts)) κ') m _ _ _ _ _ _ _ _ _ _ _ with "[] V")
+        as (dh gh segsh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
       iApply guards_refl.
   Qed.
 
@@ -605,7 +605,7 @@ Section rules.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|].
     iIntros "£ _". iDestruct (lc_weaken (view_cred D) with "£") as "£";
       [rewrite /advance_credits /view_cred; nia|].
-    iApply (Hvc HR HS (pctx_mok_res_of_wf PHole κ K2 lt0 Hwf) (⊤∖↑advN) κ j a 0 z ζm [] d' g' tid lx D (fractional.half γh) True%I
+    iApply (Hvc HR HS (pctx_mok_res_of_wf PHole κ K2 lt0 Hwf) (⊤∖↑advN) κ j a 0 [] z ζm [] d' g' tid lx D (fractional.half γh) True%I
       (PEPtr 𝔅 (PEVal p)) _ ltac:(solve_ndisj) Logic.I _ ltac:(lia) ltac:(lia) Hy with "Hs H1 £ V [] [-]").
     { cbn [pe_wp]. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". iExists lx, PMThin.
       iSplit; [iPureIntro; split; [done|symmetry; apply syn_kind_sized, sized]|].
@@ -700,7 +700,7 @@ Section rules.
     have Hz : pctx_get K2 z = pinj j a.
     { move: Hy. rewrite -/y Hyy. done. }
     have ?: pctx_depth K1 d ≤ d by (rewrite pctx_depth_sub; lia).
-    iApply (Hvc HR HS (pctx_mok_res_of_wf (PLocal n K1) κ K2 lt0 Hwf1) (⊤∖↑advN) κ j a 0 z ζm
+    iApply (Hvc HR HS (pctx_mok_res_of_wf (PLocal n K1) κ K2 lt0 Hwf1) (⊤∖↑advN) κ j a 0 [] z ζm
       (false :: q0) d' g' tid ly D (fractional.half γh)
       (ptr_bcellb bkh lK ly PMThin tπh ∗ vroot_bframe K1 (lty_size lr)
         (prfn_pmeta (inr (ly, pctx_rfn K2 z ζm (false :: q0)

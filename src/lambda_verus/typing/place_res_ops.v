@@ -712,7 +712,7 @@ Section view_acc.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm]. intros Hlsh.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH| |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|
-      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in HK, Hsw, Htm, κ, lt, m, p, r, Hlsh, x, q, d, g, l |- *;
+      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in HK, Hsw, Htm, κ, lt, m, segs, p, r, Hlsh, x, q, d, g, l |- *;
       simpl; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros "V"; try by iDestruct "V" as "[]".
     - done.
     - destruct Htm as [Htp Htm].
@@ -1512,7 +1512,7 @@ Section view_acc.
       { rewrite Hvy. apply (ptr_valid_range_shift _ _ _ _ Hl). rewrite Hvx. exact Hbf. }
       destruct (pctx_hfits_valid K y ζm (fcode n0 ++ q) (l +ₗ o) Hreg Hin Hsw Htm Hly) as (_ & Hbd & _).
       rewrite Hvy in Hbd. set ho := pctx_hole_offset K y in Hbd |- *.
-      rewrite Hgo !hmap_app /= !fields_bfacts_app /= !papp_sepl !papp_sepr.
+      rewrite Hgo !hmap_app /= !fields_bfacts_app /= ?papp_sepl ?papp_sepr.
       have Hhd : default 0%nat (head (drop n0 (struct_goffsets L false 𝔄s PMThin))) = o.
       { rewrite /struct_goffsets head_lookup lookup_drop Nat.add_0_r Ho. done. }
       rewrite Hhd. rewrite (list_slice_inserts_in o (syn_bsize 𝔄f) ho); [|rewrite HF Hvx; exact Hbf|rewrite Hfb; lia].
@@ -1617,7 +1617,7 @@ Section view_acc.
       cbn [pctx_plug pctx_rfn lty_bfacts]; try (by iIntros).
     - (* a field *)
       destruct u; [by iIntros|]. rewrite /struct_bfacts. destruct (forallb _ _); [|by iIntros].
-      rewrite !hmap_app /= !fields_bfacts_app /= !papp_sepl !papp_sepr.
+      rewrite !hmap_app /= !fields_bfacts_app /= ?papp_sepl ?papp_sepr.
       iIntros "($ & $ & B & $)". destruct Htm as [_ Htm]. by iApply IH.
     - (* a box *)
       apply lbfrepr_box. apply pctx_rfn_pmeta_change; [done|done|done].
@@ -1642,11 +1642,12 @@ Section view_acc.
       rewrite length_array_to_list in L1 L1'.
       rewrite !parray_to_list_set // -E1 -E1'. by iApply IH.
     - (* a field of a union *)
-      destruct Htm as [_ Htm]. destruct Hin as [Hpx Hin].
-      rewrite decide_True //.
+      destruct Htm as [_ Htm]. destruct Hin as [Hpx Hin]. destruct (x.2 -!! i) as [y|] eqn:Hy; [|done].
+      have Hug : union_get i x w = y by apply union_get_Some.
+      rewrite !decide_True // Hug.
       set rs0 := uentries_rfn os ζm q x.2.
-      set a := pctx_rfn K (union_get i x w) ζm (fcode i ++ q) r.
-      set a' := pctx_rfn K (union_get i x w) ζm (fcode i ++ q) r'.
+      set a := pctx_rfn K y ζm (fcode i ++ q) r.
+      set a' := pctx_rfn K y ζm (fcode i ++ q) r'.
       have Hma : ∀ π, prfn_bmask a' (syn_bsize (𝔄l !!ₗ i)) π = prfn_bmask a (syn_bsize (𝔄l !!ₗ i)) π.
       { intros π. by apply prfn_bmask_noreg. }
       iIntros "[%Hp B]". iSplit; [iPureIntro; by apply (ubpure_ext_i UL x.1 rs0 i a a')|].
@@ -2462,7 +2463,7 @@ Section view_acc.
               -(pctx_hole_offset_hoffset K y Hnend). done. }
           have Hagu : ∀ π (j: nat) b, fb !! j = Some b → in_ranges chs (o + j) →
               bπ π !! (o + j)%nat = Some b.
-          { intros π j b Hb Hr.
+          { intros π j b Hbj Hr.
             destruct (Hag π l chs bπ) as (k0 & Hk0 & Hag'); [apply Hrg; [done|]; by apply elem_of_list_here|].
             rewrite Hlh in Hk0. apply shift_thin_ptr_inj_nat in Hk0. subst k0. by apply Hag'. }
           set X' := filter (λ k0, ¬ (o ≤ k0 < o + length fb)%nat) X ++
@@ -2480,7 +2481,7 @@ Section view_acc.
               [|by rewrite list_lookup_inserts_out].
             have E : k0 = (o + (k0 - o))%nat by lia.
             rewrite list_lookup_inserts; [|lia|rewrite Hlb; lia].
-            destruct (lookup_lt_is_Some_2 fb (k0 - o)) as [b Hb]; [lia|]. rewrite Hb.
+            destruct (lookup_lt_is_Some_2 fb (k0 - o)) as [b Hbb]; [lia|]. rewrite Hbb.
             symmetry. rewrite E. apply Hagu; [done|by rewrite -E]. }
           have Hsc' : segs_change ((l, chs, bπ) :: segs) ((l, chs, λ π, list_inserts o fb (bπ π)) :: segs).
           { constructor; [|apply segs_change_refl]. split; [done|]. cbn [fst snd].
@@ -2584,11 +2585,13 @@ Section view_acc.
             - rewrite /ubentry !hmap_hlookup !hlookup_hlist_set /=
                 !(pset_lookup (F:=λ 𝔅, option (prfn 𝔅))).
               destruct (syn_nocell _) eqn:Hnc0; [done|].
-              destruct Huk0 as [Hnc1|[Hr1|Hu1]]; [by rewrite Hnc0 in Hnc1|by rewrite Hreg0 in Hr1|].
+              destruct Huk0 as [Hnc1|[Hr1|Hu1]]; [by destruct Hnc1|discriminate|].
               rewrite /o list_slice_inserts_in; [|done|rewrite Hlfb; rewrite Hvy in Hbd; lia].
               iApply (lty_bfacts_plug_iset with "Bi Bf"); [done..|].
               rewrite /list_slice length_take length_drop Hvy. rewrite /oi /s in Hsi. lia. }
           iApply ("Vsc" with "[%] [%] [Cl V']"); [exact Hsc'|lia|].
+          iApply (lty_view_segs_mono _ _ _ ((l, chs, bπ) :: segs) _ _ _ dn gn with "[Cl V']");
+            [exact Hsc'|done|done|].
           iApply ("Cl" with "[//] [//] [//] [//] [//] [%] [//] [//] [//] [//] [//] Gfb GBf V'"); lia.
         * (* The hole is below a pointer: the union is as it was. *)
           have Hex : ults_excl (hlist_set os i (Some (pctx_plug K lt'))) =
@@ -2745,8 +2748,8 @@ Section view_acc.
     ⌜pctx_no_opened K⌝.
   Proof.
     intros Hlsh Hpmx. apply bi.persistent_entails_r; [apply _|]. iIntros "V".
-    iDestruct (view_pctx_acc_gen K κ lt m p r x ζm q d g tid l (@[pctx_lft' K κ]) with "[] V")
-      as (dh gh) "((_ & _ & _ & %) & _)"; [done|done|iApply guards_refl|done].
+    iDestruct (view_pctx_acc_gen K κ lt m segs p r x ζm q d g tid l (@[pctx_lft' K κ]) with "[] V")
+      as (dh gh segsh) "((_ & _ & _ & % & _) & _)"; [done|done|iApply guards_refl|done].
   Qed.
 
   (** No opened node in the view of a shared reference in a view. *)
@@ -2759,9 +2762,9 @@ Section view_acc.
     ⌜pctx_no_opened K1 ∧ pctx_no_opened K2⌝.
   Proof.
     apply bi.persistent_entails_r; [apply _|]. iIntros "V".
-    iDestruct (view_pctx_acc_gen K1 κ (ShrLty (pctx_plug K2 lt) κ') m PatLeaf
+    iDestruct (view_pctx_acc_gen K1 κ (ShrLty (pctx_plug K2 lt) κ') m segs PatLeaf
       (inl (PlaceIn (pctx_get K1 z))) z ζm q d g tid l (@[pctx_lft' K1 κ]) with "[] V")
-      as (dh gh) "((_ & _ & _ & %) & Vh & _)"; [solve_lshape|by rewrite prfn_pmeta_inl|iApply guards_refl|].
+      as (dh gh segsh) "((_ & _ & _ & % & _) & Vh & _)"; [solve_lshape|by rewrite prfn_pmeta_inl|iApply guards_refl|].
     iDestruct "Vh" as "[_ %Hvin]". iPureIntro. split; [done|].
     simpl in Hvin. apply lty_vin_plug in Hvin as (Hvin & _). by eapply pctx_vin_no_opened.
   Qed.
@@ -2779,7 +2782,7 @@ Section view_acc.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm]. intros Hsz Hlsh.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH| |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|
-      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in HK, Hsw, Htm, Hsz, κ, lt, m, p, r, Hlsh, x, q, d, g, l |- *;
+      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in HK, Hsw, Htm, Hsz, κ, lt, m, segs, p, r, Hlsh, x, q, d, g, l |- *;
       simpl; simpl in HK, Hsw, Htm; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros (Hl) "V"; try by iDestruct "V" as "[]".
     - iPureIntro. intros _. by rewrite syn_vbsize_sized in Hl.
     - destruct Htm as [Htp Htm].
@@ -2859,12 +2862,12 @@ Section view_acc.
         apply finite.elem_of_enum. }
       apply elem_of_list_lookup in Hin as [k Hk].
       (* The view of the field [i], among the views of the valid fields. *)
-      iAssert (lty_view (pctx_plug K lt) κ m segs (pctx_pat K p) (pctx_rfn K y ζm (fcode i ++ q) r)
-        d g tid (l +ₗ union_offset UL 𝔄l i))%I with "[V]" as "Vi".
-      { rewrite /view_union. iDestruct "V" as (Hpc X fbs Hf) "(_ & _ & Vs)".
+      iAssert (∃ s, lty_view (pctx_plug K lt) κ m s (pctx_pat K p) (pctx_rfn K y ζm (fcode i ++ q) r)
+        d g tid (l +ₗ union_offset UL 𝔄l i))%I with "[V]" as (s) "Vi".
+      { rewrite /view_union. iDestruct "V" as (Hpc X fbs bπ Hf) "(_ & _ & Vs)".
         iDestruct (big_sepL_delete with "Vs") as "[Vi _]"; [exact Hk|].
-        by iEval (rewrite hmap_hlookup hlookup_hlist_set (pset_lookup (F:=λ 𝔅, option (prfn 𝔅))) /= Hpi)
-          in "Vi". }
+        iEval (rewrite hmap_hlookup hlookup_hlist_set (pset_lookup (F:=λ 𝔅, option (prfn 𝔅))) /= Hpi)
+          in "Vi". by iExists _. }
       iIntros ([_ Hin]). iDestruct (IH with "Vi") as %H; [done..|]. iPureIntro. by apply H.
     - rewrite /asarray_node. destruct (decide (length x = ka)) as [Hl'|Hl']; last first.
       { rewrite /arr_rfn decide_False //. iDestruct "V" as "[[_ %H] _]". iExFalso. iPureIntro. apply Hl'.
@@ -3898,13 +3901,13 @@ Section vcleaf.
         vcleaf_vstmt κ lt) lts).
   Proof.
     apply lty_vcleaf_comb.
-    - intros 𝔄 ty m y ζm q d g tid l Hs _. have ? : Sized 𝔄 := Hs.
+    - intros 𝔄 ty m segs y ζm q d g tid l Hs _. have ? : Sized 𝔄 := Hs.
       rewrite node_view_sized. iIntros "V".
-      iDestruct (lty_rleaf_shared _ ty static κ m y d g tid l with "V") as "[$ #S]";
+      iDestruct (lty_rleaf_shared _ ty static κ m segs y d g tid l with "V") as "[$ #S]";
         [constructor|done|]. iSplit; [done|]. iPureIntro. intros n π. by rewrite /= prfn_bmask_inl.
-    - intros 𝔄 lt β Hsh m y ζm q d g tid l Hs _. have ? : Sized 𝔄 := Hs.
+    - intros 𝔄 lt β Hsh m segs y ζm q d g tid l Hs _. have ? : Sized 𝔄 := Hs.
       rewrite node_view_sized. destruct (lty_ofty_case lt) as [[ty ->]|Hn].
-      { iIntros "V". iDestruct (lty_rleaf_shared _ ty β κ m y d g tid l with "V") as "[$ #S]";
+      { iIntros "V". iDestruct (lty_rleaf_shared _ ty β κ m segs y d g tid l with "V") as "[$ #S]";
           [by constructor|done|]. iSplit; [done|]. iPureIntro. intros n π. by rewrite /= prfn_bmask_inl. }
       (* A shared-blocked compound place: its view is its shared view. *)
       have He : ∀ 𝔅, 𝔄 = sliceₛ 𝔅 → syn_sized 𝔅 by intros ? ->; apply syn_sized_slice in Hs.
@@ -3912,13 +3915,13 @@ Section vcleaf.
       have Hm := prfn_sval_bmask _ _ _ _ Hy'.
       rewrite (lty_rfn_sval_exact lt Hsh (or_introl Hs) He _ _ _ _ Hy'). iSplit; [done|].
       iPureIntro. intros n π. exact (prfn_sval_bmask _ _ n π Hy').
-    - intros 𝔄l Ly lts Hnz _ IH m y ζm q d g tid l _ Hv.
+    - intros 𝔄l Ly lts Hnz _ IH m segs y ζm q d g tid l _ Hv.
       have Hmk : pforall (λ _ r, ∀ n π, prfn_bmask r n π = replicate n None) (fields_rfn ζm q lts 0 y) →
         ∀ n π, prfn_bmask (lty_rfn (GStructLty Ly false lts) y ζm q) n π = replicate n None.
       { intros H n π. rewrite lty_rfn_struct. by apply struct_bmask_none. }
       rewrite lty_rfn_struct /=. iIntros "[Fs #Pd]".
       have Hb := struct_fields_bounds Ly 𝔄l.
-      iDestruct (IH m with "Fs") as "[$ [#Vs %Hm]]";
+      iDestruct (IH m segs with "Fs") as "[$ [#Vs %Hm]]";
         [done|apply length_struct_offsets| |].
       { intros k o 𝔅 Ho H𝔅. apply (ptr_valid_range_shift _ _ _ _ Hv).
         have Hf : struct_fields Ly 𝔄l !! k = Some (o, syn_mty 𝔅).
@@ -3931,7 +3934,7 @@ Section vcleaf.
         iApply llftl_incl_glb; [iApply llftl_intersect_incl_l|iApply llftl_intersect_incl_r].
       + iSplit; [done|]. iDestruct "Pd" as (bs) "Pd". iExists bs.
         iApply (guards_transitive_right with "[] Pd"). iApply llftl_intersect_incl_l.
-    - intros 𝔄 n ? ty lt Hnz Hfold Hs IH m y ζm q d g tid l _ Hv.
+    - intros 𝔄 n ? ty lt Hnz Hfold Hs IH m segs y ζm q d g tid l _ Hv.
       have Hsh := slty_vcleaf_sshape _ Hs. rewrite syn_bsize_array in Hv.
       have Hmk : rfn_snone (lty_rfn lt (array_to_list y) ζm (fcode 0 ++ q)) →
         ∀ n' π, prfn_bmask (lty_rfn (AsSliceLty n ty lt) y ζm q) n' π = replicate n' None.
@@ -3941,21 +3944,21 @@ Section vcleaf.
       rewrite /= /view_asslice parray_to_list_set;
         [|by rewrite length_lty_rfn_sshape // length_array_to_list].
       rewrite -(lty_rfn_sshape lt) //. iIntros "[V #Gp]".
-      iDestruct (IH m with "V") as "[$ [#N %Hm]]"; [by intros ? [= <-]|by rewrite /= length_array_to_list|].
+      iDestruct (IH m segs with "V") as "[$ [#N %Hm]]"; [by intros ? [= <-]|by rewrite /= length_array_to_list|].
       iFrame "Gp". iSplit; [|iPureIntro; exact (Hmk Hm)]. iModIntro. rewrite /= Hfold.
       iApply (shr_view_array_of_slice_view_pad with "[] [N]"); [done|done| |].
       + iApply (guards_transitive_right with "[] Gp"). iApply llftl_intersect_incl_l.
       + iApply "N"; iPureIntro; [done|done].
     - (* A box: the guard of its pointer cell, the facts of its pointee's location and the
          shared view of its pointee give its shared view. *)
-      intros 𝔄 n lt Hz _ IH m y ζm q d g tid l _ Hv. have ? : Sized 𝔄 := Hz.
+      intros 𝔄 n lt Hz _ IH m segs y ζm q d g tid l _ Hv. have ? : Sized 𝔄 := Hz.
       destruct y as [[l' bs] y0]. cbn [lty_view lty_pat lty_rfn pat_own lty_fold lty_rlft].
       rewrite /view_own. iIntros "(#Gp & %Hd & %Hok & #Vp & %Hbl & V)".
       have Hpm0 : prfn_pmeta (lty_rfn lt y0 ζm (false :: q)) = syn_pmeta y0
         by apply prfn_pmeta_syn_sized.
       have Hok' := proj1 (oroot_ok_pmeta l' y0 _ Hpm0) Hok.
       have Hv' : ptr_valid_range l' (syn_bsize 𝔄) by rewrite -(syn_vbsize_sized y0); [apply Hok'|done].
-      iDestruct (IH (m + 1) y0 ζm (false :: q) (pred d) g tid l' with "V") as "[V [#N _]]"; [done..|].
+      iDestruct (IH (m + 1) [] y0 ζm (false :: q) (pred d) g tid l' with "V") as "[V [#N _]]"; [done..|].
       iSplitL "V".
       { by iFrame "Gp Vp V". }
       iSplit; [|done].
@@ -3974,14 +3977,14 @@ Section vcleaf.
     - (* A box with a slice pointee: as a box with a sized pointee; the shared view of the
          pointee is that of the slice of its elements, at the facts of the box
          ([node_view_box_pointee]). *)
-      intros 𝔄 n lt Hnz Hs IH m y ζm q d g tid l _ Hv.
+      intros 𝔄 n lt Hnz Hs IH m segs y ζm q d g tid l _ Hv.
       have Hsh := slty_vcleaf_sshape _ Hs.
       destruct y as [[l' bs] y0]. cbn [lty_view lty_pat lty_rfn pat_own lty_fold lty_rlft].
       rewrite /view_own. iIntros "(#Gp & %Hd & %Hok & #Vp & %Hbl & V)".
       have Hpm0 : prfn_pmeta (lty_rfn lt y0 ζm (false :: q)) = syn_pmeta y0
         by apply lty_rfn_pmeta, lty_sshape_pmok.
       have Hok' : oroot_ok l' y0 := proj1 (oroot_ok_pmeta l' y0 _ Hpm0) Hok.
-      iDestruct (IH (m + 1) y0 ζm (false :: q) (pred d) g tid l' with "V") as "[V [#N _]]";
+      iDestruct (IH (m + 1) [] y0 ζm (false :: q) (pred d) g tid l' with "V") as "[V [#N _]]";
         [by intros ? [= <-]|by destruct Hok'|].
       iSplitL "V".
       { by iFrame "Gp Vp V". }
@@ -4002,7 +4005,7 @@ Section vcleaf.
         iNext. by iFrame "Pt Shr".
     - (* An enum at a variant: the guard of the rest of its bytes and the shared view of its
          payload give its shared view. *)
-      intros 𝔄l EL tyl i lt Hnz _ IH m y ζm q d g tid l Hs Hv.
+      intros 𝔄l EL tyl i lt Hnz _ IH m segs y ζm q d g tid l Hs Hv.
       have Hzi := Hnz. have ? : Sized (𝔄l !!ₗ i) := Hzi.
       have ? : Sized (enumₛ EL 𝔄l) := Hs.
       cbn [lty_view lty_pat lty_rfn lty_fold lty_rlft pat_sum].
@@ -4011,7 +4014,7 @@ Section vcleaf.
       have Hy' := psum_proj_Some _ _ _ Hy. subst y.
       rewrite view_sum_prfn_sum.
       iIntros "[#R V]".
-      iDestruct (IH m y0 ζm (false :: q) d g tid (l +ₗ enum_offset EL 𝔄l i) with "V") as "[$ [#N %Hm]]";
+      iDestruct (IH m segs y0 ζm (false :: q) d g tid (l +ₗ enum_offset EL 𝔄l i) with "V") as "[$ [#N %Hm]]";
         [done| |].
       { apply (ptr_valid_range_shift _ _ _ _ Hv). rewrite syn_bsize_enum. apply enum_offset_bound. }
       iSplit; [done|]. iSplit.
@@ -4027,7 +4030,7 @@ Section vcleaf.
          value, and its guard gives the move rights of its cells (apart from the other
          fields). Together they give the guard of the bytes of the union
          ([bytes_frz_g_union_fold_all]). *)
-      intros 𝔄l UL tyl lts Hu IH m y ζm q d g tid l _ Hv.
+      intros 𝔄l UL tyl lts Hu IH m segs y ζm q d g tid l _ Hv.
       destruct (proj2 (proj2 (proj2 vcleaf_facts_gen)) _ _ Hu) as (Hex & Hkn & Hlb).
       rewrite HForall_hlookup_iff in IH.
       set κu := foldr (λ κ κ', κ ⊓ κ') static
@@ -4052,11 +4055,11 @@ Section vcleaf.
       have Hsome : ∀ j, is_Some (ys -!! j) ↔ is_Some (lts +!! j).
       { intros j. move: (proj1 (upat_p_eq _ _) Hpx j). done. }
       cbn [lty_view]. rewrite /view_union.
-      iIntros "(%Hpc & %X & %fbs & %Hf & #Gu & #GB & Vs)".
+      iIntros "(%Hpc & %X & %fbs & %bπu & %Hf & #Gu & #GB & Vs)".
       (* The views of the valid fields give their shared views. *)
       iAssert ([∗ list] j ∈ finite.fin_enum (length 𝔄l),
           uvchild (hmap (λ _ ol, match ol with Some lt => Some (lty_view lt κ m) | None => None end)
-            lts +!! j) (pat_nth (pat_sum (lty_pat (UnionLty UL tyl lts))) j) (rs -!! j) d g tid
+            lts +!! j) ((l, union_chs UL 𝔄l, bπu) :: segs) (pat_nth (pat_sum (lty_pat (UnionLty UL tyl lts))) j) (rs -!! j) d g tid
             (l +ₗ union_offset UL 𝔄l j) ∗
           □ match lts +!! j, ys -!! j with
             | Some lt, Some yj => node_view (κ ⊓ lty_rlft lt) (lty_fold lt) yj d g tid
@@ -4102,13 +4105,13 @@ Section vcleaf.
         move: Hr. rewrite /rs uentries_rfn_lookup.
         destruct (lts +!! j) as [lt|]; [|done]. destruct (ys -!! j) as [yj|]; [|done].
         iIntros ([= <-]). by iDestruct "Nj" as "[_ %Hm]". }
-      destruct Hpin as (bπ & _ & Hbc & Hba).
+      destruct Hpin as (_ & Hbc & Hba).
       have Hrc : union_fchunks UL 𝔄l fbs = rc.
-      { rewrite (_: fbs = bπ inhabitant); [|apply list_eq=> k; symmetry; by apply Hba, HX].
+      { rewrite (_: fbs = bπu inhabitant); [|apply list_eq=> k; symmetry; by apply Hba, HX].
         rewrite Hbc /prfn_uchunks. apply popt_fold_offset_id.
         intros j a acc Ha. rewrite (Hmk j a Ha). apply uover_none. }
       iSplitL "Vs".
-      { iSplit; [done|]. iExists X, fbs. iSplit; [iPureIntro; exact Hf0|]. by iFrame "Gu GB Vs". }
+      { iSplit; [done|]. iExists X, fbs, bπu. iSplit; [iPureIntro; exact Hf0|]. by iFrame "Gu GB Vs". }
       iSplit; last first.
       { iPureIntro. intros n π. apply prfn_bmask_union_none. intros j a Ha. by apply (Hmk j a). }
       have Hκu : ⊢ κ ⊓ κu ⊑ κ ⊓ ults_blft lts.
@@ -4263,19 +4266,19 @@ Section vcleaf.
           { iApply (foldr_inter_incl _ _ (fin_to_nat j)). by rewrite hcmap_lookup Hj. }
           iApply (ty_shr_depth_mono with "Shr'"); lia.
         * destruct (proj1 (Hsome j) (mk_is_Some _ _ Hy)) as [? Hc]. by rewrite Hj in Hc.
-    - intros m ζm q j ys offsets d g tid l _ _ _. iIntros "$". iSplit; [done|]. by iPureIntro.
-    - intros 𝔄 𝔄l lt lts Hl IH Hls IHs m ζm q j ys offsets d g tid l Hs Hlen Hv.
+    - intros m segs ζm q j ys offsets d g tid l _ _ _. iIntros "$". iSplit; [done|]. by iPureIntro.
+    - intros 𝔄 𝔄l lt lts Hl IH Hls IHs m segs ζm q j ys offsets d g tid l Hs Hlen Hv.
       move: Hs => /andb_True [Hs1 Hs2]. destruct offsets as [|o offsets]; [done|]. simpl in Hlen.
       have ? : Sized 𝔄 := Hs1.
-      iIntros "[F Fs]". iDestruct (IH m with "F") as "[$ [#V %Hm1]]"; [done|by apply (Hv 0%nat)|].
-      iDestruct (IHs m with "Fs") as "[$ [#Vs %Hm2]]"; [done|lia|by intros k; apply (Hv (S k))|].
+      iIntros "[F Fs]". iDestruct (IH m segs with "F") as "[$ [#V %Hm1]]"; [done|by apply (Hv 0%nat)|].
+      iDestruct (IHs m segs with "Fs") as "[$ [#Vs %Hm2]]"; [done|lia|by intros k; apply (Hv (S k))|].
       iSplit; [|iPureIntro; by split]. iModIntro. rewrite /= node_view_sized. iSplit.
       + iApply (shr_view_lft_mono with "[] V"). iApply llftl_incl_glb; [iApply llftl_intersect_incl_l|].
         iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|iApply llftl_intersect_incl_l].
       + iApply (fields_shr_view_lft_mono with "[] Vs").
         iApply llftl_incl_glb; [iApply llftl_intersect_incl_l|].
         iApply llftl_incl_trans; [iApply llftl_intersect_incl_r|iApply llftl_intersect_incl_r].
-    - intros 𝔄 n lt Hl IH m ys ζm q d g tid l Hnz Hv.
+    - intros 𝔄 n lt Hl IH m segs ys ζm q d g tid l Hnz Hv.
       have Hz := Hnz 𝔄 eq_refl. have ? : Sized 𝔄 by done.
       cbn [lty_view]. rewrite (array_node_rfn n lt (lty_view lt κ m segs) ys ζm q). iIntros "[%Hn V]".
       iAssert ([∗ list] j ↦ y ∈ ys, lty_view lt κ m segs (lty_pat lt) (lty_rfn lt y ζm (fcode j ++ q)) d g tid
@@ -4283,7 +4286,7 @@ Section vcleaf.
         (l +ₗ (j * syn_bsize 𝔄)%nat) ∗
         ⌜∀ n π, prfn_bmask (lty_rfn lt y ζm (fcode j ++ q)) n π = replicate n None⌝))%I with "[V]" as "V".
       { iApply (big_sepL_impl with "V"). iIntros "!>" (j y Hj) "V".
-        iDestruct (IH m with "V") as "[$ [#N %Hm]]"; [done| |rewrite node_view_sized; by iFrame "N"].
+        iDestruct (IH m segs with "V") as "[$ [#N %Hm]]"; [done| |rewrite node_view_sized; by iFrame "N"].
         apply (ptr_valid_range_shift _ _ _ _ Hv). have Hlt := lookup_lt_Some _ _ _ Hj.
         etrans; [|exact (Nat.mul_le_mono_r _ _ (syn_bsize 𝔄) Hlt)]. rewrite Nat.mul_succ_l. lia. }
       rewrite big_sepL_sep. iDestruct "V" as "[$ V]". rewrite big_sepL_sep. iDestruct "V" as "[#V %Hm]".
@@ -4294,14 +4297,14 @@ Section vcleaf.
         * apply Forall_lookup=> j r. rewrite list_lookup_imap take_ge; [|lia].
           intros (y & Hy & ->)%fmap_Some. by apply (Hm j y Hy).
         * rewrite drop_ge; [|lia]. constructor.
-    - intros 𝔄 l0 r0 px Hlr Hl IH1 Hr IH2 m ys ζm q d g tid l Hnz Hv.
+    - intros 𝔄 l0 r0 px Hlr Hl IH1 Hr IH2 m segs ys ζm q d g tid l Hnz Hv.
       have Hz := Hnz 𝔄 eq_refl. have ? : Sized 𝔄 by done.
       have Hs1 := slty_vcleaf_sshape _ Hl. have Hs2 := slty_vcleaf_sshape _ Hr.
       cbn [lty_view]. rewrite (concat_node_rfn l0 r0 px _ _ ys ζm q) //.
       iIntros "(%Hpx & V1 & V2)". destruct Hpx as [Hok Hk]. rewrite /= in Hv.
-      iDestruct (IH1 m with "V1") as "[$ [#N1 %Hm1]]"; [done| |].
+      iDestruct (IH1 m segs with "V1") as "[$ [#N1 %Hm1]]"; [done| |].
       { apply (ptr_valid_range_le _ _ _ Hv). rewrite /= length_take. apply Nat.mul_le_mono_r. lia. }
-      iDestruct (IH2 m with "V2") as "[$ [#N2 %Hm2]]"; [done| |].
+      iDestruct (IH2 m segs with "V2") as "[$ [#N2 %Hm2]]"; [done| |].
       { apply (ptr_valid_range_shift _ _ _ _ Hv). rewrite /= length_drop.
         rewrite -Nat.mul_add_distr_r (Nat.add_comm (px_len px (length ys))) Nat.sub_add //. }
       iSplit; [done|]. iSplit.
@@ -4641,7 +4644,7 @@ Section unblock.
     rename select (PctxSwf K) into HW. destruct HW as [Hsw Htm]. intros Hlsh Hpr.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH| |𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|
-      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in HK, Hsw, Htm, κ, lt, m, p, r, Hlsh, Hpr, x, q, d, g, l |- *;
+      𝔅 𝔄s n Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s ltS0 pxS wS K IH] in HK, Hsw, Htm, κ, lt, m, segs, p, r, Hlsh, Hpr, x, q, d, g, l |- *;
       simpl; simpl in HK, Hsw, Htm, Hpr; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done; iIntros "V"; try by iDestruct "V" as "[]".
     - done.
     - destruct Htm as [Htp Htm].
@@ -4699,12 +4702,12 @@ Section unblock.
       { change (finite.fin_enum (length 𝔄l)) with (finite.enum (fin (length 𝔄l))).
         apply finite.elem_of_enum. }
       apply elem_of_list_lookup in Hin as [k Hk].
-      rewrite /view_union. iDestruct "V" as (Hpc X fbs (_ & _ & _ & Hvp & _ & _ & _)) "(_ & _ & Vs)".
+      rewrite /view_union. iDestruct "V" as (Hpc X fbs bπ (_ & _ & _ & Hvp & _ & _ & _)) "(_ & _ & Vs)".
       iDestruct (big_sepL_delete with "Vs") as "[Vi _]"; [exact Hk|].
       iEval (rewrite hmap_hlookup hlookup_hlist_set (pset_lookup (F:=λ 𝔅, option (prfn 𝔅))) /= Hpi)
         in "Vi".
       iDestruct (IH with "Vi") as %H; [done..|]. iPureIntro. split; [|done].
-      destruct Hvp as (bπ & _ & Hbc & _).
+      destruct Hvp as (_ & Hbc & _).
       pose proof (Hbc inhabitant) as Hb0. rewrite prfn_uchunks_map in Hb0.
       destruct (fchunks_shape _ _ _ _ Hb0) as [Hl0 _]. rewrite Hl0. done.
     - rewrite /asarray_node. destruct (decide (length x = ka)) as [Hl'|Hl']; last first.
@@ -4853,17 +4856,21 @@ Section unblock.
     set ζi := blk_lookup ζm q2.
     have Hr : lty_rfn (UniqBlocked ty α) w ζm q2 = inl (PlaceGhost w ζi) by rewrite /= Hlr.
     rewrite Hr.
+    rewrite lty_rfn_plug (_: lty_rfn (UniqBlocked ty α) (pctx_get K2 z) ζm (pctx_path K2 (false :: q0)) =
+      inl (PlaceGhost w ζi)) in Hvn; [|exact Hr].
     (* The facts of the regions of the referent, for its denotation after the unblock. *)
-    iDestruct (view_pctx_umsep K2 κ (UniqBlocked ty α) 0 (PatUniqBlocked α)
+    iDestruct (view_pctx_umsep K2 κ (UniqBlocked ty α) 0 [] (PatUniqBlocked α)
       (inl (PlaceGhost w ζi)) z ζm (false :: q0) with "V") as "[V %Hms2]"; [solve_lshape|].
-    iDestruct (bi.persistent_entails_r _ _ (view_pctx_dfits_pure K2 κ (UniqBlocked ty α) 0
+    have Hlsh2 : prfn_lshape (UniqBlocked ty α) (inl (PlaceGhost w ζi)) by solve_lshape.
+    have Hpm2 : prfn_pmeta (inl (PlaceGhost w ζi)) = syn_pmeta (pctx_get K2 z) by rewrite prfn_pmeta_inl.
+    iDestruct (bi.persistent_entails_r _ _ (view_pctx_dfits_pure K2 κ (UniqBlocked ty α) 0 []
       (PatUniqBlocked α) (inl (PlaceGhost w ζi)) z ζm (false :: q0) d' g' tid ly
-      ltac:(solve_lshape) (prfn_pmeta_inl (PlaceGhost w ζi))) with "V") as "[V %Hdf2]".
+      Hlsh2 Hpm2) with "V") as "[V %Hdf2]".
     iDestruct (view_pctx_no_opened K2 κ (UniqBlocked ty α) with "V") as "[V %Hno]";
       [solve_lshape|by rewrite prfn_pmeta_inl|].
     iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_slft K2 κ])%I as "#Hsl".
     { iApply (guards_transitive with "Hs"). by iApply pctx_lft'_slft. }
-    iDestruct (view_pctx_acc K2 κ (UniqBlocked ty α) 0 (PatUniqBlocked α)
+    iDestruct (view_pctx_acc K2 κ (UniqBlocked ty α) 0 [] (PatUniqBlocked α)
       (inl (PlaceGhost w ζi)) z ζm (false :: q0) d' g' tid ly (fractional.half γ1) with "Hs V") as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gs & Cl)";
       [solve_lshape|by rewrite prfn_pmeta_inl|].
     iEval (rewrite /= /view_leaf) in "Vh". iDestruct "Vh" as "[%Hvh [%bπ [_ Bor]]]".
@@ -4935,8 +4942,8 @@ Section unblock.
     (* The hole is closed with its new bytes, which are written into the unions above it. *)
     have Hzv : ptr_valid_range ly (syn_vbsize z).
     { have Hv := ty_vvalid_vbsize _ _ _ Hvn. erewrite syn_vbsize_pmeta; [exact Hv|].
-      rewrite -/(prfn_pmeta _) lty_rfn_plug pctx_rfn_rpmeta; try (by apply pctx_swf_c); try solve_tpmok.
-      symmetry. apply pctx_rpmeta_get. by rewrite /= /prfn_pmeta prfn_wit_inl. }
+      rewrite -/(prfn_pmeta _) ?lty_rfn_plug pctx_rfn_rpmeta; try (by apply pctx_swf_c); try solve_tpmok.
+      symmetry. apply pctx_rpmeta_get. by rewrite /= /prfn_pmeta prfn_wit_inl ?blk_rfn_wit. }
     have Hbok : hole_bok (UniqBlocked ty α) (OfTy ty) (inl (PlaceGhost w ζi)) (inl (PlaceIn x'))
         (syn_vbsize w) fbs.
     { destruct Hfb1 as [[Hlfb Hfv1] [HR1 _]]. split_and!; try done.
@@ -4956,7 +4963,8 @@ Section unblock.
     iDestruct ("Cl" $! (OfTy ty) PatLeaf (inl (PlaceIn x')) d1 g2 dn gn fbs []
       with "[%] [//] [//] [%] [%] [//] [%] [//] [%] [%] [//] Gfb GBf [Vh]") as "V'";
       [apply segs_change_refl|by left|by rewrite /prfn_pmeta !prfn_wit_inl|lia|
-       intros k b Hk; rewrite prfn_bmask_inl; apply place_ghostb_nconst; [done|exact (proj1 Hbok)]|
+       intros k0 b0 Hk0 Hall; apply (place_ghostb_nconst w ζi (length fbs) k0 b0 Hk0 (proj1 Hbok));
+         intros π; rewrite -prfn_bmask_inl; apply Hall|
        by rewrite /prfn_pmeta prfn_wit_inl|iIntros (sh); iApply (view_leaf_pat_segs with "Vh"); by intros|].
     set dr := d `max` (S dn + pctx_mode K 0). set gr := g `max` gn.
     have Hinb : pctx_in K2 (pctx_bset K2 z 0 fbs) by apply pctx_in_bset.
@@ -4998,7 +5006,7 @@ Section unblock.
         apply pctx_rfn_pmeta_change; [by apply pctx_swf_c|solve_tpmok|].
         by rewrite /prfn_pmeta !prfn_wit_inl. }
       iEval (rewrite -Hpmc) in "Pt". iFrame "Pt".
-      iSplit; [iPureIntro; erewrite ty_vvalid_pmeta; [exact Hvn|]; rewrite lty_rfn_plug; exact Hpmc|].
+      iSplit; [iPureIntro; erewrite ty_vvalid_pmeta; [exact Hvn|]; rewrite ?lty_rfn_plug; exact Hpmc|].
       iSplit; [iApply (vptr_ok_pmeta_wand with "Vr"); rewrite ?lty_rfn_plug; exact (eq_sym Hpmc)|].
       iApply bi.laterN_intro.
       iFrame "InclK". iSplitR.
@@ -5014,7 +5022,7 @@ Section unblock.
         rewrite H1. symmetry.
         have -> : fbs = PlaceGhostB w ζi π by rewrite -H3; exact (Hpin π).
         apply (pctx_rfn_den_unblock K2 z ζm (false :: q0) ζi x' π); [done|done|done|done| |done|].
-        - intros Hr. destruct (pctx_hfits_valid K2 z ζm (false :: q0) ly Hr Hin HK2s HK2t Hzv)
+        - intros Hrg. destruct (pctx_hfits_valid K2 z ζm (false :: q0) ly Hrg Hin HK2s HK2t Hzv)
             as (Hf & _ & Hs). by eexists.
         - by rewrite H2. }
       iExists dn, gn. iSplit.
@@ -5032,9 +5040,13 @@ Section unblock.
        do not change, they are those of the segments of the unions above it. *)
     have Hr : lty_rfn (UniqBlocked ty α) w ζm q2 = inl (PlaceIn w) by rewrite /= Hlr.
     rewrite Hr Hlr.
+    rewrite lty_rfn_plug (_: lty_rfn (UniqBlocked ty α) (pctx_get K2 z) ζm (pctx_path K2 (false :: q0)) =
+      inl (PlaceIn w)) in Hvn; [|exact Hr].
+    iDestruct (view_pctx_no_opened K2 κ (UniqBlocked ty α) with "V") as "[V %Hno]";
+      [solve_lshape|by rewrite prfn_pmeta_inl|].
     iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_slft K2 κ])%I as "#Hsl".
     { iApply (guards_transitive with "Hs"). by iApply pctx_lft'_slft. }
-    iDestruct (view_pctx_acc K2 κ (UniqBlocked ty α) 0 (PatUniqBlocked α)
+    iDestruct (view_pctx_acc K2 κ (UniqBlocked ty α) 0 [] (PatUniqBlocked α)
       (inl (PlaceIn w)) z ζm (false :: q0) d' g' tid ly (fractional.half γ1) with "Hs V")
       as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gs & Cl)";
       [solve_lshape|by rewrite prfn_pmeta_inl|].
@@ -5076,7 +5088,7 @@ Section unblock.
     iMod ("Close" $! (vbytes_frz ty lh w fbs ∗ ▷^m2 ty_gho_own ty w d1 g1 tid)%I
       with "[Pt1 Gho1]") as "[Bor H1]".
     { iSplitR "Pt1 Gho1"; [|iNext; iFrame "Pt1"; by iApply bi.laterN_intro].
-      iIntros "!> [Pt Gho] !> !>". iFrame "Ob Mo". iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
+      iIntros "!> [Pt Gho] !> !>". iFrame "Ob Mo". repeat (iSplit; [done|]).
       iIntros "_ !>".
       iExists fv, fbs. iSplitL "Pt".
       { rewrite (rfbytes_at_vbytes_frz _ _ _ w); [|done]. by iFrame "Pt". }
@@ -5112,21 +5124,20 @@ Section unblock.
     (* The hole is closed without a write: its bytes are those of the unions above it. *)
     have Hzv : ptr_valid_range ly (syn_vbsize z).
     { have Hv := ty_vvalid_vbsize _ _ _ Hvn. erewrite syn_vbsize_pmeta; [exact Hv|].
-      rewrite -/(prfn_pmeta _) lty_rfn_plug pctx_rfn_rpmeta; try (by apply pctx_swf_c); try solve_tpmok.
-      symmetry. apply pctx_rpmeta_get. by rewrite /= /prfn_pmeta prfn_wit_inl. }
+      rewrite -/(prfn_pmeta _) ?lty_rfn_plug pctx_rfn_rpmeta; try (by apply pctx_swf_c); try solve_tpmok.
+      symmetry. apply pctx_rpmeta_get. by rewrite /= /prfn_pmeta prfn_wit_inl ?blk_rfn_wit. }
     have Hiok : hole_iok (UniqBlocked ty α) (OfTy ty) (inl (PlaceIn w)) (inl (PlaceIn w))
         (syn_vbsize w) fbs.
     { destruct Hfb1 as [[Hlfb Hfv1] [HR1 _]]. split_and!; try done;
         try (intros n' π; by rewrite prfn_bmask_inl).
-      - destruct Hfv1 as (fv' & _ & Hrep). rewrite -ty_vmty_eq in Hrep.
-        rewrite Hlfb /ty_vsize -ty_vmty_eq -(syn_vbsize_vmty R1 w fbs (fv_top fv')) //.
-        apply syn_vbsize_pmeta. by rewrite Hpmx.
-      - intros Hs j Hj. apply elem_of_seq in Hj. rewrite syn_vbsize_sized //. lia.
-      - intros Hs Hn. rewrite syn_nocellv_sized // in Hn. destruct Hfv1 as (fv' & Hfv' & Hrep).
-        rewrite -ty_fval_eq syn_fval_nocell // in Hfv'.
-        apply fmap_Some_1 in Hfv' as (v & _ & ->). rewrite fv_top_lift in Hrep.
-        destruct (frepr_lift _ _ _ _ Hrep) as (bs & -> & _).
-        apply fbs_plain_fmap. }
+      all: try (intros Hs j Hj; apply elem_of_seq in Hj; rewrite syn_vbsize_sized //; lia).
+      all: try (intros Hs Hn; rewrite syn_nocellv_sized // in Hn; destruct Hfv1 as (fv' & Hfv' & Hrep);
+        rewrite -ty_fval_eq syn_fval_nocell // in Hfv';
+        apply fmap_Some_1 in Hfv' as (v & _ & ->); rewrite fv_top_lift in Hrep;
+        destruct (frepr_lift _ _ _ _ Hrep) as (bs & -> & _); by apply fbs_plain_fmap).
+      all: destruct Hfv1 as (fv' & _ & Hrep); rewrite -ty_vmty_eq in Hrep;
+        rewrite Hlfb /ty_vsize -ty_vmty_eq -(syn_vbsize_vmty R1 w fbs (fv_top fv')) //;
+        apply syn_vbsize_pmeta; by rewrite Hpmx. }
     iDestruct "Cl" as "[_ [_ Cl]]".
     iDestruct ("Cl" $! (OfTy ty) PatLeaf (inl (PlaceIn w)) d1 g2 dn gn fbs
       with "[//] [//] [%] [%] [//] [%] [//] [//] [%] [%] [//] Gfb GBf Vh") as "V'";
@@ -5163,7 +5174,7 @@ Section unblock.
       { rewrite !prfn_pmeta_sized; [|apply sized..].
         iApply (vroot_bframe_depth_mono with "Rest"); lia. }
       rewrite /= /res_bnodeb /= (lty_fold_plug_eq' K2 (OfTy ty) (UniqBlocked ty α)) //.
-      rewrite lty_rfn_plug pctx_get_set // pctx_rfn_set // Hzs.
+      rewrite lty_rfn_plug pctx_get_set // pctx_rfn_set // ?Hzs.
       iFrame "Pt".
       iSplit; [iPureIntro; exact Hvn|].
       iSplit; [iExact "Vr"|].
@@ -5176,7 +5187,7 @@ Section unblock.
       by rewrite lty_pat_plug. }
     iApply (proph_obs_impl with "Obs'")=> π Hf.
     rewrite /= pctx_get_set // /y' uniq_bor_current_set pctx_get_set; [|done].
-    rewrite -/w -/q2 Hlr /=. split_and!; done.
+    split_and!; done.
   Qed.
 
 End unblock.

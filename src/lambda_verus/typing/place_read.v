@@ -1483,10 +1483,10 @@ Section read_acc.
       have Hl' := pctx_rleaf_noshr K lt ty κs HK Hl.
       have ? : Sized ℭ by apply nocell_sized; exact (copy_nocell ty).
       iDestruct (view_pctx_no_opened K κ lt with "V") as "[V %Hno]"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|].
-      iDestruct (view_pctx_valid K κ lt m (lty_pat lt) _ z ζm q d g tid l with "V")
+      iDestruct (view_pctx_valid K κ lt m _ (lty_pat lt) _ z ζm q d g tid l with "V")
         as "[V %Hval]"; [apply sized|solve_lshape|done|].
-      iDestruct (view_pctx_acc K κ lt m (lty_pat lt) _ z ζm q d g tid l G with "Gs1 V")
-        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
+      iDestruct (view_pctx_acc K κ lt m _ (lty_pat lt) _ z ζm q d g tid l G with "Gs1 V")
+        as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
       set rh := lty_rfn lt (pctx_get K z) ζm (pctx_path K q).
       iAssert (lty_view lt (pctx_slft K κ) (pctx_hmode K m) segsh (lty_pat lt) rh dh gh tid
           (pctx_thin_ptr K (lty_size lt) z l) ∗
@@ -1522,9 +1522,9 @@ Section read_acc.
       cbn [pctx_plug pctx_pat pctx_rfn pctx_get pctx_lft'].
       iDestruct (view_pctx_shr_no_opened with "V") as "[V [%Hno1 %Hno2]]".
       rewrite (pctx_lft'_slft_noshr K1) //.
-      iDestruct (view_pctx_acc K1 κ (ShrLty (pctx_plug K2 lt) κ') m PatLeaf
+      iDestruct (view_pctx_acc K1 κ (ShrLty (pctx_plug K2 lt) κ') m _ PatLeaf
         (inl (PlaceIn (pctx_get K1 z))) z ζm q d g tid l G with "[] V")
-        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|by rewrite prfn_pmeta_inl|..].
+        as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gp & [Cl _])"; [solve_lshape|by rewrite prfn_pmeta_inl|..].
       { iApply (guards_transitive with "Gs1"). rewrite (pctx_lft'_slft_noshr K1) //.
         iApply llftl_incl_trans; [by iApply pctx_lft'_incl|]. iApply llftl_intersect_incl_l. }
       set y := pctx_get K1 z. set κh := pctx_slft K1 κ.
@@ -1574,8 +1574,8 @@ Section read_acc.
     - (* A resolved unique borrow in a view: its view is empty. *)
       have ? : PctxNoShr K1 := pctx_owned_noshr K1 HK1. have ? : PctxSwf K1 := conj Hsw Htm.
       rewrite /V pctx_plug_app pctx_pat_app pctx_rfn_app.
-      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 lt) κ') m _ _ _ _ _ _ _ _ _ _ with "[] V")
-        as (dh gh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
+      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 lt) κ') m _ _ _ _ _ _ _ _ _ _ _ with "[] V")
+        as (dh gh segsh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
       iApply guards_refl.
   Qed.
 
@@ -1636,7 +1636,7 @@ Section read_acc.
     iMod (lc_fupd_elim_laterN with "£m N") as "(#Incl & #Up & %d' & %g' & %Hle' & V)".
     rewrite lty_pat_plug.
     have ?: pctx_depth K1 d ≤ d by (rewrite pctx_depth_sub; lia).
-    iApply (wp_view_racc _ K2 κ lt ty κs 0 z ζm (false :: q0) d' g' tid ly D G
+    iApply (wp_view_racc _ K2 κ lt ty κs 0 [] z ζm (false :: q0) d' g' tid ly D G
       (ptr_bcellb bkh lK ly PMThin tπh ∗
         vroot_bframe K1 (lty_size lt1) _ x₀ ζm _ tπh _ bkh bs0 d g tid l)%I
       with "Hs G £ V [Pt Rest]"); [done|done|by eapply (pctx_mok_res_of_wf (GPOwn b n K1))|exact Hl'|lia|lia| |..].
@@ -1697,7 +1697,7 @@ Section read_acc.
     rewrite lty_pat_plug.
     iDestruct (lc_weaken (view_cred D) with "£") as "£";
       [rewrite /advance_credits /view_cred; nia|].
-    iApply (wp_view_racc _ K2 κ lt ty κs 0 z ζm [] d' g' tid lx D G
+    iApply (wp_view_racc _ K2 κ lt ty κs 0 [] z ζm [] d' g' tid lx D G
       True%I with "Alv G £ V [] [-]"); [done|done|by eapply (pctx_mok_res_of_wf PHole)|exact Hl|lia|lia| |..].
     { have ? : Sized 𝔅 by exact Hs𝔅. rewrite syn_vbsize_sized; [|exact Hs𝔅].
       by rewrite ty_vvalid_sized_syn in Hvrr. }

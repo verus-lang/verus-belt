@@ -374,7 +374,7 @@ Section view_laws.
   Proof. intros H. apply (inj (shift_thin_ptr l)) in H. lia. Qed.
 
   Lemma segs_tree_nil l bπ : segs_tree [] l bπ.
-  Proof. intros π ls F Hin. by apply elem_of_nil in Hin. Qed.
+  Proof. intros π ls chs F Hin. by apply elem_of_nil in Hin. Qed.
 
   (** The segments over a place are over its parts at their offsets. *)
   Lemma segs_tree_slice segs l bπ (o: nat) (tπ: proph btree) :
@@ -480,7 +480,7 @@ Section view_laws.
     intros π ls' chs' F' Hin.
     apply elem_of_list_lookup in Hin as [j Hj].
     destruct (Forall2_lookup_r _ _ _ _ _ Hc Hj) as ([[ls chs] F] & Hj0 & Hls & HF).
-    simpl in Hls, HF. injection Hls as -> ->.
+    simpl in Hls, HF. injection Hls as <- <-.
     destruct (Ha π ls chs F) as (k & Hl & _); [by eapply elem_of_list_lookup_2|].
     exists k. split; [done|]. intros i b Hb Hr.
     apply (HF (k + i)%nat b Hr). intros π'.

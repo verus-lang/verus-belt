@@ -14,7 +14,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun on `slice-unfold-wip`; the segment refactor of `lty_view` (orchestrator decision (a) in full) is in progress: `ltype.v`, `place_res_view.v` done, `place_res_ops.v` and after not started (see "Stage 4: state, fourth round") |
+| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; the segment refactor of `lty_view` (orchestrator decision (a)) is done (clean `vos` + `vok`, `slice-unfold` advanced; see "Stage 4: state, fifth round"); next: D4, column unblock, D6 (a), absorb, column freeze, receipts, examples |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | not started; before stage 5 |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
 | 6 | boxes in elements | not started |
@@ -647,6 +647,74 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
 
+### Stage 4: state, fifth round (2026-12-28; on `slice-unfold-wip`): the segment refactor, continued
+
+**Changes of the design of the fourth round (internal; no printed change):**
+- **Segments carry the chunks of their union**: `byte_segments := list (thin_ptr * list (nat *
+  nat) * proph (list fbyte))`; a union pushes `(l, union_chs UL 𝔅l, bπ)`. `segs_agree` and
+  `segs_change` only constrain the bytes in the chunks (`in_ranges chs k`). Reason: in a view the
+  byte state `bπ` of a union is tied to the memory bytes `fbs` outside `X` and to the chunks
+  `rc` (overlaid with the masks of the fields) only in its chunks. The write closer (closer 2)
+  needs the old bytes of the hole in `bπ` to be not constant; this holds in the chunks (the
+  chunk equation of `union_vpin_at`, `union_msep`: only the field of the hole has a mask there,
+  `union_vpin_at_mask`, and the mask of a prophetic hole is not constant, `hole_nconst`), but not
+  at bytes outside the chunks (padding of a field), where `bπ` may be constant. The closer
+  without a write (closer 3) then rebuilds the union at `bπ'' := list_inserts o fb bπ`, which
+  agrees with `bπ` in the chunks (by `segs_agree` of the hole), so the children move by
+  `lty_view_segs_change`.
+- **Closer 3 has the premise `pctx_uiok K`** (new fixpoint, `place_res_ops.v`): a union of the path
+  whose field on the path may embed cells (`¬ syn_nocell`) has no union below it on the path in
+  its region. Reason: the view of such a union keeps the byte facts (`lty_bfacts`, in `ubfacts`)
+  of that field at its bytes; closer 3 writes the bytes of the hole into the bytes `fbs` of the
+  union (they are guarded outside `X'`, and the hole leaves `X`), and the byte facts of a nested
+  union in that field include those of all its valid sized fields (`ufields_bfacts`), whose
+  bytes may overlap the hole (a sibling field refined by its current value, e.g. an `OfTy`
+  leaf) and change. Without nested unions the byte facts move with `lty_bfacts_plug_iset`
+  (new). Consequence: `unblock_tctx_oplace_res` (internal, used only by the examples
+  `place_res.v` and `union_res_view.v`, which satisfy it by computation) has the premise
+  `pctx_uiok K2`. No printed statement changes, no program is excluded today; for stage 9
+  (unions inside slice elements in a resolved view), the unblock of a leaf refined by its current
+  value below a cell-embedding field of a union that contains another union on the path is not
+  covered (it would need the byte facts of the nested union to be kept with the bytes of its
+  fields, or the apartness of the fields that overlap a blocked leaf).
+- `unblock_tctx_oplace_res` is restated with `blk_rfn`: the new bytes are `match blk_rfn … with
+  PlaceIn _ => no write (pctx_set) | PlaceProph _ _ fb => pctx_wset … (fb π) end`, the final value
+  `place_rfn_den (blk_rfn …) π`. Proof: case `blk_rfn_cases`; prophetic: the old proof (closer
+  2, with `place_ghostb_nconst`, new, for `hole_nconst`); current value: closer 3, the bytes of
+  the hole from `proph_eqz_const_obs` + `proph_obs_sat` and the constancy of `segs_pin`.
+
+**New lemmas** (`place_res_ops.v`): `union_fchunks_ext`, `union_vpin_at_mask`,
+`lty_view_segs_mono`, `uvchild_view_segs_mono`, `pctx_uiok` (+ `pctx_uiok_nounion`),
+`lty_bfacts_plug_iset`, `lty_bfacts_plug_noreg_same`, `place_ghostb_nconst`;
+`union_vpin_bset` takes the byte state; (`place_res_view.v`): `view_leaf_pat_segs`.
+
+**State (fifth round, 2026-12-28):** the segment refactor is done. `make -j16 vos && make -j16 vok`
+is clean (commit on `slice-unfold-wip`, then `slice-unfold` fast-forwarded). Done lemma by
+lemma:
+- `ltype.v`: segments with chunks (`byte_segments`, `segs_agree`, `view_union` pushes
+  `(l, union_chs UL 𝔅l, bπ)`).
+- `place_res_view.v`: `segs_change`, `segs_tree_*`, `segs_pin_change`, `lty_view_segs_change`,
+  new `view_leaf_pat_segs`; all creation lemmas check.
+- `place_res_ops.v`: `view_pctx_acc_gen` (opening with `segsh` and the region inclusion; closer
+  1 at `segsh`; closer 2 at any `segs'` with `segs_change`, `hole_nconst`, the new hole view at
+  any segments; closer 3 with `hole_iok`, `pctx_uiok K`, `segs_agree segsh`), `view_pctx_acc`
+  (the same three closers), `view_pctx_umsep_pure`, `view_pctx_valid_pure`,
+  `view_pctx_dfits_pure`, `view_pctx_no_opened`, `view_pctx_shr_no_opened`, `vcleaf_view_gen`
+  (the union case at the segment of the union), `union_vpin_bset` (explicit byte state),
+  `unblock_tctx_oplace_res` (restated, both cases).
+- downstream (`place_res_case.v`, `place_share.v`, `place_read.v`, `place_share_comp.v`,
+  `place_res_rslv.v`, `view_discr.v`, examples `place_res.v`, `union_res_view.v`): the call sites
+  get the segments (`_`, or `[]` at the referent of a resolved borrow), the destruct patterns the
+  new components.
+
+**Next (stage 4, in the order of the audit below):** D4 (the filter of the blocking map in the
+absorb), the column unblock (both modes), the D6 (a) fact in the `SliceLty` node, the absorb
+(blocking; the phantom siblings from `uniq_blocked_root_intro`, the prophecy-dependent siblings
+with entries as in "Representation of decision 1"), the focus with its receipts (drop `∀ e mm,
+lty_ncol lte e mm = 0`), `lty_excl (SliceAtLty …)` revisited, the column freeze (E10), the
+examples (running example, nested fields, j1, `get`, `f`); then the `PEIndex` bounds check (row
+4b).
+
 ### Stage 4: state, fourth round (2026-12-27; on `slice-unfold-wip`): the segment refactor
 
 **Decision (orchestrator, 2026-12-27): option (a) in full** of "Decision (a) on
@@ -689,7 +757,7 @@ statement or to exclude a program: stop and report.
   blocked leaf (`share_view_funiq_blocked`) takes the constancy of its byte state out of the borrow
   (`place_rfn_bdep` at `PlaceIn`).
 
-**State (commit `e1d0b723` on `slice-unfold-wip`):** `make -j16 vos` builds (every statement has
+**State (commit `e1d0b723` on `slice-unfold-wip`; superseded by the fifth round above):** `make -j16 vos` builds (every statement has
 its segments). Proofs: `ltype.v` and `place_res_view.v` check completely (on /tmp copies against
 the `.vos`); every lemma of `place_res_view.v` with `lty_view` has `segs` (the creation lemmas with
 `segs_tree`). `place_res_rslv.v`: statements at `[]` (the views made below a resolved borrow);
