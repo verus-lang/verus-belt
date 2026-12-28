@@ -100,7 +100,7 @@ Section slice_absorb_dep_own.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ vb ML (Kb α)
           (+[(&uniq{α} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vb (Kb α) PHole (M0 α) vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       tylet (rewrite -(Kel_box_vptr α vb vi wd);
         apply (type_borrow_place_instr _ _ _ vb (PUniq α (POwn 0 (Kel α vi wd))) α (&uniq{α} u64t)%T);
@@ -201,7 +201,7 @@ Section slice_absorb_dep_own.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ vb ML (Kb α)
           (+[(&uniq{α} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vb (Kb α) PHole (M0 α) vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       tyapply (type_newlft [α]). iIntros (β).
       tylet (rewrite -(Kel_box_vptr α vb vi wd);
@@ -348,7 +348,7 @@ Section slice_absorb_dep_own.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ vb ML (Ktd α nb)
           (+[(&uniq{α} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vb (Ktd α nb) PHole (M0 α) vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       tyapply (type_newlft [α]). iIntros (β).
       tylet (rewrite -(Kel_tail_vptr α nb vb vi wd);
@@ -482,7 +482,7 @@ Section slice_absorb_dep_own.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ vb ML (Krd α)
           (+[(&uniq{α} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vb (Krd α) PHole (M0 α) vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       tyapply (type_newlft [α]). iIntros (β).
       tylet (rewrite -(Kel_ref_vptr α vb vi wd);

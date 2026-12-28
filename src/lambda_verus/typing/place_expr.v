@@ -65,11 +65,11 @@ Inductive place_expr : Type :=
 (** [Index]: the element [px] of the slice [p], of elements of size [sz], at the offset [px]
     times [sz] (MiniRust's [eval_place] of [PlaceExpr::Index],
     [MiniRust link, expressions.md](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L301-L327)).
-    Deviations: no check of the index against the length of the slice (MiniRust: UB out of
-    bounds; the typing rules that focus an element have the precondition that it is in range),
-    and the offset is [OffsetOp], not [ptr_offset_inbounds], as for [PESubR]. A bounds check
-    would read the metadata of [p] ([pe_wp] at the flag [true], as [PESubR]). The index is not
-    an [EndLength] split ([pe_wp]). *)
+    The index is checked against the length of the slice, read from the metadata of the
+    pointer to [p] ([pe_wp] at the flag [true], as [PESubR]): the program is stuck if [index >=
+    length] (MiniRust: UB); the index is a [usize], so it is not negative. Deviation: the
+    offset is [OffsetOp], not [ptr_offset_inbounds], as for [PESubR]. The index is not an
+    [EndLength] split ([pe_wp]). *)
 | PEIndex (px: plen) (sz: nat) (p: place_expr).
 
 (** The place at the address [e]: the referent of the thin pointer [e], aligned (MiniRust's
@@ -133,6 +133,13 @@ Definition sub_ptr (v: expr) (px: plen) (sz: nat) : expr :=
   (let: "f" := v in
    BinOp (ConstructWideOp (PTRaw MKLen)) (UnOp ThinPtrOp "f" +ₗ px_expr px sz)
      (BinOp (IntOp ISub usize) (UnOp MetaOp "f") (px_cnt px)))%E.
+
+(** The address of the element [px] of the slice of elements of size [sz] at the wide pointer
+    [v]: stuck unless the index is below the length (the metadata of [v]; MiniRust's [if index
+    < 0 || index >= count { throw_ub!(…) }]). *)
+Definition index_ptr (v: expr) (px: plen) (sz: nat) : expr :=
+  (let: "f" := v in
+   if: px_cnt px < UnOp MetaOp "f" then UnOp ThinPtrOp "f" +ₗ px_expr px sz else stuck_term)%E.
 
 (** MiniRust's [compute_align(layout, ptr.metadata)] of a referent of layout [ls], from the
     pointer [d] to it: the static alignment of a sized type or of a slice, otherwise
@@ -205,8 +212,7 @@ Fixpoint pe_place_a (p: place_expr) : expr :=
       else pe_then (pe_place_a q) (Proj 0 "a" +ₗ px_expr px sz)
   | PETail hend ls q =>
       pe_then (pe_place_p q) (let: "f" := Proj 0 "a" in UnOp ThinPtrOp "f" +ₗ tail_offset hend ls "f")
-  | PEIndex px sz q =>
-      if px_end px then pe_place_a q else pe_then (pe_place_a q) (Proj 0 "a" +ₗ px_expr px sz)
+  | PEIndex px sz q => if px_end px then pe_place_a q else pe_then (pe_place_p q) (index_ptr (Proj 0 "a") px sz)
   end
 with pe_place_p (p: place_expr) : expr :=
   match p with
@@ -224,8 +230,7 @@ with pe_place_p (p: place_expr) : expr :=
   | PESubR px sz q => pe_then (pe_place_p q) (sub_ptr (Proj 0 "a") px sz)
   | PEUnsize n q => pe_then (pe_place_a q) (BinOp (ConstructWideOp (PTRaw MKLen)) (Proj 0 "a") #n)
   | PETail hend ls q => pe_then (pe_place_p q) (widen MKVtable (Proj 0 "a") (tail_offset hend ls "f"))
-  | PEIndex px sz q =>
-      if px_end px then pe_place_a q else pe_then (pe_place_a q) (Proj 0 "a" +ₗ px_expr px sz)
+  | PEIndex px sz q => if px_end px then pe_place_a q else pe_then (pe_place_p q) (index_ptr (Proj 0 "a") px sz)
   end.
 
 (** The address of a place for an access (MiniRust's [place.ptr.thin_pointer] after the check
@@ -296,6 +301,16 @@ Proof.
   by apply is_closed_weaken_nil.
 Qed.
 
+(** The program of [PEIndex] after the place of the slice ([pe_then]) is closed. *)
+Lemma index_ptr_then_closed px sz :
+  px_closed px →
+  Closed (BAnon :b: [BNamed "a"] +b+ []) (MkTuple [index_ptr (Proj 0 "a") px sz; Proj 1 "a"]).
+Proof.
+  intros Hc. rewrite /Closed /index_ptr /= !andb_True. split_and!; try done;
+    first [eapply is_closed_weaken; [by apply px_cnt_closed_f|set_solver]
+          |eapply is_closed_weaken; [by apply px_expr_closed_f|set_solver]].
+Qed.
+
 Lemma ptr_addr_closed X k e : is_closed X e → is_closed X (ptr_addr k e).
 Proof. by destruct k. Qed.
 
@@ -360,7 +375,7 @@ Proof.
     try (by split); repeat case_match; split;
     try (apply pe_deref_a_closed, pe_load_closed; [done|by apply pe_check_closed]);
     try (apply pe_deref_p_closed, pe_load_closed; [done|by apply pe_check_closed]);
-    try done; apply pe_then_closed; try done; rewrite /widen /sub_ptr /= ?andb_True; split_and?; try done;
+    try done; apply pe_then_closed; try done; rewrite /widen /sub_ptr /index_ptr /= ?andb_True; split_and?; try done;
     try (by apply (proj1 (Hf _))); try (by apply (proj2 (Hf 0)));
     try (by apply is_closed_weaken_nil, px_cnt_closed);
     try (by apply is_closed_weaken_nil, px_expr_closed);
@@ -453,7 +468,7 @@ Local Ltac pe_ne := repeat (simpl; first
 (** A substitution in a place program is a substitution in the roots of the place and in the
     paths of its slice steps ([pe_subst]), if the variable is not one of the variables ["a"]
     and ["f"] bound around the paths, or if the paths are closed. *)
-Local Ltac pe_cl Hf := rewrite /= ?andb_True; repeat (first [done | split | set_solver |
+Local Ltac pe_cl Hf := rewrite /index_ptr /= ?andb_True; repeat (first [done | split | set_solver |
   apply (proj1 (Hf _)) | apply (proj2 (Hf 0)) | (apply is_closed_weaken_nil, px_cnt_closed; done) |
   (apply is_closed_weaken_nil, px_expr_closed; done)]).
 
@@ -497,9 +512,9 @@ Proof.
       split_and?; try done; try set_solver; apply pe_align_closed; set_solver.
   - have [Hc|[Hxa Hxf]] : px_closed px ∨ (x ≠ "a" ∧ x ≠ "f") by naive_solver.
     + rewrite (px_subst_closed _ _ _ Hc). have Hf := λ sz, px_closed_f ["a"] px sz Hc.
-      split; case_match; rewrite ?subst_pe_then ?IHa //; pe_cl Hf.
+      split; case_match; rewrite ?subst_pe_then ?IHa ?IHp //; pe_cl Hf.
     + destruct px; cbn [px_end px_subst];
-        split; rewrite ?subst_pe_then_ne // ?IHa /px_expr; pe_ne; done.
+        split; rewrite ?subst_pe_then_ne // ?IHa ?IHp /index_ptr /px_expr /px_cnt; pe_ne; done.
 Qed.
 
 Lemma pe_addr_subst x es p :
@@ -593,7 +608,8 @@ Section pe_wp.
           ⌜(0 < a)%nat ∧ int_in_range usize (hend + a)%nat⌝ ∗ pe_tok E ls l pm a ∗
           Φ (l +ₗ align_up hend a) pm)
     | PEIndex px sz q => ⌜px_closed px ∧ px_end px = false⌝ ∗
-        pe_wp false E q (λ l _, ⌜px_ok px⌝ ∗ Φ (l +ₗ (px_len px 0 * sz)%nat) PMThin)
+        pe_wp true E q (λ l pm, ⌜px_ok px⌝ ∗ ⌜∃ n, pm = PMLen n ∧ px_len px 0 < n⌝ ∗
+          Φ (l +ₗ (px_len px 0 * sz)%nat) PMThin)
     end%I.
 
   Lemma pe_wp_mono m E p Φ Ψ :
@@ -623,7 +639,7 @@ Section pe_wp.
     - iApply "IH". iIntros (l pm) "H". by iApply "HΦ".
     - iApply "IH". iIntros (l pm) "($ & %a & % & T & H)". iExists a. iFrame "T". iSplit; [done|].
       by iApply "HΦ".
-    - iIntros "[$ H]". iApply ("IH" with "[HΦ] H"). iIntros (l pm) "[$ H]". by iApply "HΦ".
+    - iIntros "[$ H]". iApply ("IH" with "[HΦ] H"). iIntros (l pm) "($ & $ & H)". by iApply "HΦ".
   Qed.
 
   (** The postcondition of [pe_wp] is under the WP of the root or of a load: it may update. *)
@@ -652,7 +668,7 @@ Section pe_wp.
     - iIntros "H". iApply "IH". iApply (pe_wp_mono with "[] H"). by iIntros (l pm) "H".
     - iIntros "H". iApply "IH". iApply (pe_wp_mono with "[] H").
       iIntros (l pm) "(% & %a & % & T & >H) !>". iSplit; [done|]. iExists a. by iFrame.
-    - iIntros "[$ H]". iApply "IH". iApply (pe_wp_mono with "[] H"). iIntros (l pm) "[$ $]".
+    - iIntros "[$ H]". iApply "IH". iApply (pe_wp_mono with "[] H"). iIntros (l pm) "($ & $ & $)".
   Qed.
 
   (** The flag of [pe_wp] at equal booleans. *)
@@ -683,7 +699,7 @@ Section pe_wp.
     - iApply (pe_wp_mono with "[] H"). iIntros (l pm) "H". by iFrame.
     - iApply (pe_wp_mono with "[] H"). iIntros (l pm) "H". by iFrame.
     - iApply (pe_wp_mono with "[] H"). iIntros (l pm) "H". by iFrame.
-    - iDestruct "H" as "[$ H]". iApply (pe_wp_mono with "[] H"). iIntros (l pm) "[$ H]". by iFrame.
+    - iDestruct "H" as "[$ H]". iApply (pe_wp_mono with "[] H"). iIntros (l pm) "($ & $ & H)". by iFrame.
   Qed.
 
   Lemma pe_wp_deref_nl m E k ols q Φ :
@@ -1094,15 +1110,29 @@ Section pe_wp.
       wp_pure (BinOp (ConstructWideOp _) _ _).
       rewrite ?bool_decide_true //. iExists (VWPtr (l +ₗ align_up hend a) (VMVtable vtable)). by iFrame.
     - destruct Hpx as [Hpx He]. rewrite He. have ? := px_expr_closed px sz He Hpx.
-      iApply wp_pe_then; try done. iApply IHa. iApply (pe_wp_mono with "[] H").
-      iIntros (l pm) "(%Hok & H)". iExists _. iSplit; [done|]. simpl_subst.
+      have ? := px_cnt_closed px He Hpx.
+      iApply wp_pe_then; [by apply index_ptr_then_closed|]. iApply IHp. iApply (pe_wp_mono with "[] H").
+      iIntros (l pm) "(%Hok & %Hn & H)". destruct Hn as (n & -> & Hlt).
+      iExists _. iSplit; [done|]. rewrite /index_ptr. simpl_subst.
       wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [_; VBool true]); [done|].
+      iApply wp_let_val. simpl_subst.
+      wp_bind (px_cnt px). iApply (wp_px_cnt _ _ n); [done|done|].
+      wp_pure (UnOp MetaOp _). wp_op.
+      rewrite bool_decide_true; [|rewrite (px_len_nend px n 0 He); lia].
+      wp_pure (If _ _ _). wp_pure (UnOp ThinPtrOp _).
       iApply (wp_px_expr _ _ 0); [done|done|].
       rewrite ?bool_decide_true //. iExists (VPtr _). by iFrame.
     - destruct Hpx as [Hpx He]. rewrite He. have ? := px_expr_closed px sz He Hpx.
-      iApply wp_pe_then; try done. iApply IHa. iApply (pe_wp_mono with "[] H").
-      iIntros (l pm) "(%Hok & H)". iExists _. iSplit; [done|]. simpl_subst.
+      have ? := px_cnt_closed px He Hpx.
+      iApply wp_pe_then; [by apply index_ptr_then_closed|]. iApply IHp. iApply (pe_wp_mono with "[] H").
+      iIntros (l pm) "(%Hok & %Hn & H)". destruct Hn as (n & -> & Hlt).
+      iExists _. iSplit; [done|]. rewrite /index_ptr. simpl_subst.
       wp_bind (Proj 0 _). iApply (wp_proj_val _ 0 [_; VBool true]); [done|].
+      iApply wp_let_val. simpl_subst.
+      wp_bind (px_cnt px). iApply (wp_px_cnt _ _ n); [done|done|].
+      wp_pure (UnOp MetaOp _). wp_op.
+      rewrite bool_decide_true; [|rewrite (px_len_nend px n 0 He); lia].
+      wp_pure (If _ _ _). wp_pure (UnOp ThinPtrOp _).
       iApply (wp_px_expr _ _ 0); [done|done|].
       rewrite ?bool_decide_true //. iExists (VPtr _). by iFrame.
   Qed.

@@ -82,7 +82,7 @@ Section slice_focus.
       tyapply typed_body_tctx_incl.
       { eapply (tctx_incl_frame_r +[_] +[_]). by apply (tctx_unfold_oplace_slice_struct _ _ _ _ _ PHole). }
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vb (POwn 0 PHole) PHole P0 vk);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       (* b[k].1 = b[k].1.wrapping_add(1) *)
       tylet (rewrite -Kel_own_vexpr; apply (type_read_place_instr _ _ _ vb (POwn 0 (Kel vk)) (OfTy u64t) u64t static);
@@ -152,7 +152,7 @@ Section slice_focus.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
           (+[u64t; u64t] : typel Pl)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P0 vk);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       (* a[k].1 = a[k].1.wrapping_add(1) *)
       tylet (rewrite -(Kel_uniq_vexpr α); apply (type_read_place_instr _ _ _ va (PUniq α (Kel vk)) (OfTy u64t) u64t static);

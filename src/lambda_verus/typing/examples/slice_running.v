@@ -146,7 +146,7 @@ Section slice_running.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
           (+[u64t; u64t] : typel Pl)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P0 vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       tyapply (type_newlft [α]). iIntros (κ1).
       (* (1) &mut a[i].0, at κ1; the element i absorbed *)
@@ -158,7 +158,7 @@ Section slice_running.
           [done|done|done|done|left; by eexists|solve_typing]).
       (* (2) a[k].1 = a[k].1.wrapping_add(1), in the element k focused *)
       tyseq' (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (S1 κ1) vk);
-          [done|done|done|left; by eexists|solve_typing]).
+          [done|done|done|left; by eexists|done|solve_typing]).
       cbn [pctx_plug].
       tylet' (rewrite -(Kel1_uniq_vexpr α κ1); eapply (type_read_place_instr _ _ _ va (PUniq α (Kel1 κ1 vk)) (OfTy u64t) u64t static);
         [by constructor|apply _|solve_typing|solve_typing]).
@@ -175,7 +175,7 @@ Section slice_running.
       tyapply (type_newlft [α]). iIntros (κ2).
       (* (4) &mut a[j].1, at κ2; the element j absorbed *)
       tyseq' (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (S1 κ1) vj);
-          [done|done|done|left; by eexists|solve_typing]).
+          [done|done|done|left; by eexists|done|solve_typing]).
       cbn [pctx_plug].
       tylet' (rewrite -(Kel1_uniq_vptr α κ1); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel1 κ1 vj)) κ2 u64t);
           [done|solve_typing|simpl; solve_typing..]).

@@ -127,8 +127,10 @@ Section lty_wf.
        split at a path only with a closed path. *)
     | ConcatLty _ _ px =>
         lty_uknode (wp_uk s) lt ∧ (px_end px = true → wp_meta s = true) ∧ px_closed px
-    (* The focused element of a slice place: at a closed path, not at [EndLength]. *)
-    | SliceAtLty _ px _ => lty_uknode (wp_uk s) lt ∧ px_end px = false ∧ px_closed px
+    (* The focused element of a slice place: at a closed path, not at [EndLength], where the
+       program has the metadata of the slice (its index is checked against the length,
+       [PEIndex]). *)
+    | SliceAtLty _ px _ => lty_uknode (wp_uk s) lt ∧ px_end px = false ∧ px_closed px ∧ wp_meta s = true
     | _ => lty_uknode (wp_uk s) lt
     end.
 
@@ -632,7 +634,8 @@ Section lty_wf.
         [first [done|intros _ _; by apply Hsz]|simpl; naive_solver]
       | destruct Hw as (_ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); [done|simpl; naive_solver]
       | destruct Hw as (_ & _ & _ & _ & _ & _ & H); apply (IHK _ _ _ H); [exact Hm|simpl; naive_solver]
-      | destruct Hw as (_ & _ & (_ & He & Hx) & Hz & _ & _ & H); split; [done|]; split; [done|];
+      | destruct Hw as (_ & _ & (_ & He & Hx & Hmt) & Hz & _ & _ & H); split; [by apply Hc|];
+        split; [done|]; split; [done|];
         apply (IHK _ _ _ H); [first [done|intros _ _; by apply Hsz]|simpl; naive_solver] ].
   Qed.
 
@@ -664,8 +667,7 @@ Section lty_wf.
       | destruct Hw as (_ & _ & _ & Hz & H); apply (IHK _ _ H); [first [done|intros _ _; by apply Hsz]|done]
       | destruct Hw as (_ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
-      | destruct Hw as (_ & _ & (_ & He & _) & Hz & _ & _ & H); split; [done|];
-        apply (IHK _ _ H); [first [done|intros _ _; by apply Hsz]|done] ].
+      | destruct Hw as (_ & _ & (_ & _ & _ & Hmt) & _); by rewrite Hmt in Hm ].
   Qed.
 
   (** The paths of the splits of a well-formed place are closed. *)
@@ -683,7 +685,7 @@ Section lty_wf.
       | destruct Hw as (_ & _ & _ & _ & H); by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
       | destruct Hw as (_ & _ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
-      | destruct Hw as (_ & _ & (_ & _ & Hc) & _ & _ & _ & H); split; [done|by apply (IHK _ _ H)] ].
+      | destruct Hw as (_ & _ & (_ & _ & Hc & _) & _ & _ & _ & H); split; [done|by apply (IHK _ _ H)] ].
   Qed.
 
   Lemma pctx_pclosed_of_wf {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) :

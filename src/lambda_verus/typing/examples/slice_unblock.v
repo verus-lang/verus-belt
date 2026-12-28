@@ -102,7 +102,7 @@ Section slice_unblock.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
           (+[u64t; u64t] : typel Pl)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P0 vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       tyapply (type_newlft [α]). iIntros (β).
       (* &mut a[i].0, at β; the element i absorbed *)
@@ -222,7 +222,7 @@ Section slice_unblock.
       tyseq (apply (type_vplace_asslice_unfold_struct_instr _ _ _ va 4 PL (PUniq α PHole)
           (+[u64t; u64t] : typel Pl)); solve_typing).
       tyseq (apply (type_vplace_asslice_focus_path_instr _ _ _ va 4 (PUniq α PHole) PHole Pt P0 vi);
-          [done|done|by intros|done|solve_typing]).
+          [done|done|by intros|done|done|solve_typing]).
       cbn [pctx_plug].
       tyapply (type_newlft [α]). iIntros (β).
       (* &mut a[i].0, at β; the element i absorbed *)

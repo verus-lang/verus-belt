@@ -1435,10 +1435,11 @@ Section pctx_acc.
         iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] [_ R]]". pe_fin.
       + iIntros (pm Hpm) "R Ptrs". iApply ("C" with "[//] R"). by iFrame.
     - (* PSliceAt *)
-      destruct Hmok as (Hend & Hcl & Hmok).
+      destruct Hmok as (Hc0 & Hend & Hcl & Hmok). subst c.
       iIntros "H ([%Hok %Hk] & Ptrs) C". iApply (IH with "[H] Ptrs [C]"); [done|done|done|done|..].
-      + cbn [pe_wp]. iDestruct (pe_wp_flag_eq _ false with "H") as "H"; [done|]. iSplitR; [by iPureIntro|].
-        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] [_ R]]". iSplit; [done|]. pe_fin.
+      + cbn [pe_wp]. iDestruct (pe_wp_flag_eq _ true with "H") as "H"; [by rewrite Hend|]. iSplitR; [by iPureIntro|].
+        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] [_ R]]". destruct (Hc I) as [-> _].
+        iSplit; [done|]. iSplit; [iPureIntro; by exists (length x)|]. pe_fin.
       + iIntros (pm Hpm) "R Ptrs". iApply ("C" with "[//] R"). iFrame. iPureIntro. by split.
   Qed.
 

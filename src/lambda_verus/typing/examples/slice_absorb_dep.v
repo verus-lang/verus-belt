@@ -82,7 +82,7 @@ Section slice_absorb_dep.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va ML (PUniq α PHole)
           (+[(&uniq{α} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole (M0 α) vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       tylet (rewrite -(Kel_uniq_vptr α va vi wd); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel α vi wd)) α (&uniq{α} u64t)%T);
           [done|solve_typing|simpl; solve_typing..]).
@@ -175,7 +175,7 @@ Section slice_absorb_dep.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va ML (PUniq α PHole)
           (+[(&uniq{α} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole (M0 α) vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       tyapply (type_newlft [α]). iIntros (β).
       (* &mut a[i].0, at β; the element i absorbed *)

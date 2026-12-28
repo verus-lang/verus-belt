@@ -2864,12 +2864,14 @@ Section pctx_tree.
       + iApply tail_vfacts_false.
       + rewrite andb_false_r. cbn [pe_wp]. iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] R]". pe_fin.
       + iIntros (pm') "R Own". iApply ("C" with "R"). by iFrame.
-    - destruct Hmok as (Hend & Hcl & Hmok).
+    - destruct Hmok as (Hc0 & Hend & Hcl & Hmok). subst c.
       iIntros "H (%Hp & %tπs & %tπk & %Htk & %Htπ & %Hsl & Sibs & Own) C".
       iApply (IH _ _ _ _ _ _ _ _ _ _ _ _ false with "BK [] [H] Own [Sibs C]"); [done|done|done|done|..].
       + iApply tail_vfacts_false.
       + rewrite andb_false_r. cbn [pe_wp]. iSplitR; [by iPureIntro|].
-        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] R]". iSplit; [iPureIntro; by destruct Hp|]. pe_fin.
+        iDestruct (pe_wp_flag_eq _ true with "H") as "H"; [by rewrite Hend|].
+        iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] R]". destruct (Hc I) as [-> _].
+        iSplit; [iPureIntro; by destruct Hp|]. iSplit; [iPureIntro; exists (length x); by destruct Hp|]. pe_fin.
       + iIntros (pm') "R Own". iApply ("C" with "R"). iSplit; [done|]. iExists tπs, tπk.
         iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iFrame.
   Qed.

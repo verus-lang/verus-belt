@@ -913,12 +913,13 @@ Section pctx_shr.
       iFrame "Gs R". first [iSplit; [iPureIntro; split; [done|by intros []]|iApply tail_vfacts_false]
         |iPureIntro; split; [done|by intros []]].
     - (* PSliceAt *)
-      destruct Hmok as (He & Hcl & Hmok).
+      destruct Hmok as (Hc0 & He & Hcl & Hmok). subst c.
       iIntros "H". iApply (IH _ _ _ false); [done|done|]. cbn [pe_wp].
       iSplitR; [by iPureIntro|].
-      iDestruct (pe_wp_flag_eq _ false with "H") as "H"; [done|].
-      iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] [_ ([[%Hok _] Gs] & R)]]".
-      iSplit; [done|]. iFrame "Gs R".
+      iDestruct (pe_wp_flag_eq _ true with "H") as "H"; [by rewrite He|].
+      iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] [_ ([[%Hok %Hk] Gs] & R)]]".
+      destruct (Hc I) as [-> _].
+      iSplit; [done|]. iSplit; [iPureIntro; by exists (length y)|]. iFrame "Gs R".
       first [iSplit; [iPureIntro; split; [done|by intros []]|iApply tail_vfacts_false]
         |iPureIntro; split; [done|by intros []]].
   Qed.

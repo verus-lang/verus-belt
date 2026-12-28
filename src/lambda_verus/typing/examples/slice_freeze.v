@@ -109,7 +109,7 @@ Section slice_freeze.
       iApply (type_if_val vc). { solve_typing. }
       - (* v[i] focused; &mut v[i].0 at α; absorbed; the column .1 frozen *)
         tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P0 vi);
-            [done|done|by intros|done|done|solve_typing]).
+            [done|done|by intros|done|done|done|solve_typing]).
         cbn [pctx_plug].
         tylet (rewrite -(Kel0_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel0 vi)) α u64t);
             [done|solve_typing|simpl; solve_typing..]).
@@ -126,7 +126,7 @@ Section slice_freeze.
         { reflexivity. }
       - (* v[j] focused; &mut v[j].1 at α; absorbed; the column .0 frozen *)
         tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P0 vj);
-            [done|done|by intros|done|done|solve_typing]).
+            [done|done|by intros|done|done|done|solve_typing]).
         cbn [pctx_plug].
         tylet (rewrite -(Kel1_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel1 vj)) α u64t);
             [done|solve_typing|simpl; solve_typing..]).

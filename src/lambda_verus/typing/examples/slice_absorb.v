@@ -90,7 +90,7 @@ Section slice_absorb.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
           (+[u64t; u64t] : typel Pl)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P0 vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       (* &mut a[i].0, at α *)
       tylet (rewrite -(Kel_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel vi)) α u64t);
@@ -187,7 +187,7 @@ Section slice_absorb.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
           (+[u64t; u64t] : typel Pl)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P0 vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       (* &mut a[i].0, at α *)
       tylet (rewrite -(Kel_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel vi)) α u64t);
@@ -199,7 +199,7 @@ Section slice_absorb.
           [done|done|done|done|left; by eexists|solve_typing]).
       (* the element k focused, in the slice place whose column .0 is blocked *)
       tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (S1 α) vk);
-          [done|done|done|left; by eexists|solve_typing]).
+          [done|done|done|left; by eexists|done|solve_typing]).
       cbn [pctx_plug].
       (* a[k].1 = a[k].1.wrapping_add(1) *)
       tylet (rewrite -(Kel1_uniq_vexpr α); apply (type_read_place_instr _ _ _ va (PUniq α (Kel1 α vk)) (OfTy u64t) u64t static);
@@ -296,7 +296,7 @@ Section slice_absorb.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
           (+[u64t; u64t] : typel Pl)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P0 vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       (* &mut a[i].0, at α; the element i absorbed *)
       tylet (rewrite -(Kel_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel vi)) α u64t);
@@ -307,7 +307,7 @@ Section slice_absorb.
           [done|done|done|done|left; by eexists|solve_typing]).
       (* the element j focused; &mut a[j].1, at α; the element j absorbed *)
       tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (S1 α) vj);
-          [done|done|done|left; by eexists|solve_typing]).
+          [done|done|done|left; by eexists|done|solve_typing]).
       cbn [pctx_plug].
       tylet (rewrite -(Kel1_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel1 α vj)) α u64t);
           [done|solve_typing|simpl; solve_typing..]).
@@ -415,7 +415,7 @@ Section slice_absorb.
       tyseq (apply (type_vplace_asslice_unfold_struct_instr _ _ _ va 4 PL (PUniq α PHole)
           (+[u64t; u64t] : typel Pl)); solve_typing).
       tyseq (apply (type_vplace_asslice_focus_path_instr _ _ _ va 4 (PUniq α PHole) PHole Pt P0 vi);
-          [done|done|by intros|done|solve_typing]).
+          [done|done|by intros|done|done|solve_typing]).
       cbn [pctx_plug].
       (* &mut a[i].0, at α; the element i absorbed *)
       tylet (rewrite -(KelA_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (KelA vi)) α u64t);
@@ -533,7 +533,7 @@ Section slice_absorb.
       tyseq (apply (type_vplace_slice_unfold_struct_at_instr _ _ _ va PL (PField QL +[] PHole +[OfTy u64t])
           (PUniq α PHole) (+[u64t; u64t] : typel Pl)); [done|done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole Q0 vi);
-          [done|done|by intros|done|done|solve_typing]).
+          [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
       (* &mut a[i].0.0, at α; the element i absorbed *)
       tylet (rewrite -(Keq0_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Keq0 vi)) α u64t);
@@ -544,7 +544,7 @@ Section slice_absorb.
           [done|done|done|done|left; by eexists|solve_typing]).
       (* a[j] focused; &mut a[j].0.1, at α; the element j absorbed *)
       tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (Q1 α) vj);
-          [done|done|done|left; by eexists|solve_typing]).
+          [done|done|done|left; by eexists|done|solve_typing]).
       cbn [pctx_plug].
       tylet (rewrite -(Keq1_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Keq1 α vj)) α u64t);
           [done|solve_typing|simpl; solve_typing..]).

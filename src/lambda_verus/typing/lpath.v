@@ -3629,6 +3629,7 @@ Section pctx.
     | POpened _ _ _ K => pctx_mflag K b
     | PConcatL K _ px => pctx_mflag K b && px_end px
     | PConcatR _ K px => pctx_mflag K b || px_end px
+    | PSliceAt _ px _ K => negb (px_end px)
     | _ => false
     end.
 
@@ -3654,8 +3655,9 @@ Section pctx.
     | PConcatL K _ px =>
         (pctx_mflag K b && px_end px = true → c = true) ∧ px_closed px ∧ pctx_mokb K c b
     | PConcatR _ K px => (px_end px = true → c = true) ∧ px_closed px ∧ pctx_mokb K c b
-    (* The element of a slice place is thin, and not at an [EndLength] split ([PEIndex]). *)
-    | PSliceAt _ px _ K => px_end px = false ∧ px_closed px ∧ pctx_mokb K false b
+    (* The element of a slice place is thin, and not at an [EndLength] split; its index is
+       checked against the length of the slice, which needs its metadata ([PEIndex]). *)
+    | PSliceAt _ px _ K => c = true ∧ px_end px = false ∧ px_closed px ∧ pctx_mokb K false b
     end.
   Notation pctx_mok K c := (pctx_mokb K c true).
 
@@ -3667,6 +3669,7 @@ Section pctx.
       destruct u, (hnilb _), c, c'; naive_solver.
     - intros [He [Hx HK]]. split; [naive_solver|]. split; [done|]. by apply (IHK c).
     - intros [He [Hx HK]]. split; [naive_solver|]. split; [done|]. by apply (IHK c).
+    - intros [H0 HK]. split; [by apply Hc|done].
   Qed.
 
   Lemma pctx_mok_true {𝔅 𝔄} (K: pctx 𝔅 𝔄) c b : pctx_mokb K c b → pctx_mokb K true b.
@@ -3689,7 +3692,7 @@ Section pctx.
     - intros [He [Hc HK]]. split; [|split; [done|by apply IHK]]. intros [Hm Hx]%andb_prop. apply He.
       by rewrite (pctx_mflag_mono K b Hm) Hx.
     - intros [He [Hc HK]]. split; [done|split; [done|by apply IHK]].
-    - intros (He & Hc & HK). split; [done|split; [done|by apply IHK]].
+    - intros (H0 & He & Hc & HK). split_and!; [done|done|done|by apply IHK].
   Qed.
 
   (** The address of a hole that needs the metadata of the root needs the root to have it. *)
@@ -3701,6 +3704,7 @@ Section pctx.
       intros [Hm _]%andb_prop [_ H]. have := IHK _ Hm H. by destruct u, (hnilb _), c.
     - intros Hm [He _]. by apply He.
     - intros Hm [He [_ HK]]. apply orb_true_iff in Hm as [Hm|Hm]; [by apply (IHK c)|by apply He].
+    - by intros _ [H0 _].
   Qed.
 
   Lemma pctx_mflag_andc {𝔅 𝔄} (K: pctx 𝔅 𝔄) c :
@@ -3725,6 +3729,7 @@ Section pctx.
     - apply andb_prop in Hm as [Hm Hx]. rewrite Hx andb_true_r in Hf. by apply IHK.
     - apply orb_false_iff in Hf as [Hf Hx]. rewrite Hx orb_false_r in Hm. by apply IHK.
     - by apply IHK.
+    - by rewrite Hm in Hf.
   Qed.
 
   (** Below a sized root, no split needs the metadata of the root (a split at [EndLength]
@@ -3739,6 +3744,7 @@ Section pctx.
     - exfalso. by apply (syn_sized_slice _ Hs).
     - exfalso. by apply (syn_sized_slice _ Hs).
     - by apply (IHK c).
+    - exfalso. by apply (syn_sized_slice _ Hs).
   Qed.
 
   (** Below a sized root, the address of the hole needs only the address of the root. *)
@@ -3753,6 +3759,7 @@ Section pctx.
     - exfalso. by apply (syn_sized_slice _ Hs).
     - exfalso. by apply (syn_sized_slice _ Hs).
     - by apply IHK.
+    - exfalso. by apply (syn_sized_slice _ Hs).
   Qed.
 
   (** A context computes the evaluation of its hole from the evaluations of its root only. *)
@@ -4352,6 +4359,12 @@ Section pctx.
     | EndLength k => pe_then_ctx (let: "f" := Proj 0 "a" in UnOp ThinPtrOp "f" +ₗ px_expr (EndLength k) sz)
     end.
 
+  Definition index_ctx (px: plen) (sz: nat) : ectx_item :=
+    match decide (px_closed px) with
+    | left Hc => AppRCtx (@RecV BAnon (BNamed "a" :: nil) _ (index_ptr_then_closed px sz Hc)) nil nil
+    | right _ => pe_then_ctx (Proj 0 "a")  (* junk: a path is closed ([pctx_ctx_eq]) *)
+    end.
+
   Fixpoint pctx_ctx {𝔅 𝔄} (K: pctx 𝔅 𝔄) (b: bool) : list ectx_item :=
     match K with
     | PHole => []
@@ -4373,7 +4386,7 @@ Section pctx.
         deref_ctx (syn_kind 𝔄') (Some (lm_strategy (syn_meta 𝔄'))) (pctx_mflag K b) ++ pctx_ctx K b
     | @PConcatR _ 𝔄' _ K px => concatr_ctx (pctx_mflag K b) px (syn_bsize 𝔄') :: pctx_ctx K b
     | @PSliceAt _ 𝔄' _ px _ K =>
-        (if px_end px then [] else [concatr_ctx false px (syn_bsize 𝔄')]) ++ pctx_ctx K b
+        (if px_end px then [] else [index_ctx px (syn_bsize 𝔄')]) ++ pctx_ctx K b
     end.
 
   Notation pctx_actx K := (pctx_ctx K false).
@@ -4390,7 +4403,7 @@ Section pctx.
       rewrite /tail_ctx /field_ctx.
       destruct (u && hnilb la && bool_decide _) eqn:E, (pctx_mflag K b); simpl; try done.
       all: destruct (u && hnilb la); [destruct (syn_kind _)|]; done. }
-    all: rewrite IHK; try done; rewrite ?fill_app /concatl_ctx /concatr_ctx;
+    all: rewrite IHK; try done; rewrite ?fill_app /concatl_ctx /concatr_ctx /index_ctx;
       destruct (pctx_mflag K b); simpl; try done;
       try (rewrite (pe_load_nl _ _ _ Hr); by destruct (syn_kind _));
       try (by destruct px; cbn [px_closed] in Hpx; repeat case_decide; try done; contradiction).
@@ -5309,7 +5322,8 @@ Section pctx.
     induction K1 in K2, c |- *; cbn [pctx_app pctx_mokb]; try done; try (by apply IHK1).
     all: rewrite ?pctx_mflag_app; first
       [intros [Hd H]; split; [done|by apply IHK1]
-      |intros [He [Hx H]]; split; [done|split; [done|by apply IHK1]]].
+      |intros [He [Hx H]]; split; [done|split; [done|by apply IHK1]]
+      |intros (H0 & He & Hx & H); split_and!; [done|done|done|by apply IHK1]].
   Qed.
 
   Lemma pctx_mok_app_r {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) c b :
