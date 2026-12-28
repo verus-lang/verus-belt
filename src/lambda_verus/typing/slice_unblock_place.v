@@ -527,4 +527,157 @@ Section slice_unblock_place.
     split; [done|]. split; [|done]. exists xs. split; [done|]. split; [done|].
     intros j y z Hy Hz. symmetry. by apply (Ho j y z).
   Qed.
+  (** The column unblock at the slice place of an array that is the whole referent of a unique
+      borrow ([&mut [T; n]]), as [unblock_tctx_vplace_slice_col]; the element paths are below
+      [fcode 0] of the array. *)
+  Lemma unblock_tctx_vplace_asslice_col {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄} `{!Sized 𝔇} p n `{!ArrayLen n}
+      (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (aty: type 𝔄) (Ke: pctx 𝔇 𝔄)
+      (ty: type 𝔇) κ (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
+    pctx_fields Ke → is_Some (pctx_uend K) →
+    lctx_lft_alive E L (pctx_lft K ⊓ ty_lft ty) → unblock_tctx E L κ T T' f →
+    unblock_tctx E L κ (p ◁ₗ pctx_plug K (AsSliceLty n aty (SliceLty (pctx_plug Ke (UniqBlocked ty κ)))) +:: T)
+      (p ◁ₗ pctx_plug K (AsSliceLty n aty (SliceLty (pctx_plug Ke (OfTy ty)))) +:: T')
+      (λ π '(x -:: xl), λ '(x' -:: xl'), x'.2 = x.2 ∧
+        (∃ xs, length xs = n ∧
+          x'.1 = pctx_set K x.1 (parray_set n (pctx_get K x.1)
+            (zip_with (pctx_set Ke) (array_to_list (pctx_get K x.1)) xs)) ∧
+          ∀ j y z, array_to_list (pctx_get K x.1) !! j = Some y → xs !! j = Some z →
+            vπ z π = place_rfn_den (blk_rfn (pctx_get Ke y) x.2
+              (pctx_path Ke (fcode j ++ fcode 0 ++ pctx_vpath K))) π) ∧
+        f π xl xl').
+  Proof.
+    iIntros (HKe [κu Hu] Alv Un G tid [x xl] ?) "#LFT #LCNT #TIME #PROPH #UNIQ #E #L G #†κ /=[(%v & %Hp & Own) T]".
+    destruct x as [x₀ ζm].
+    set Sl := SliceLty (pctx_plug Ke (UniqBlocked ty κ)). set Sl' := SliceLty (pctx_plug Ke (OfTy ty)).
+    set lt := AsSliceLty n aty Sl. set lt' := AsSliceLty n aty Sl'.
+    have ? := pctx_fields_noshr Ke HKe.
+    have Hh : pctx_hnsl K by apply pctx_hnsl_nslice.
+    iEval (rewrite vplace_own_open) in "Own". iDestruct "Own" as (Hwf D) "(#⧖0 & ⧗ & Own)".
+    have HfoldS : lty_fold Sl' = lty_fold Sl.
+    { subst Sl Sl'. cbn [lty_fold]. f_equal. by apply lty_fold_plug_eq'. }
+    have Hfold : lty_fold lt' = lty_fold lt by done.
+    have Hwf' : lty_wf (pctx_plug K lt').
+    { eapply lty_wf_plug_change; [exact Hwf| |exact Hfold].
+      apply (lty_wfg_concats_conv (PAsSlice n aty PHole) Sl Sl'); [exact HfoldS| |exact (lty_wf_plug K lt Hwf)].
+      intros s. by apply (lty_wfg_slice_col_unblock _ Ke ty κ). }
+    have Hnr : lty_vnrc (pctx_plug K lt) = lty_vnrc (pctx_plug K lt') + S (pctx_vne K).
+    { rewrite !lty_vnrc_plug. cbn [lty_num_receipts].
+      have := lty_ncol_plug_fields_eq Ke (UniqBlocked ty κ) (OfTy ty) (pctx_vne K) (pctx_vnmm K) HKe.
+      simpl. lia. }
+    rewrite Hnr. iDestruct (cumulative_time_receipt_sep with "⧗") as "[⧗r ⧗]".
+    iDestruct (cumulative_time_receipt_sep 1 (pctx_vne K) with "⧗") as "[⧗1 ⧗e]".
+    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗1 ⧖0") as "[_ £]"; [solve_ndisj|].
+    iDestruct (lc_weaken (pctx_vacc_cred K D + 1 + 1) with "£") as "[£a £e]";
+      [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
+    have Hdl: pctx_dlev K ≤ pctx_hmode K 0 + pctx_vne K + 1 by apply pctx_vhmode_ne_ge.
+    have Hhm : pctx_hmode K 0 = 0 by apply (pctx_hmode_uend K κu).
+    have Hdl1 : 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
+    leaf_open "L" with "G" as "[L1 back]"; [set_solver|].
+    iDestruct (Alv with "LCNT L1 E") as "#Lα". iMod ("back" with "L1") as "G".
+    iMod (fractional.frac_split_guard_in_half with "G L") as (γ1) "[GT [GP [#GhT #BackT]]]";
+      [solve_ndisj|].
+    iMod (Un with "LFT LCNT TIME PROPH UNIQ E GhT GT †κ T") as (dT xl') "[#⧖T ToT']".
+    iMod (fractional.frac_split_guard_in_half NllftG (fractional.half γ1) (fractional.half γ1)
+      with "GP []") as (γ2) "[H1 [H2 [#Gh2 #Back2]]]"; [solve_ndisj|iApply guards_refl|].
+    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
+    { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "GhT").
+      iApply (guards_transitive with "Lα"). iApply llftl_intersect_incl_l. }
+    iAssert (fractional.half γ2 &&{↑NllftG}&&> @[ty_lft ty])%I as "#Hty".
+    { iApply (guards_transitive with "Gh2"). iApply (guards_transitive with "GhT").
+      iApply (guards_transitive with "Lα"). iApply llftl_intersect_incl_r. }
+    have Hpm : prfn_pmeta (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K)) = syn_pmeta (pctx_get K x₀).
+    { by apply lty_rfn_pmeta, (lty_pmok_of_wf K lt Hwf). }
+    iMod (vroot_bacc_cpd_fat K lt with "LFT PROPH UNIQ Hu H1 £a Own")
+      as (G' dh gh tπ bkh bss) "(% & G' & #G'G & -> & %Hdh & _ & (%Hvf & _ & _) & Hb & P & #UI & Cl)";
+      [done|done|done|solve_ndisj|done|solve_lshape|].
+    destruct Hdh as (Hdh & Hgh & Hin).
+    have Hcf : pctx_cfat K = true by rewrite /pctx_cfat Hu.
+    have -> : bkh = [] by apply Hvf; rewrite Hcf.
+    have Hcm : pctx_cmode K x₀ = 0 by rewrite /pctx_cmode (pctx_kind_uniq K κu 0 x₀ Hu).
+    rewrite Hcm Hcf (ltype_bown_nonleaf false lt) //.
+    set v0 := pctx_get K x₀. set q := pctx_vpath K. set ys := array_to_list v0.
+    iEval (rewrite /lt ltype_obown_asslice_sshape //) in "Hb". iDestruct "Hb" as "[Hb Pad]".
+    iDestruct (slice_col_unblock_bown Ke 0 ty κ ζm ys (fcode 0 ++ q) _ dh gh tid _ HKe
+      with "†κ [] Hb") as "U".
+    { iApply (persistent_time_receipt_mono with "⧖0"). lia. }
+    iMod (fupd_mask_mono with "U") as "U"; [solve_ndisj|].
+    iMod (guarded_upd_run with "Hty H2 U") as "(H2 & %xs & %d' & %g' & %tπ' & (%Hl & %Hd' & %Hg') & #⧖1 & Eqz & Hb)";
+      [rewrite /lazyE; solve_ndisj|].
+    iMod (lc_fupd_elim_later with "£e Eqz") as "Eqz".
+    (* One receipt of the batch for the credits of the share, the others for the depth. *)
+    have Hne : 1 ≤ pctx_vne K.
+    { destruct (decide (pctx_vne K = 0)) as [Hz|Hz]; [|lia]. exfalso.
+      by apply (pctx_uend_ulfts_ne K κu Hu), pctx_vne_ulfts. }
+    iDestruct (cumulative_time_receipt_mono (1 + (pctx_vne K - 1)) with "⧗e") as "⧗e"; [lia|].
+    iDestruct (cumulative_time_receipt_sep with "⧗e") as "[⧗c ⧗e]".
+    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗c ⧖1") as "[#⧖1' £s]";
+      [solve_ndisj|].
+    set ys' := zip_with (pctx_set Ke) ys xs.
+    iDestruct (slice_ofty_gho_split Ke 0 ty ζm ys' with "Hb") as "[Gs Hb]"; [done|].
+    iMod (share_guarded_list ty ⊤ ys' (pctx_get Ke) d' g' tid (fractional.half γ2) ((0 + S d') `max` g')
+      (⟨π, ∀ j y z, ys !! j = Some y → xs !! j = Some z →
+        place_rfn_den (blk_rfn (pctx_get Ke y) ζm (pctx_path Ke (fcode j ++ fcode 0 ++ q))) π = vπ z π⟩)%I
+      with "LFT Hty H2 £s Gs [Eqz]") as "(H2 & #Obs1 & Gs)"; [solve_ndisj|lia|lia| |].
+    { iIntros (G0 n' ζL) "#Gt £ Ws G0".
+      iApply (proph_eqzs_use_guarded ⊤ (↑NllftG) n' G0 ys xs
+        (λ j y π, place_rfn_den (blk_rfn (pctx_get Ke y) ζm (pctx_path Ke (fcode j ++ fcode 0 ++ q))) π)
+        (λ z π, vπ z π) with "Gt £ Eqz [Ws] G0"); [apply prophN_sub_NllftG|solve_ndisj|].
+      rewrite /ys' -(big_sepL_fmap (pctx_get Ke) (λ _ z, ∃ wπ, ⌜wπ ./ ζL⌝ ∗ ⟨π, vπ z π = wπ π⟩)%I).
+      by rewrite fmap_get_zip_set. }
+    iDestruct ("Hb" with "Gs") as "Hb".
+    have Hlys : length ys = n by apply length_array_to_list.
+    have Hly' : length ys' = n by rewrite /ys' length_zip_with Hl Nat.min_id.
+    set v0' := parray_set n v0 ys'.
+    have Hv0' : array_to_list v0' = ys' by rewrite array_to_list_parray parray_to_list_set.
+    iCombine "Hb Pad" as "Hb".
+    iEval (rewrite -Hv0' -(ltype_obown_asslice_sshape n aty Sl') // -/lt') in "Hb".
+    iEval (rewrite -(ltype_bown_nonleaf false lt') //) in "Hb".
+    iMod (cumulative_persistent_time_receipt with "TIME ⧗e ⧖1'") as "#⧖2"; [solve_ndisj|].
+    set Dn := D `max` (pctx_vne K + (0 + S d') `max` g').
+    iCombine "⧖0 ⧖2" as "⧖D".
+    iMod ("Cl" $! lt' (lty_rfn lt' v0' ζm q) d' g' Dn tπ'
+      with "[%] [//] [%] [//] [%] [%] [%] [%] [%] [%] [%] [] [] [⧖D] G' P [Hb]") as "(Own & H1)".
+    { apply lty_hok_hole_of_wf; [apply _|]. by apply lty_wf_plug. }
+    { exact Hfold. }
+    { intros ζl. subst lt lt'. cbn [lty_rfn]. rewrite !prfn_rsv_asslice; last first.
+      { by rewrite length_imap. } { by rewrite length_imap Hv0'. }
+      rewrite Hv0'. subst Sl Sl'. cbn [lty_rfn prfn_rsv]. rewrite !Forall_lookup. intros Hr0 j r' Hj.
+      rewrite list_lookup_imap in Hj. apply fmap_Some in Hj as (y' & Hy' & ->).
+      rewrite /ys' lookup_zip_with in Hy'. apply bind_Some in Hy' as (y & Hy & Hy').
+      apply bind_Some in Hy' as (z & Hz & [= <-]).
+      have Hr := Hr0 j (lty_rfn (pctx_plug Ke (UniqBlocked ty κ)) y ζm (fcode j ++ fcode 0 ++ q)).
+      rewrite list_lookup_imap Hy in Hr. specialize (Hr eq_refl).
+      rewrite !lty_rfn_plug in Hr |- *. cbn [lty_rfn] in Hr |- *.
+      rewrite pctx_get_set; [|by apply pctx_fields_in]. rewrite pctx_rfn_set; [|by apply pctx_fields_in].
+      revert Hr. apply pctx_rfn_rsv_mono; [by apply pctx_fields_swf| |done|intros _; apply prfn_rsv_in].
+      exact (rshape_ok_fit _ _ (lty_rfn_lshape (UniqBlocked ty κ) (pctx_get Ke y) ζm
+        (pctx_path Ke (fcode j ++ fcode 0 ++ q)))). }
+    { rewrite !lty_rfn_pmeta //. }
+    { apply lty_rok_rfn. }
+    { apply lty_rfn_lshape. }
+    { rewrite /Dn. lia. }
+    { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
+    { by intros _. }
+    { iApply proph_obs_true=> π. done. }
+    { iLeft. iPureIntro. subst lt lt' Sl Sl'. cbn [lty_pat]. rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug.
+      split; [apply pat_blk_lfts_plug_mono; set_solver|].
+      rewrite (pat_okeys_plug Ke (lty_pat (OfTy ty))) // (pat_okeys_plug Ke (lty_pat (UniqBlocked ty κ))) //; set_solver. }
+    { iApply (persistent_time_receipt_mono with "⧖D"). rewrite /Dn. lia. }
+    { rewrite ?Hcm ?Hcf. iExact "Hb". }
+    iMod (fupd_mask_mono with "(Back2 H1 H2)") as "GP"; [solve_ndisj|].
+    iModIntro. iExists dT, ((pctx_set K x₀ v0', ζm) -:: xl').
+    iSplitR; [done|].
+    iMod "ToT'". iModIntro. iNext. iMod "ToT'". iModIntro.
+    iApply (step_fupdN_wand with "ToT'"). iIntros ">(GT & T' & #Obs')".
+    iMod (fupd_mask_mono with "(BackT GT GP)") as "$"; [solve_ndisj|].
+    iModIntro. iSplitR "Obs'".
+    { iFrame "T'". iExists _. iSplit; [done|].
+      iApply (vplace_own_close K _ _ _ Dn with "[] [⧗r]"); [done|..].
+      { iApply (persistent_time_receipt_mono with "⧖D"). rewrite /Dn. lia. }
+      { iApply (cumulative_time_receipt_mono with "⧗r"). lia. }
+      rewrite pctx_get_set // pctx_vrfn_set //. }
+    iCombine "Obs1 Obs'" as "Obs". iApply (proph_obs_impl with "Obs")=> π [Ho Hf] /=.
+    split; [done|]. split; [|done]. exists xs. split; [lia|]. split; [done|].
+    intros j y z Hy Hz. symmetry. by apply (Ho j y z).
+  Qed.
 End slice_unblock_place.

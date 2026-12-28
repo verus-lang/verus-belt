@@ -662,6 +662,41 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
 
+### Stage 4: state, twentieth round (2026-12-28): the `AsSliceLty` split/join/array rules, the unblock there
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
+- `slice_split_place.v`: `lty_rfn_split_rel_plug` and `blk_split_rel_out` generalized to a context
+  `Ks: pctx (sliceₛ 𝔄) 𝔅` of any root type (internal; same uses); `vhole_conv_asslice_rfnFI` (as
+  `vhole_conv_asslice_rfnI`, to a new blocking map `G ys Qh ζm` that agrees with the old one outside
+  the paths below the sub-slice, by `concats_bconvF`); the rules (new items)
+  `type_vplace_asslice_split_blk_path_instr`, `…_split_blk_const_instr`,
+  `type_vplace_asslice_join_blk_path_instr`, `…_join_blk_const_instr`,
+  `type_vplace_asslice_subslice_to_array_blk_instr`, `type_vplace_asslice_array_to_subslice_blk_instr`
+  (and `ghost_*`): the slice-typed `_blk` rules at the slice place `AsSliceLty n aty _` of an array,
+  premise `is_Some (pctx_uend K) ∨ pctx_ltail K = true`, the re-keying at `pctx_path Ks (fcode 0 ++
+  pctx_vpath K)`. No `EndLength` split there: the length of an array is static, a from-end index is a
+  constant split.
+- `slice_unblock_place.v`: the rule (new item) `unblock_tctx_vplace_asslice_col`: the column unblock at
+  the slice place of an array that is the whole referent of a unique borrow (`&mut [T; n]`), as
+  `unblock_tctx_vplace_slice_col` with the node rewritten by `ltype_obown_asslice_sshape` around
+  `slice_col_unblock_bown` (the node at `v = true` by `ltype_bown_nonleaf`); relation: `x'.1 =
+  pctx_set K x.1 (parray_set n (pctx_get K x.1) (zip_with (pctx_set Ke) (array_to_list (pctx_get K
+  x.1)) xs))`, element paths `pctx_path Ke (fcode j ++ fcode 0 ++ pctx_vpath K)`.
+- `examples/slice_unblock.v`: `set_fst_arr` (`set_fst` for `a: &mut [(u64, u64); 4]`: the asslice
+  absorb at a local `β`, `*r = v`, the asslice unblock at the end of `β`, the array folded back;
+  RustHorn's specification as `set_fst`'s, on `array_to_list`). `!assumptions` line; manifest `@check
+  type_vplace_asslice_split_blk_path_instr` (with the joins and array rules in its text), `@check
+  unblock_tctx_vplace_asslice_col`.
+
+**Still open (gap, recorded; no program typed before is lost):** the column unblock at the slice place
+of an array in `Owned` mode (`Box<[T; n]>`; the asslice absorb covers it). Plan: a copy of
+`unblock_tctx_vplace_slice_col_own` at `K: pctx (arrayₛ n 𝔄) 𝔅` with `pctx_box_tail K` and the node
+rewritten as above; it needs the byte agreement of the array refinement with the slice refinement
+(`prfn_bmask (lty_rfn (AsSliceLty n aty Sl) y ζm q) = prfn_bmask (lty_rfn Sl (array_to_list y) ζm (fcode
+0 ++ q))`, from `struct_offsets_array`, `fslot`) and an array form of `vplace_col_finb`. (A `PAsSlice`
+step cannot be added to `pctx_cfat`: `PAsSlice n ty PHole` is not a context, its inner context starts
+with a slice step, `pctx_sstep`.)
+
 ### Stage 4: state, nineteenth round (2026-12-28): the absorb and the focus at the slice place of an array
 
 **Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
