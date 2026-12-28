@@ -143,6 +143,58 @@ Proof.
     rewrite -Heq in H1. congruence.
 Qed.
 
+(** The paths of the position [rc] in the elements of a slice place at the path [q]
+    ([rc ++ fcode j ++ q] for the element [j], [design_docs/slice-unfold-design.md], §3.1.2),
+    except in the element [k] if [ko = Some k]. *)
+Definition col_path (rc q: lpath) (ko: option nat) (p: lpath) : Prop :=
+  ∃ j, ko ≠ Some j ∧ p = rc ++ fcode j ++ q.
+
+Lemma col_path_alt rc q ko p :
+  col_path rc q ko p ↔
+    length rc + length q < length p ∧ ko ≠ Some (length p - length rc - length q - 1) ∧
+    p = rc ++ fcode (length p - length rc - length q - 1) ++ q.
+Proof.
+  split.
+  - intros (j & Hj & ->). rewrite !length_app /fcode /= length_replicate.
+    have -> : length rc + (S (j + length q)) - length rc - length q - 1 = j by lia. split; [lia|done].
+  - intros (_ & Hk & Hp). by eexists.
+Qed.
+
+Global Instance col_path_dec rc q ko p : Decision (col_path rc q ko p).
+Proof.
+  destruct (decide (length rc + length q < length p ∧ ko ≠ Some (length p - length rc - length q - 1) ∧
+    p = rc ++ fcode (length p - length rc - length q - 1) ++ q)) as [H|H];
+    [left; by apply col_path_alt|right; by rewrite col_path_alt].
+Defined.
+
+(** The blocking map without its entries at the paths of a column ([col_path]): when the
+    position [rc] of the elements of a uniform slice place becomes blocked, the elements from
+    which nothing was lent have no entry there (an entry of an earlier borrow, which has
+    ended, is removed). *)
+Definition blk_col_filter (rc q: lpath) (ko: option nat) (ζm: blk_map) : blk_map :=
+  filter (λ e, ¬ col_path rc q ko e.1) ζm.
+
+Lemma blk_lookup_opt_col_filter rc q ko ζm p :
+  blk_lookup_opt (blk_col_filter rc q ko ζm) p =
+    if decide (col_path rc q ko p) then None else blk_lookup_opt ζm p.
+Proof.
+  rewrite /blk_col_filter. induction ζm as [|[p' ζi] ζm IH]; [by case_decide|].
+  rewrite filter_cons. destruct (decide (¬ col_path rc q ko (p', ζi).1)) as [Hp'|Hp']; simpl in Hp'.
+  - cbn [blk_lookup_opt]. rewrite IH. destruct (decide (p = p')) as [->|Hne].
+    + by rewrite (decide_False (P:=col_path rc q ko p')).
+    + done.
+  - rewrite IH. apply dec_stable in Hp'. destruct (decide (col_path rc q ko p)) as [|Hn]; [done|].
+    cbn [blk_lookup_opt]. rewrite decide_False; [done|]. by intros ->.
+Qed.
+
+Lemma blk_lookup_opt_col_filter_out rc q ko ζm p :
+  col_path rc q ko p → blk_lookup_opt (blk_col_filter rc q ko ζm) p = None.
+Proof. intros H. rewrite blk_lookup_opt_col_filter. by case_decide. Qed.
+
+Lemma blk_lookup_opt_col_filter_in rc q ko ζm p :
+  ¬ col_path rc q ko p → blk_lookup_opt (blk_col_filter rc q ko ζm) p = blk_lookup_opt ζm p.
+Proof. intros H. rewrite blk_lookup_opt_col_filter. by case_decide. Qed.
+
 (** * Refinements of places *)
 
 Section lty_rfn.
@@ -2389,6 +2441,64 @@ Section pctx.
       apply (lty_rfn_blk_cons_other _ _ _ _ _ _ (fin_to_nat i) (fin_to_nat j)). intros E. apply Hj. symmetry. by apply (inj fin_to_nat).
     - f_equal. apply imap_ext=> j y _. case_decide as Hj; [subst j; by rewrite IHK|].
       rewrite pctx_path_app. apply lty_rfn_blk_cons_other. by apply not_eq_sym.
+  Qed.
+
+  (** The refinements of the rest of [K] do not depend on the entries of the blocking map
+      below the hole (at the paths with suffix [pctx_path K q]), nor on those at the paths
+      without suffix [q]. *)
+  Lemma lty_rfn_blk_irrel_other {𝔄} (lt: lty 𝔄) x ζm ζm' q s i j :
+    i ≠ j →
+    (∀ t, (∀ s', t ++ q ≠ s' ++ s ++ fcode i ++ q) →
+      blk_lookup_opt ζm (t ++ q) = blk_lookup_opt ζm' (t ++ q)) →
+    lty_rfn lt x ζm (fcode j ++ q) = lty_rfn lt x ζm' (fcode j ++ q).
+  Proof.
+    intros Hij Hm. apply lty_rfn_blk_irrel=> r'. rewrite app_assoc. apply Hm=> s' Heq.
+    rewrite -app_assoc (app_assoc s') in Heq. by apply (fcode_suffix_ne r' (s' ++ s) q j i); [lia|].
+  Qed.
+
+  Lemma fields_rfn_blk_irrel_other {𝔄l} (lts: hlist lty 𝔄l) x ζm ζm' q s n j :
+    (n < j ∨ j + length 𝔄l ≤ n) →
+    (∀ t, (∀ s', t ++ q ≠ s' ++ s ++ fcode n ++ q) →
+      blk_lookup_opt ζm (t ++ q) = blk_lookup_opt ζm' (t ++ q)) →
+    fields_rfn ζm q lts j x = fields_rfn ζm' q lts j x.
+  Proof.
+    intros Hn Hm. apply fields_rfn_blk_irrel=> j' r ??. rewrite app_assoc. apply Hm=> s' Heq.
+    rewrite -app_assoc (app_assoc s') in Heq. by apply (fcode_suffix_ne r (s' ++ s) q j' n); [lia|].
+  Qed.
+
+  Lemma pctx_rfn_blk_irrel {𝔅 𝔄} (K: pctx 𝔅 𝔄) x ζm ζm' q r :
+    (∀ t, (∀ s, t ++ q ≠ s ++ pctx_path K q) →
+      blk_lookup_opt ζm (t ++ q) = blk_lookup_opt ζm' (t ++ q)) →
+    pctx_rfn K x ζm q r = pctx_rfn K x ζm' q r.
+  Proof.
+    have Hsh : ∀ (u q: lpath) (X: lpath),
+      (∀ t, (∀ s, t ++ q ≠ s ++ X) → blk_lookup_opt ζm (t ++ q) = blk_lookup_opt ζm' (t ++ q)) →
+      ∀ t, (∀ s, t ++ u ++ q ≠ s ++ X) →
+        blk_lookup_opt ζm (t ++ u ++ q) = blk_lookup_opt ζm' (t ++ u ++ q).
+    { intros u q0 X H t. rewrite app_assoc. apply H. }
+    intros Hm. induction K in x, q, r, Hm |- *; simpl in Hm |- *; try done;
+      try first [by rewrite (IHK _ _ _ Hm)|by rewrite (IHK _ (false :: q) _ (Hsh [false] q _ Hm))
+        |by rewrite (IHK _ (fcode 0 ++ q) _ (Hsh (fcode 0) q _ Hm))].
+    - rewrite (IHK _ (fcode (length 𝔄lb) ++ q) _ (Hsh (fcode _) q _ Hm)). rewrite pctx_path_app in Hm.
+      rewrite (fields_rfn_blk_irrel_other _ _ ζm ζm' _ (pctx_path K []) (length 𝔄lb)); [|lia|done].
+      by rewrite (fields_rfn_blk_irrel_other _ _ ζm ζm' _ (pctx_path K []) (length 𝔄lb)); [|lia|done].
+    - destruct (psum_proj i x); [by rewrite (IHK _ (false :: q) _ (Hsh [false] q _ Hm))|done].
+    - rewrite (IHK _ (fcode 0 ++ q) _ (Hsh (fcode 0) q _ Hm)). rewrite pctx_path_app in Hm.
+      by rewrite (lty_rfn_blk_irrel_other _ _ ζm ζm' _ (pctx_path K []) 0 1).
+    - rewrite (IHK _ (fcode 1 ++ q) _ (Hsh (fcode 1) q _ Hm)). rewrite pctx_path_app in Hm.
+      by rewrite (lty_rfn_blk_irrel_other _ _ ζm ζm' _ (pctx_path K []) 1 0).
+    - destruct x; [done|]. by rewrite (IHK _ (fcode 0 ++ q) _ (Hsh (fcode 0) q _ Hm)).
+    - case_decide; [|done]. rewrite (IHK _ (fcode i ++ q) _ (Hsh (fcode i) q _ Hm)).
+      rewrite pctx_path_app in Hm. do 2 f_equal. apply plist_eq_lookup=> j.
+      destruct (decide (j = i)) as [->|Hj]; [by rewrite !pset_lookup|].
+      rewrite !pset_lookup_ne // !uentries_rfn_lookup. destruct (os +!! j); [|done].
+      case_match; [|done]. f_equal.
+      apply (lty_rfn_blk_irrel_other _ _ _ _ _ (pctx_path K []) (fin_to_nat i) (fin_to_nat j)); [|done].
+      intros E. apply Hj. symmetry. by apply (inj fin_to_nat).
+    - f_equal. apply imap_ext=> j y _. case_decide as Hj.
+      { subst j. by rewrite (IHK _ (fcode (px_len px 0) ++ q) _ (Hsh (fcode _) q _ Hm)). }
+      rewrite pctx_path_app in Hm. apply (lty_rfn_blk_irrel_other _ _ _ _ _ (pctx_path K []) (px_len px 0));
+        [by apply not_eq_sym|done].
   Qed.
 
   (** The reservation of the refinement of an array viewed as a slice is that of its

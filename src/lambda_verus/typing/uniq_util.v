@@ -546,6 +546,24 @@ Section uniq_util_bytes.
       (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ bπ, uniq_blocked_owned_b m ty α lr bπ tid l.
 
+  (** A blocked leaf from which nothing was lent ([design_docs/slice-unfold-design.md], §3.1),
+      at its current value: its inheritance gives back the contents of the unblocked leaf, at
+      their depths. *)
+  Lemma uniq_blocked_owned_b_intro {𝔄} `{!Sized 𝔄} m (ty: type 𝔄) α x fbs d g tid l :
+    ⧖((m + S d) `max` g) -∗ bytes_frz ty l x fbs -∗ ▷^m ty.(ty_gho_own) x d g tid -∗
+    uniq_blocked_owned_b m ty α (PlaceIn x) (λ _, fbs) tid l.
+  Proof.
+    iIntros "#⧖ B G". iDestruct (bytes_frz_pbrel with "B") as %Hpb.
+    iSplit; [by iApply proph_obs_true|]. iSplit.
+    { iPureIntro. split; [intros ? _; by apply (proph_dep_const_fun _ fbs)|by apply sized]. }
+    iDestruct "B" as "[%Hal (%R & %fv & Pt & %Hb & C)]". destruct Hb as (Hfb & HR & Hfv).
+    iSplit; [iPureIntro=> _; by rewrite -(ty_bsize_eq ty) (proj1 Hfb)|]. iSplit; [done|].
+    iIntros "_ !>". iExists fv, fbs. iSplitL "Pt C".
+    { iExists x. iSplit; [done|]. iSplit; [done|]. iExists R, fv. by iFrame. }
+    iApply guarded_upd_intro. iIntros "!>". iExists d, g. iFrame "⧖". iExists x. iFrame "G".
+    iSplit; [done|]. iSplit; [done|]. iIntros "!>". iApply proph_eqz_refl.
+  Qed.
+
   (** [c] selects the core interpretation, in which blocked leaves are unblocked. *)
   Definition leaf_owned {𝔄} (c: bool) (m: nat) (ty: type 𝔄) (p: lpat) (r: prfn 𝔄)
       (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
