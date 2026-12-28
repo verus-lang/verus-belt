@@ -679,6 +679,19 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   borrow has the final value of `a`, and its current value has the denotation of the current value of
   `a` (`map vπ`; the values of the `&mut u64` fields differ in their variables). `!assumptions` line;
   manifest text of `unblock_tctx_vplace_slice_col` updated.
+- `examples/slice_running.v` (new; `_CoqProject`, `!require-only` and `!assumptions` in setup.txt):
+  `run`, the running example of M§3 with the swap and both unblocks (item 5, part): `&mut a[i].0` at a
+  local `κ1`, absorbed; `a[k].1` incremented in the element `k` focused in `SliceLty S1`; `&mut a[j].1`
+  at a local `κ2`, absorbed at `Kf1 κ1`; `*x` and `*y` swapped through the borrows; `y` and `x` dropped
+  (resolved); at the end of `κ2` the column `.1` unblocked, at the end of `κ1` the column `.0`
+  (`unblock_tctx_vplace_slice_col` twice, the first one with the other column still blocked); the
+  elements folded and `a` returned. Specification: the returned borrow has the final value of `a` and
+  the current value `run_res` (`a[k].1` incremented, then `a[i].0` and `a[j].1` swapped, for any `i`,
+  `j`, `k`). Pitfall met: after a local lifetime (`type_newlft`), the transformers of the steps whose
+  place contexts mention it (`pctx_get (PUniq α (PSliceAt (S1 κ1) …))`, the unblock relation at `Kf1
+  κ1`) cannot instantiate the transformer evariable of the body (made before the lifetime); the example
+  computes the place functions first (`tyseq'`/`tylet'` with `cbn [pctx_get pctx_set … pctx_vpath
+  pctx_path]` before `reflexivity`, and `cbn` in the unblock relation).
 
 **Findings for the `Owned`-mode D3 (b) absorb (next; not started):** in `Owned` mode the new tree must
 be given with `hole_ok` (`hole_cond None`: the new bytes are the old ones overlaid with the new masks,
@@ -693,8 +706,20 @@ overlay of its full mask, `hole_kcond_proph`), lifted through `struct_tree` of t
 conversions keep the tree, `hole_keep`); an alternative is to express each element's change as a
 hole change below a `PSliceAt` context and reuse `pctx_obgown_change`, iterated over the elements.
 
+Also needed by it: the pins of the old node (`ltype_bown_pin_gen` gives `prfn_bpins_t`), turned into
+"the tree bytes agree with the mask where it is `Some`" (no such lemma exists; an induction over the
+syntactic types in the shape of `prfn_bmask`/`prfn_bpins_t`), for the positions outside the changed
+leaves (other blocked columns). Estimate for the whole `Owned`-mode D3 (b) absorb: 500–800 lines.
+
+**Findings for item 3 (`AsSliceLty` forms):** the absorb at `AsSliceLty n ty (SliceAtLty …)` needs an
+`m` version of `asslice_concats_bconv`/`concats_bconv` (the inner conversion sees the blocking map and the
+path, `fcode 0 ++ q` below `AsSliceLty`, and gets the receipt `⧖`), of `uniq_hole_conv_asslice_rfn`
+(precondition on the map, `⊆` of the blocked lifetimes) and of `vhole_conv_asslice_rfn`; the column paths
+there are `rc ++ fcode j ++ fcode 0 ++ q`.
+
 **Next:** the list of the eleventh round below; of its item 2 only the `Owned`-mode D3 (b) absorb is
-left (the column unblock of D3 (b) columns is done); items 3–6 unchanged.
+left (the column unblock of D3 (b) columns is done); items 3–6 unchanged, except that the running
+example of item 5 is done (`examples/slice_running.v`).
 
 ### Stage 4: state, eleventh round (2026-12-28): item 2 (D3 (b) absorb) in `Uniq` mode
 

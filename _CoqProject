@@ -545,6 +545,7 @@ src/lambda_verus/typing/examples/slice_unfold.v
 src/lambda_verus/typing/examples/slice_focus.v
 src/lambda_verus/typing/examples/slice_absorb.v
 src/lambda_verus/typing/examples/slice_unblock.v
+src/lambda_verus/typing/examples/slice_running.v
 src/lambda_verus/typing/examples/slice_split.v
 src/lambda_verus/typing/examples/slice_absorb_dep.v
 src/lambda_verus/typing/examples/box_fat_nodes.v
