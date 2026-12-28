@@ -696,7 +696,14 @@ to the new depth (`pctx_obgown_depth_mono`), close it (`ltype_obown_gplug_close`
 (the closer of `vroot_bacc_cpd_fat`, as in `unblock_tctx_vplace_slice_col`); receipts by
 `lty_num_receipts_plug` (`pctx_ne`/`pctx_nmm` unchanged by fields and concatenation steps). The
 instances `PctxSwf`/`PctxNoRef` of the inner context: `pctx_fat_swf` for tails; for concatenation
-steps from `pctx_concats` and the frame. Rule shape: `unblock_tctx_vplace_slice_col_tail K Kt` with
+steps from `pctx_concats` and the frame. **Done for it** (`slice_unblock_own.v`, end, checked):
+`pctx_fat_mode`, `pctx_fat_depth`, `pctx_fat_ne` (mode, depth, `pctx_ne`/`pctx_nmm` unchanged),
+`pctx_fat_obgown_bk` (the backend of the hole is that of the root), `pctx_obgown_change_fat` (the
+frame at any new hole refinement and tree of the same length, the root tree of the same length).
+Still to do for the tail rule: `pctx_in Kt` for fat contexts, the rule itself (copy the proof of
+`unblock_tctx_vplace_slice_col`, insert the open/close of `Kt` around `slice_col_unblock_bown`; the
+length of the new slice tree from `ltype_bown_len`), the example (`&mut T` with `T` of `touch_tail`).
+Rule shape: `unblock_tctx_vplace_slice_col_tail K Kt` with
 `is_Some (pctx_uend K)`, `pctx_fat Kt true = true` (and the same with `pctx_concats Ks`), the
 relation of the `Uniq` rule at `pctx_set K x.1 (pctx_set Kt …)`, paths `pctx_path Kt (pctx_vpath
 K)`. A split part can also be joined back before the unblock (`_blk` join, with the column freeze

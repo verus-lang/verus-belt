@@ -920,4 +920,70 @@ Section slice_unblock_own.
       + try rewrite Hr in Hpin. by rewrite -Hoj2 (Hpin π).
     - intros j y z Hy Hz. have Hoj := Ho j y z Hy Hz. rewrite /Fj /Vj in Hoj. by injection Hoj as ? _.
   Qed.
+
+  (** ** Frames of tail fields
+
+  The frame of the tail fields of structs ([pctx_fat]) keeps the mode, the depth, the receipts
+  and the backend, and constrains only the length of the tree of the hole. *)
+
+  Lemma pctx_fat_mode {𝔅 𝔄} (K: pctx 𝔅 𝔄) m : pctx_fat K true = true → pctx_mode K m = m.
+  Proof.
+    induction K; simpl; intros H; try discriminate; try done; try by apply IHK.
+    apply andb_prop in H as [_ H]. by apply IHK.
+  Qed.
+
+  Lemma pctx_fat_depth {𝔅 𝔄} (K: pctx 𝔅 𝔄) d : pctx_fat K true = true → pctx_depth K d = d.
+  Proof.
+    induction K; simpl; intros H; try discriminate; try done; try by apply IHK.
+    apply andb_prop in H as [_ H]. by apply IHK.
+  Qed.
+
+  Lemma pctx_fat_ne {𝔅 𝔄} (K: pctx 𝔅 𝔄) e mm :
+    pctx_fat K true = true → pctx_ne K e mm = e ∧ pctx_nmm K e mm = mm.
+  Proof.
+    induction K; simpl; intros H; try discriminate; try done; try by apply IHK.
+    apply andb_prop in H as [_ H]. by apply IHK.
+  Qed.
+
+  Lemma pctx_fat_obgown_bk {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh Xh bkh
+      tπ d g tid l :
+    pctx_fat K true = true →
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢ ⌜bkh = bk⌝.
+  Proof.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 px w K IH]
+      in bk, iv, v, m, x, q, r, tπh, d, l, tπ |- *; cbn [pctx_fat]; intros Hf; try discriminate.
+    - by iIntros ([_ ->]).
+    - apply andb_prop in Hf as [_ Hf]. cbn [pctx_obgownb].
+      iIntros "(%tπsb & %tπk & %tπsa & %bs & _ & _ & _ & Kf & _)". by iApply (IH with "Kf").
+    - cbn [pctx_obgownb]. iIntros "[_ Kf]". by iApply (IH with "Kf").
+  Qed.
+
+  (** A frame of tail fields holds at any new hole with a tree of the same length. *)
+  Lemma pctx_obgown_change_fat {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q
+      (r r': prfn 𝔅) tπh tπh' Xh bkh tπ d g tid l :
+    pctx_fat K true = true → (∀ π, length (bt_bytes (tπh' π)) = length (bt_bytes (tπh π))) →
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
+    ∃ tπ', pctx_obgownb bk o v iv K n pm m x ζm q r' tπh' Xh bkh tπ' d g tid l ∗
+      ⌜∀ π, length (bt_bytes (tπ' π)) = length (bt_bytes (tπ π))⌝.
+  Proof.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 px w K IH]
+      in bk, iv, v, m, x, q, r, r', tπh, tπh', d, l, tπ |- *; cbn [pctx_fat]; intros Hf Hl; try discriminate.
+    - iIntros ([-> ->]). iExists tπh'. by iSplit.
+    - apply andb_prop in Hf as [_ Hf]. cbn [pctx_obgownb].
+      iIntros "(%tπsb & %tπk & %tπsa & %bs & %Htπ & %Hk & Fb & Kf & Fa & P)".
+      iDestruct (IH with "Kf") as (tπk') "[Kf %Hk']"; [done|done|].
+      iExists (struct_tree (struct_goffsets L u (𝔄lb ++ 𝔄f :: 𝔄la) (pctx_rpmeta (GPField L u lb K la) x pm))
+        (tπsb ++ tπk' :: tπsa) bs).
+      iSplitL.
+      { iExists tπsb, tπk', tπsa, bs. iFrame. iPureIntro. split; [done|]. intros π.
+        destruct (Hk π) as [Hk1 Hd]. rewrite Hk'. split; [done|].
+        intros j o' t Hj Hoj Ht. rewrite Hk'. by apply (Hd j o' t). }
+      iPureIntro. intros π. by rewrite Htπ /struct_tree /bt_fill /= !length_fill_fields.
+    - cbn [pctx_obgownb]. iIntros "[O Kf]".
+      iDestruct (IH with "Kf") as (tπ') "[Kf %Ht']"; [done|done|]. iExists tπ'. by iFrame.
+  Qed.
 End slice_unblock_own.
