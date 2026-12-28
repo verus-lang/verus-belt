@@ -14,7 +14,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, and the examples `get_incr`, `two_cols`, `set_fst`, `get_read` done (clean `vos` + `vok`; see "Stage 4: state, tenth round"); next: see "Next" there |
+| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode) and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get` with `&mut u64` fields done (clean `vos` + `vok`; see "Stage 4: state, eleventh round"); next: see "Next" there |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | not started; before stage 5 |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
 | 6 | boxes in elements | not started |
@@ -164,6 +164,8 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `unblock_tctx_vplace_slice_col` | new rule: the column unblock at the whole referent of a unique borrow (see "Stage 4: state, eighth round") | new item |
 | `type_vplace_slice_split_blk_path_instr`, `…_split_blk_const_instr`, `type_vplace_slice_join_blk_path_instr`, `…_join_blk_const_instr` (and `ghost_*`) | new rules: split/join of slice places with blocked columns at the hole of concatenation steps `Ks`, also `…_split_blk_end_instr` (`EndLength`), `PctxNoShr K`, the split `skips (lty_ncol lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip)` (decision (a)); the stage-2 `_elem` rules keep their statements (see "Stage 4: state, ninth round" and "tenth round") | new items |
 | `type_vplace_slice_subslice_to_array_blk_instr`, `type_vplace_slice_array_to_subslice_blk_instr` (and `ghost_*`) | new rules: a sub-slice of length `k` with blocked columns as `ArrayLty k lte` and back, `skips (k * lty_num_receipts lte …)` resp. `skips (lty_ncol lte …)` (decision (a)); back only for `0 < k` (see "Stage 4: state, tenth round") | new items |
+| `type_vplace_slice_absorb_dep_instr` (and `ghost_*`) | new rule: the D3 (b) absorb (other elements refined by fresh resolved, reserved variables), `Uniq` mode at the whole referent, `PctxNoShr K` (see "Stage 4: state, eleventh round") | new item |
+| `col_entries`, `col_entries_from` | new printed definitions (the entries of the D3 (b) absorb's variables) | new item |
 | `blk_split_rel` | new printed definition (the re-keying of the blocking map by the split and the join) | new item |
 | `type_vplace_slice_focus_blk_path_instr`, `type_vplace_slice_focus_blk_const_instr`, `type_vplace_slice_unfocus_blk_instr` (and `ghost_*`) | new rules: focus/unfocus of elements with blocked leaves or receipts, `PctxNoShr K`, instruction `skips (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip)` for the focus (decision (a)); the stage-3 focus rules keep their statements (see "Stage 4: state, seventh round") | new items |
 | examples | new | new items |
@@ -653,6 +655,79 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 4: state, eleventh round (2026-12-28): item 2 (D3 (b) absorb) in `Uniq` mode
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
+- `place_slice_uniq.v` (internal): `vplace_conv_genmW` / `vplace_ghost_change_genmW`, the conversion
+  framework with an existential parameter `w` of the conversion (fresh variables): the new blocking map
+  is `F w y ζm`, the conversion gives a fact `S w y ζm` and, with the new hole (in the closing update),
+  an observation `Φ w y ζm`; transformer `… ∀ w, S w … → Φ w … π → post ((x.1, F w …) -:: f)`.
+  `vplace_conv_genmF_W`; `vplace_ghost_change_genmF` is now its instance (same statement).
+- `slice_absorb_dep.v` (new, after `slice_split_place.v`):
+  - prophecy lemmas: `proph_resolve_open_list`, `proph_resolve_guarded_list` (one opening of a guard of
+    the tokens of the dependencies resolves a list of fresh variables), `proph_grd_list`;
+  - `phantom_cell x fbs` (the value of the variable of a phantom: the current value and the bytes of the
+    leaf), `share_resolve_list`: the ghost ownership of a list of leaves is borrowed at a **fresh
+    lifetime** `β0 ⊓ ty_lft ty`, shared in parallel (`big_sepL_share`), their prophecies give guarded
+    tokens (`ty_shr_guard_proph`, `proph_grd_list`), all fresh variables are resolved at once, `β0`
+    ends and the inheritance gives the ownership back; all within one batch of later credits
+    (`£ (advance_credits D)`, from one package of the framework), independent of the length;
+  - `ofty_phantom_dep_owned` (a blocked leaf from which nothing was lent at `PlaceGhost x ξ`, from the
+    observation `π ξ = phantom_cell x fbs π`: its inheritance holds the bytes and the ghost ownership),
+    `ofty_phantom_dep_split`, `obown_plug_fields_split` (a leaf below struct fields, at a new tree);
+  - new printed definitions `col_entries rc q k ξs` / `col_entries_from` (the entries `(rc ++ fcode j ++
+    q, ξs !! j)`, `j ≠ k`), consed in front of the blocking map (no filter needed: the lookups at the
+    column paths of the other elements hit them first); lookup lemmas, `lty_rfn_absorb_dep_other`,
+    `lty_rfn_absorb_dep_self`, `prfn_rsv_absorb_dep`;
+  - the node lemma `slice_absorb_dep_split` (the focused slice place gives the ghost ownership of the
+    other elements' leaves at `Ke` and their bytes, and becomes `SliceLty lt'` at the new map once the
+    observations are given back), `big_sepL2_exist_l`, `big_sepL2_exist_new`, `big_sepL_omap_sel`,
+    `big_sepL_imap'`, `proph_intro_uniq_list`, `lty_fold_plug_fields_lft`, `proph_obs_big_sepL`;
+  - `vplace_conv_slice_absorb_dep_uniq` (the conversion at the whole referent of a unique borrow: the
+    compound body opened by `cpd_rebody_gen`, the fresh variables (one per element, the one of `k`
+    unused) reserved by the borrow with half of their tokens, then resolved with the whole tokens in the
+    closing update);
+  - the rule (new item) `ghost_vplace_slice_absorb_dep` / `type_vplace_slice_absorb_dep_instr`:
+    `SliceAtLty (pctx_plug Ke (OfTy ty)) px (pctx_plug Ke (UniqBlocked ty κ)) → SliceLty (pctx_plug Ke
+    (UniqBlocked ty κ))` for any `ty`, `Seq Skip Skip`, premises `pctx_fields Ke`, `lty_colok false lt`,
+    `pctx_hnsl K`, `is_Some (pctx_uend K)`, `PctxNoShr K`, alive; transformer `∀ ξs, length ξs = length
+    ys → (∀ j y, j ≠ k → ys !! j = Some y → (π (uniq_prvar (pctx_get Ke y) (ξs !!! j))).1 = vπ
+    (pctx_get Ke y) π) → post -[(a.1, col_entries (pctx_path Ke []) (pctx_vpath K) k ξs ++ a.2)]`.
+- `examples/slice_absorb_dep.v` (new): `get` (`fn get<'a>(a: &'a mut [(&'a mut u64, u64)], i: usize)
+  -> &'a mut &'a mut u64 { &mut a[i].0 }`): RustHorn's specification (the final slice is the current one
+  with `.0` of the element `i` at the final value of the result), proved with the observations of the
+  absorb. `!require-only`/`!assumptions` in setup.txt; manifest `@check
+  type_vplace_slice_absorb_dep_instr`, `@print col_entries`, `@print col_entries_from`.
+
+**Internal choices (recorded):**
+- **The share is at a fresh lifetime that ends inside the absorb**, not at the column lifetime `κ`: the
+  inheritance of a borrow at `κ` would give the leaf back under a later at `†κ`, and a phantom's
+  inheritance has no later credit to strip it (one credit per element; the length is not static). With
+  the fresh lifetime, the borrow, the share, the resolution and the end of the lifetime are done for all
+  elements at once with one batch of credits, and the phantoms hold the leaves themselves. No program is
+  excluded; the rule needs no `κ` alive and no `ty_outlives_E`.
+- The rule has no `syn_pindep` premise: it also applies to prophecy-independent leaf types (the
+  `syn_pindep` absorb stays, with its simpler transformer).
+- **`Uniq` mode only, for now** (`is_Some (pctx_uend K)`): the `Owned` mode (`Box<[(&mut u64, u64)]>`,
+  `pctx_ltail K`) needs the `Owned` hole conversion with a new tree (the leaves become prophetic: their
+  masks change, `hole_ok` with the `hole_kcond_proph` conditions as in the borrow rule). To do with item 3
+  (see "Next").
+
+**Next (in the order of the work list; each to a clean `vos` + `vok`):**
+1. (done at slice-typed holes; the `AsSliceLty` forms with item 3.)
+2. Rest of item 2: the D3 (b) absorb in `Owned` mode (above); the column unblock of a D3 (b) column
+   (`unblock_tctx_vplace_slice_col` needs `syn_pindep`: the equalizers of the leaves given back become
+   observations only with the tokens of their dependencies, from a share at a fresh lifetime as in
+   `share_resolve_list`; the phantoms' equalizers are observations already).
+3. The `AsSliceLty` absorb and `_blk` focus (and the `AsSliceLty` split/join/array `_blk` rules); the
+   column unblock in `Owned` mode (`vroot_xbacc_gen` with `Some fbs`), at the hole of `Ks`, at
+   `AsSliceLty`.
+4. The column freeze (E10), with the conversion that accepts a new blocked lifetime.
+5. The remaining examples (running example's swap and unblock, nested `a[i].0.x`/`a[j].0.y`, j1, `f`),
+   Rust in comments, manifest entries; a from-end pattern example with a blocked column (`EndLength`
+   split, then the focus at `Ks = PConcatR …`).
+6. The `PEIndex` bounds check (row 4b), then stage 5.
 
 ### Stage 4: state, tenth round (2026-12-28): item 1 at slice-typed holes
 

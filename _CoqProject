@@ -382,6 +382,7 @@ src/lambda_verus/typing/slice_focus_place.v
 src/lambda_verus/typing/slice_absorb_place.v
 src/lambda_verus/typing/slice_unblock_place.v
 src/lambda_verus/typing/slice_split_place.v
+src/lambda_verus/typing/slice_absorb_dep.v
 src/lambda_verus/typing/place_proj.v
 src/lambda_verus/typing/place_proj_rules.v
 src/lambda_verus/typing/tstruct_fields.v
@@ -545,6 +546,7 @@ src/lambda_verus/typing/examples/slice_focus.v
 src/lambda_verus/typing/examples/slice_absorb.v
 src/lambda_verus/typing/examples/slice_unblock.v
 src/lambda_verus/typing/examples/slice_split.v
+src/lambda_verus/typing/examples/slice_absorb_dep.v
 src/lambda_verus/typing/examples/box_fat_nodes.v
 src/lambda_verus/typing/examples/box_conv.v
 src/lambda_verus/typing/examples/box_conv_tail.v
