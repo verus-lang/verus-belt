@@ -14,7 +14,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns and the example `get_incr` done (clean `vos` + `vok`; see "Stage 4: state, seventh round"); next: see "Next (stage 4)" there |
+| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent) and the examples `get_incr`, `two_cols`, `set_fst` done (clean `vos` + `vok`; see "Stage 4: state, eighth round"); next: see "Next (stage 4)" in the sixth round, item 2 done in `Uniq` mode |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | not started; before stage 5 |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
 | 6 | boxes in elements | not started |
@@ -161,6 +161,7 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `lty_shrinb (SliceLty lt)` | `lty_ofty lt = true` in stage 1 (same meaning as today); general elements in stage 5 | approved (D1 (a), D7 (a)) |
 | `col_path`, `blk_col_filter` | new printed definitions (the D4 filter in the absorb's transformer) | approved (D4) |
 | `type_vplace_slice_absorb_instr` (and `ghost_*`) | new rule, with `PctxNoShr K` (see "Stage 4: state, sixth round") | new item |
+| `unblock_tctx_vplace_slice_col` | new rule: the column unblock at the whole referent of a unique borrow (see "Stage 4: state, eighth round") | new item |
 | `type_vplace_slice_focus_blk_path_instr`, `type_vplace_slice_focus_blk_const_instr`, `type_vplace_slice_unfocus_blk_instr` (and `ghost_*`) | new rules: focus/unfocus of elements with blocked leaves or receipts, `PctxNoShr K`, instruction `skips (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip)` for the focus (decision (a)); the stage-3 focus rules keep their statements (see "Stage 4: state, seventh round") | new items |
 | examples | new | new items |
 
@@ -650,6 +651,60 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
 
+### Stage 4: state, eighth round (2026-12-28): column unblock
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
+- `slice_unblock_place.v` (new, after `slice_absorb_place.v`): `elem_col_unblock` (one element:
+  the inheritance of its blocked leaf at `Ke` is fired; its guarded update at `ty_lft ty` gives
+  back the leaf at a value `x'`, at depths not below the old ones (the other fields raised by
+  `fields_obown_depth_mono`/`fields_ogbown_depth_mono`), with the `▷` equalizer of the denotation
+  of the blocked leaf's refinement and `x'`), `elems_col_unblock` (the list: the guarded updates
+  combined by `guarded_upd_sep`, the elements raised to the maximal depths), `slice_col_unblock_bown`
+  (the `SliceLty` node), `eqzs_indep_obs` (equalizers with a `proph_indep` right side give
+  observations, `proph_eqz_const_obs`), `lty_wfg_slice_col_unblock`, `pctx_hmode_uend`,
+  `pctx_fields_in`, `pctx_fields_noshr`, `pctx_fields_swf`, and the rule (new item)
+  `unblock_tctx_vplace_slice_col`: at `†κ`, `p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (UniqBlocked
+  ty κ)))` becomes `p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OfTy ty)))`; premises `pctx_fields
+  Ke`, `syn_pindep 𝔇`, `pctx_hnsl K`, `is_Some (pctx_uend K)`, `lctx_lft_alive E L (pctx_lft K ⊓
+  ty_lft ty)`; relation: the blocking map unchanged, the new value `pctx_set K x.1 (zip_with
+  (pctx_set Ke) (pctx_get K x.1) xs)` for a list `xs` of the length of the slice with `vπ z π =
+  place_rfn_den (blk_rfn (pctx_get Ke y) x.2 (pctx_path Ke (fcode j ++ pctx_vpath K))) π` at every
+  element `j` (`y` the old element, `z` the new value at `Ke`). Proof: as
+  `unblock_tctx_vplace_comp_deep` (`vroot_bacc_cpd_fat`, the closer `pctx_vbccloser` at the new
+  depths and tree) with the guard handling of `unblock_tctx_vplace_deep`. The one batch `S
+  (pctx_vne K)` of the column pays: one receipt for the credits of the access and the one later of
+  all the equalizers, `pctx_vne K` to raise the depth (at the whole referent `pctx_dlev K ≤ pctx_vne
+  K + 1`, `pctx_hmode_uend`). So D6 (a) is not needed (confirmed by the proof), also with an entry
+  in several elements of the column.
+- `examples/slice_unblock.v` (new; `!assumptions` line in setup.txt): `set_fst` (`fn set_fst<'a>(a:
+  &'a mut [(u64, u64)], i: usize, v: u64) -> &'a mut [(u64, u64)] { 'β: { let r = &mut a[i].0; *r
+  = v; } a }`: the element `i` focused, `.0` borrowed at `β` and absorbed, `r` written and resolved,
+  at the end of `β` the column unblocked, the elements folded back; the specification: the returned
+  borrow has the current value of `a` with `.0` of the element `i` at `v`, and the final value of
+  `a`). Manifest: `@check unblock_tctx_vplace_slice_col`.
+
+**Internal choices (recorded):**
+- **`Uniq` mode at the whole referent only** (`is_Some (pctx_uend K)`; the `&mut [T]` case). The
+  `Owned` case (`Box<[T]>`, `pctx_ltail K`) is still to do: the closer of `vroot_bacc_cpd_fat` in
+  `Owned` mode keeps the recorded bytes up to the masks of the new refinement (`hole_ok (Owned _)
+  None`), which shrink at a real lender; it needs the access that writes the bytes
+  (`vroot_xbacc_gen` with `Some fbs`, as `unblock_tctx_vplace_deep`) and the final bytes of the
+  column in the relation. Also still to do: the unblock at the hole of concatenation steps `Ks` and
+  at the slice place of an array (`AsSliceLty`).
+- The new value of the slice is `zip_with (pctx_set Ke) ys xs` with the list `xs` existential in the
+  relation (the values come out of the guarded updates).
+
+**Finding for the receipts of split / slice→array (decision (a)), next:** the general split
+(`ConcatLty lt1 lt2 px`) refines its parts at the part-relative paths `fcode 0 ++ q` and `fcode 1 ++
+q` (lpath.v, `lty_rfn (ConcatLty …)`), while the entries of the blocking map made by a borrow in a
+focused element are at the absolute path `pctx_path Ke (fcode i ++ q)`. So a split of a slice place
+with a blocked column changes the paths at which the real lender's leaf looks up its entry (the
+phantoms of `syn_pindep` types are path-independent, `PlaceIn`): besides minting the `lty_ncol lt`
+receipts of the second part with the `Skip`s, the split needs a transformer that re-keys the
+entries of the column (from `rc ++ fcode j ++ q` to `rc ++ fcode j' ++ fcode b ++ q`), and the join
+the converse; `slice→array` (`ArrayLty k`, field paths `fcode j`) the same. This is a choice of the
+transformer of new rules (internal), not a printed change of an existing statement.
+
 ### Stage 4: state, seventh round (2026-12-28): focus with blocked columns, `get_incr`
 
 **Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
@@ -690,12 +745,16 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   cover every place that has blocked columns and exclude no Rust program (Rust has no `&mut`
   through `&`). Decision (a)'s "premise dropped" is realized by the pair of rules: every focus is
   typed by one of them. The stage-3 rules keep their printed statements and their `Seq Skip Skip`.
-  The skips view dispatcher is therefore not needed for the focus.
+  The skips view dispatcher is therefore not needed for the focus. **Accepted by the orchestrator
+  (2026-12-28).**
 - **`is_Some (pctx_uend K) ∨ pctx_ltail K = true`** on the `_blk` rules (as on the absorb): the
   exclusive bytes of `SliceAtLty lte px lte` are those of the focused element (decision (a) of stage
   3), which differ from those of `SliceLty lte` (`[]`) once the elements have blocked leaves; the
   conversion needs that no union sees them (`hole_xok`), which holds at those positions
-  (`pctx_xseen_slice_hole`). Every unsized hole is at one of them.
+  (`pctx_xseen_slice_hole`). Every unsized hole is at one of them. **Accepted by the orchestrator
+  (2026-12-28).**
+- **D6 (a) is not needed** (see "Column unblock: findings"). **Accepted by the orchestrator
+  (2026-12-28).**
 
 **Column unblock: findings (not implemented yet).**
 - Shape: an `unblock_tctx` rule at `†κ`, `p ◁ₗ pctx_plug K (pctx_plug Ks (SliceLty (pctx_plug Ke
@@ -796,7 +855,7 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 
 **Next (stage 4), in this order:**
 1. (done) Example `get`, see below.
-2. **Column unblock** (M§3.4 rule 6) at `†κ`: `SliceLty (pctx_plug Ke (UniqBlocked ty κ)) →
+2. **Column unblock** (done in `Uniq` mode at the whole referent, see "Stage 4: state, eighth round"; still to do: `Owned` mode, at the hole of `Ks`, at `AsSliceLty`) (M§3.4 rule 6) at `†κ`: `SliceLty (pctx_plug Ke (UniqBlocked ty κ)) →
    SliceLty (pctx_plug Ke (OfTy ty))`, new value `imap (λ j y, pctx_set Ke y (place_rfn_den
    (blk_rfn (pctx_get Ke y) ζm (pctx_path Ke (fcode j ++ q))) π)) xs`. Every element's leaf is a
    `uniq_blocked_owned_b` (phantom or real: the same predicate, with `blk_rfn`), so the leaf step is
