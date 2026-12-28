@@ -216,6 +216,29 @@ Proof.
     intros t' H'. apply (Hinj (r ++ fcode j ++ fcode 1 ++ q) t' (r ++ fcode (k + j) ++ q)); [by apply join_key_elem1|done].
 Qed.
 
+(** A split and the join back: the lookups below the elements of the whole slice place are
+    those before the split if the maps of the parts agree below their elements. *)
+Lemma blk_split_rel_roundtrip q k ζm ζm1 ζm1' ζm' r j :
+  blk_split_rel q k ζm ζm1 → blk_split_rel q k ζm' ζm1' →
+  (∀ r' j' b, blk_lookup_opt ζm1' (r' ++ fcode j' ++ fcode b ++ q) =
+    blk_lookup_opt ζm1 (r' ++ fcode j' ++ fcode b ++ q)) →
+  blk_lookup_opt ζm' (r ++ fcode j ++ q) = blk_lookup_opt ζm (r ++ fcode j ++ q).
+Proof.
+  intros (_ & A0 & A1) (_ & B0 & B1) H. destruct (decide (j < k)) as [Hj|Hj].
+  - by rewrite -B0 // H A0.
+  - have -> : j = k + (j - k) by lia. by rewrite -B1 H A1.
+Qed.
+
+(** The lookups at the paths below the elements of the parts outside the part [1] of a split
+    slice place at [fcode 1 ++ q] do not change by [blk_split_rel] there. *)
+Lemma blk_split_rel_part0 q k ζm ζm' r j b :
+  b ≠ 1 → blk_split_rel (fcode 1 ++ q) k ζm ζm' →
+  blk_lookup_opt ζm' (r ++ fcode j ++ fcode b ++ q) = blk_lookup_opt ζm (r ++ fcode j ++ fcode b ++ q).
+Proof.
+  intros Hb [Hr _]. apply Hr=> s Hs.
+  apply (fcode_suffix_ne (r ++ fcode j) s q b 1 Hb). by rewrite -app_assoc.
+Qed.
+
 Lemma blk_lookup_opt_eq2 ζm ζm' q q' :
   blk_lookup_opt ζm q = blk_lookup_opt ζm' q' → blk_lookup ζm q = blk_lookup ζm' q'.
 Proof.
