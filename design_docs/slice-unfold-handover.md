@@ -16,7 +16,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
 | 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode), the column unblock for leaf types of any kind, the D3 (b) absorb in `Owned` mode and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get`, `touch_fst` and `get_box` with `&mut u64` fields done; the byte agreement of the hole (`hole_breg`) and the column unblock in `Owned` mode at the whole pointee of a box (`unblock_tctx_vplace_slice_col_own`, example `touch_box`), also at the tail of a struct and at a split part in a box (`pctx_box_tail`, example `touch_tail`), the `Uniq`-mode column unblock at the unsized tail of the referent of a unique borrow (`unblock_tctx_vplace_slice_col_tail`, example `touch_ref`), the column freeze with the framework for new blocked lifetimes (`type_vplace_slice_freeze_instr`, example `pick`), and the absorb and `_blk` focus/unfocus at the slice place of an array (examples `get_arr`, `nested_cols`), the split/join/array `_blk` rules and the column unblock (`Uniq` mode) at the slice place of an array, the `EndLength` join (examples `set_fst_arr`, `copy_last`) done (clean `vos` + `vok`; see "Stage 4: state, twentieth round"); open follow-ups and next: see "Next" there |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | done (clean `vos` + `vok`; see "PEIndex: bounds check", "Done") |
-| 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
+| 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | begun: the design obstacle of the share-absorb found and resolved for `Copy` leaf types (see "Stage 5: state, first round"); the framework `vplace_conv_genmWIP` done (clean); the share-absorb file `slice_share_place.v` drafted on `slice-unfold-wip` (not in `_CoqProject`; one open proof step); `scunblk_slice`, the example `f` drafted/planned |
 | 6 | boxes in elements | not started |
 | 7 | enums in elements (`SumAnyLty`) | not started |
 | 8 | `&mut` in elements (`Uniq`-mode phantom) | not started |
@@ -662,6 +662,109 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 5: state, first round (2026-12-28): the share-absorb
+
+**Design obstacle found (the per-element later of the inheritances), and the choice made
+(internal).** The share-absorb (M§3.4 rule 4, D7 (a)) makes the leaf at `Ke` of every other element
+a `ShrBlocked (OfTy ty) κ` leaf, whose interpretation (`shr_blocked_owned_bb`, ltype.v) has its own
+inheritance `[†κ] ={lazyB}=∗ ofty_owned_atb bk m ty x fbs d g tid l` without a later. The share of a
+leaf (`ofty_owned_share_atb`, place_share.v) borrows the bytes and the ghost ownership at `κ`
+(`llftl_borrow`), and the inheritance of the lifetime logic gives them back under a later (`[†κ]
+={↑Nllft}=∗ ▷ P`), stripped with one credit per leaf, stored in the leaf's inheritance. For the
+siblings of a slice column this is one credit per element: the length is not static, and no rule has
+credits proportional to it (the receipts are one batch per column; credits come from `⧖D` and
+packages, independent of the length). The stage-4 D3 (b) absorb met the same obstacle and avoided it
+with a fresh lifetime that ends inside the absorb; a shared column must stay shared until `†κ`.
+Options considered:
+- (R1) give `shr_blocked_owned_bb` and `shrblk_bown` an inheritance with a later (`={lazyB}=∗ ▷ …`), the
+  unblock sites stripping it with the step of `unblock_tctx`. Tried (experiment, reverted): it breaks
+  the byte-unblock machinery of ltype.v (`owned_bytes_unblock`/`fat_bytes_unblock`, the `ShrBlocked`
+  cases, ltype.v around lines 5560 and 8010), which turns blocked places into bytes and a
+  `guarded_upd` without laters (the ghost ownership would come back at `▷^(m+1)`, not `▷^m`). Not
+  pursued.
+- (R2) **chosen: the share-absorb for `Copy` leaf types.** The ghost ownership of a `Copy` type is
+  persistent (`copy_persistent`), so the inheritance of each shared sibling keeps a copy of it and
+  takes only the bytes back from the borrow, which are timeless (`bytes_frz_b`): no credit per
+  element. A second copy of the ghost ownership of all siblings is borrowed once and shared in
+  parallel (`big_sepL_share`), within one batch of credits. Covers `&v[i].0` for scalar fields (the
+  example `f`) and every `Copy` field type. No printed statement changes.
+- **Gap (recorded; not permanent, no program typed before is lost):** shared column borrows of
+  fields whose type is not `Copy` (`&a[i].0` with `.0: String`, `Box<u64>`, `&mut u64`). Plans: (i)
+  interpret the elements of a slice node at `Owned (S m)` (then `▷ gho ⊢ ▷^(S m) gho` and the
+  inheritance's later is absorbed; a large internal change of the slice node and of every access
+  through `PSliceAt`), or (ii) R1 with the byte-unblock machinery generalized to return the ghost
+  ownership under one more later (its consumers are unblock rules, which have a step). Both are
+  internal; to be assessed when such a program is needed.
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
+- `place_slice_uniq.v` (internal): `vplace_conv_genmWIP` (the conversion of `vplace_conv_genmWI`
+  that also gets a persistent fact `□ Pp` of the lifetime context; the share-absorb uses `κ ⊑ ty_lft
+  ty` from `ty_outlives_E`, which `ty_share` needs), `vplace_conv_genmWI_WIP`,
+  `vplace_ghost_change_genmWIP` (the old proof, with the premise `⊢ llctx_interp L -∗ elctx_interp E
+  -∗ □ Pp`); `vplace_ghost_change_genmWI` is now its instance (`Pp := True`, same statement).
+
+**Drafted (on `slice-unfold-wip` only; `src/lambda_verus/typing/slice_share_place.v`, not in
+`_CoqProject`):** the share-absorb, with all its pieces checked on /tmp copies but one:
+- `ofty_share_split` (a leaf gives its bytes and ghost ownership and becomes `ShrBlocked` at the same
+  tree), `obown_plug_fields_split_same` (the same below struct fields, keeping the tree),
+  `slice_share_absorb_split` (the node: the bytes and ghost ownership of the other elements' leaves at
+  `Ke`, and the uniform node at the same tree and refinement once their shared leaves are given back),
+  `copy_share_list` (the parallel share of a list of `Copy` leaves: the bytes of each borrowed at `α`
+  for their guard, the ghost ownership kept and shared once), `lty_rfn_share_absorb` (the refinement
+  does not change), `lty_num_receipts_share_absorb`, the conversions
+  `vplace_conv_slice_share_absorb_uniq` (whole referent of `&mut [T]`, through `cpd_rebody_gen` as
+  `vplace_conv_slice_absorb_dep_uniq`) and `vplace_conv_slice_share_absorb_own` (`Owned` mode at
+  `pctx_ltail K`), and the rules (new items) `ghost_vplace_slice_share_absorb` /
+  `type_vplace_slice_share_absorb_instr`: `pctx_plug K (SliceAtLty (pctx_plug Ke (OfTy ty)) px
+  (pctx_plug Ke (ShrBlocked (OfTy ty) κ)))` to `pctx_plug K (SliceLty (pctx_plug Ke (ShrBlocked (OfTy
+  ty) κ)))`, `Seq Skip Skip`, transformer `λ post '-[a], post -[a]` (value, refinement and blocking
+  map unchanged), premises `Copy ty`, `pctx_fields Ke`, `lty_colok false lt`, `pctx_hnsl K`, `is_Some
+  (pctx_uend K) ∨ pctx_ltail K = true`, `elctx_sat E L (ty_outlives_E ty κ)`, `lctx_lft_alive E L
+  (pctx_lft K)`, `lctx_lft_alive E L κ`, `PctxNoShr K` (borrow-like).
+- **The open step:** `copy_share_list` must give `bytes_xgrd`, which contains `⌜ptr_valid_range l
+  (ty_bsize ty)⌝` of each sibling's leaf (line 166 of the draft). Plan: the node lemma takes
+  `ptr_valid_range l (length ys * syn_bsize 𝔄)` (the conversions have it, `Hvl`) and returns, with
+  `ts`, the validity of each sibling's leaf range (element `j` at `l +ₗ j * syn_bsize 𝔄` by
+  `ptr_valid_range_shift`, as `slice_absorb_dep_split_own`; the field offset inside the element from
+  `pctx_hfits_valid` (bmask_plug.v) for `Ke`, or a small lemma on `pctx_fields Ke`); pass it into
+  `copy_share_list` as `∀ w, w ∈ ws → ptr_valid_range (lv w) (ty_bsize ty)`. Then add the file to
+  `_CoqProject` after `slice_unblock_own.v`, `@check type_vplace_slice_share_absorb_instr` to the
+  manifest.
+- Pitfalls met: side goals of `iMod (lemma with …)` come in the order pure premises (class premises
+  such as `Timeless G` are solved by inference and take no slot), then the framed spatial goals;
+  `rewrite` in the proof mode rewrites hypotheses too; `ltype_obown_gstruct_field` does not rewrite
+  under the `∃ t` of a goal (rewrite after the introduction).
+
+**The example `f` (drafted, not in the repo; text below for the next round).** `fn f(v: &mut [(u64,
+u64)], i: usize, j: usize) -> u64 { let x = &v[i].0; v[j].1 = v[j].1.wrapping_add(1);
+x.wrapping_add(v[j].1) }`: unfold, focus `i`, `type_share_place_instr` at `PUniq α (Kel vi)` at `α`
+(`lty_sleaf_ofty`), the share-absorb, the `_blk` focus at `j` (`skips 1 (Seq Skip Skip)`: the
+receipt `shr_num_receipts 1` of the shared column of the focused copy), read/write `.1`, unfocus,
+`*x` by `type_load_shr_ty_copy_instr α u64t`, focus `j` again, read, unfocus, add, give up `v`
+(`tctx_drop_vplace_uniq`; `lty_blk_plain (ShrBlocked lt _) = lty_blk_plain lt`, so a shared column
+needs no unblock before the give-up), drop `x`, return. RustHorn's specification: both indices in
+bounds; the result is `int_wrap u64 (v[i].0 + v[j].1')` with `v[j].1'` the incremented value, and the
+final slice is the current one with `.1` of the element `j` incremented (`incr_at` of
+`examples/slice_absorb.v`). The share at `α` (the borrow's lifetime) needs no local lifetime; a
+local lifetime would need the shared column unblocked at its end (`scunblk_slice`).
+
+**`scunblk_slice` (planned, not started).** The unblock of a shared column at `†κ` through the
+existing compound unblock (`unblock_tctx_vplace_comp`, place_share_comp.v): new constructors
+`cunblk_slice (lt lt': lty 𝔄) : lty_colok false lt = true → lty_cunblk α 𝔄 lt lt' → lty_cunblk α _
+(SliceLty lt) (SliceLty lt')` (the slice-typed hole, the referent of `&mut [T]`) and `scunblk_slice`
+(the same in `slty_cunblk`, for `AsSliceLty n ty (SliceLty lt)`); printed `lty_cunblk` gets the cases
+(M§3.4 rule 6 names `scunblk_slice`). Every `lty_cunblk_comb` induction (`cunblk_bown_gen`: the
+slice node, elements at `o = true` by `ltype_obownb_colok_o`; `cunblk_excl_gen`, `_fold_gen`,
+`_rfn_gen` (`imap`), `_wfg_gen`, `_blk_gen`, `lty_cunblk_nsnode`) gains the case; the receipt lemmas
+(`cunblk_nrc_gen`, `cunblk_nrc_S_gen`) need a mutual statement on `lty_ncol` (`lty_num_receipts
+(SliceLty lt) = lty_ncol lt`): add `cunblk_ncol_gen` (`lty_ncol lt' (S e) mm + lty_ncol lt 1 k =
+lty_ncol lt (S e) mm + lty_ncol lt' 1 k`, and equality at `e = 0`) over the same induction. The
+`ShrBlocked` leaves of the column are fired by `unblock_shr_blocked_bown` per element (no credit:
+their inheritances have no later).
+
+**Next:** the open step of the draft, then `scunblk_slice`, the example `f` (and one with a local
+lifetime and the unblock), the manifest entries; then the stage-4 leftovers and stages 6–9.
 
 ### Stage 4: state, twentieth round (2026-12-28): the `AsSliceLty` split/join/array rules, the unblock there
 
