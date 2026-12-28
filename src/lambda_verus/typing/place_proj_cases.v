@@ -1067,7 +1067,8 @@ Section proj_cases.
     vhole_conv K (pctx_plug Ks X) (pctx_plug Ks X') Q (λ y xl, P (pctx_get Ks y) xl) R.
   Proof.
     intros HKs HX HX' Hf Hp Hx Hr Hc. split.
-    - intros κ _. apply (uniq_hole_conv_slice_rfn κ Ks X X'); [done..|].
+    - intros κ _. apply (uniq_hole_conv_slice_rfn κ Ks X X');
+        [done|done|done|done|rewrite Hp; apply list_subseteq_nil|done|].
       intros xl Hq E ζm ys q tπ d g tid l Hy. by apply (Hc xl Hq [] false E 0).
     - intros _. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by apply (lty_excl_plug_concats Ks X X')|].
       intros xl Hq bk E m ζm y q tπ d g tid l Hy.
@@ -1088,6 +1089,31 @@ Section proj_cases.
   Proof.
     intros HKs HX HX' Hf Hp Hx Hr. apply vhole_conv_concats_rfn; [done..|].
     intros xl xs ζm q HQ HP. apply rfn_conv_eq. by rewrite !lty_rfn_plug (Hr xl _ _ _ HQ HP).
+  Qed.
+
+  (** As [vhole_conv_concats_rfn], for a new slice place whose blocked lifetimes are among those
+      of the old one, and whose exclusive bytes may change where no union above the hole sees
+      them ([hole_xok]). *)
+  Lemma vhole_conv_concats_rfnm {𝔄 𝔅 ℭl} `{!Sized 𝔄} (K: pctx (sliceₛ 𝔄) 𝔅)
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
+      (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
+    pctx_concats Ks → lty_sshape X → lty_sshape X' →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') ⊆ pat_blk_lfts (lty_pat X) →
+    (pctx_uend K = None → hole_xok K (pctx_plug Ks X) (pctx_plug Ks X')) →
+    (∀ xl xs ζm q, Q xl → P (pctx_get Ks xs) xl →
+      rfn_conv (lty_rfn (pctx_plug Ks X) xs ζm q) (lty_rfn (pctx_plug Ks X') xs ζm q)) →
+    (∀ xl, Q xl → ∀ bk iv E m ζm ys q tπ d g tid l, P ys xl →
+      ltype_obownb bk false false false iv X m (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
+      ⌜R⌝ ∗ ltype_obownb bk false false false iv X' m (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
+    vhole_convm K (pctx_plug Ks X) (pctx_plug Ks X') Q (λ y _ _ xl, P (pctx_get Ks y) xl) R.
+  Proof.
+    intros HKs HX HX' Hf Hp Hx Hr Hc. split.
+    - intros κ _. apply (uniq_hole_conv_slice_rfn κ Ks X X'); [done..|].
+      intros xl Hq E ζm ys q tπ d g tid l Hy. by apply (Hc xl Hq [] false E 0).
+    - intros Hu. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by apply Hx|].
+      iIntros (xl Hq bk E m ζm y q tπ d g tid l _ Hy) "_ H".
+      iApply (concats_bconv Ks X X' (λ ys, P ys xl) R m E ζm HKs HX HX'
+        (λ ys q tπ d g tid l HPy, Hc xl Hq bk _ E m ζm ys q tπ d g tid l HPy) y q tπ d g tid l Hy with "H").
   Qed.
 
   (** Rules 2–5 at a slice-typed hole of any context [K] below no shared reference that is not

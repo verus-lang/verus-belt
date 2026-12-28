@@ -288,4 +288,201 @@ Section slice_absorb_place.
       (const +[p ◁ₗ pctx_plug K (SliceLty lt')])
       (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path Ke []) (pctx_vpath K) (Some (px_len px 0)) a.2)]).
   Proof. intros. apply typed_instr_of_ghost2. by apply ghost_vplace_slice_absorb. Qed.
+
+  (** ** Focus and unfocus in a slice place with blocked columns *)
+
+  Lemma pctx_concats_ne {𝔅 𝔄} (Ks: pctx 𝔅 𝔄) e mm :
+    pctx_concats Ks → pctx_ne Ks e mm = e ∧ pctx_nmm Ks e mm = mm.
+  Proof. intros HS. induction Ks; simpl in HS |- *; try done; destruct HS as [_ HS]; auto. Qed.
+
+  (** The focused copy of the element holds the receipts of an element. *)
+  Lemma lty_num_receipts_focus_concats {𝔄} (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (lte: lty 𝔄) px e mm :
+    pctx_concats Ks →
+    lty_num_receipts (pctx_plug Ks (SliceAtLty lte px lte)) e mm =
+      lty_num_receipts (pctx_plug Ks (SliceLty lte)) e mm + lty_num_receipts lte e mm.
+  Proof.
+    intros HS. rewrite !lty_num_receipts_plug. destruct (pctx_concats_ne Ks e mm HS) as [-> ->].
+    cbn [lty_num_receipts]. lia.
+  Qed.
+
+  Lemma lty_blk_ok_plug_sub E L {𝔅 ℭ 𝔄} (K: pctx ℭ 𝔄) (Ks: pctx 𝔅 ℭ) (X X': lty 𝔅) :
+    pctx_no_shr Ks → pat_blk_lfts (lty_pat X') ⊆ pat_blk_lfts (lty_pat X) →
+    pat_okeys (lty_pat X') ⊆ pat_okeys (lty_pat X) →
+    lty_blk_ok E L K (pctx_plug Ks X) (pctx_plug Ks X').
+  Proof.
+    intros HKs Hp Ho. apply lty_blk_ok_same; rewrite !lty_pat_plug.
+    - by apply pat_blk_lfts_plug_mono.
+    - intros α. rewrite (pat_okeys_plug Ks (lty_pat X')) // (pat_okeys_plug Ks (lty_pat X)) //.
+      rewrite !elem_of_app. intros [?|?]; [by left|right; by apply Ho].
+  Qed.
+
+  Lemma pat_sliceat_elem_sub {𝔄} (lt: lty 𝔄) px :
+    pat_blk_lfts (lty_pat (SliceAtLty lt px lt)) ⊆ pat_blk_lfts (lty_pat (SliceLty lt)) ∧
+    pat_okeys (lty_pat (SliceAtLty lt px lt)) ⊆ pat_okeys (lty_pat (SliceLty lt)).
+  Proof. cbn [lty_pat]. rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r. set_solver. Qed.
+
+  Lemma pat_slice_elem_sub {𝔄} (lt: lty 𝔄) px :
+    pat_blk_lfts (lty_pat (SliceLty lt)) ⊆ pat_blk_lfts (lty_pat (SliceAtLty lt px lt)) ∧
+    pat_okeys (lty_pat (SliceLty lt)) ⊆ pat_okeys (lty_pat (SliceAtLty lt px lt)).
+  Proof. cbn [lty_pat]. rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r. set_solver. Qed.
+
+  (** An unsized hole in [Owned] mode is at the tail of its allocation, where no union sees its
+      exclusive bytes. *)
+  Lemma pctx_xseen_slice_hole {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true → pctx_uend K = None → pctx_xseen K = false.
+  Proof. intros [[κ Hκ]|Ht] Hu; [by rewrite Hu in Hκ|by apply pctx_ltail_xseen]. Qed.
+
+  (** The focus on an element of a uniform slice place whose elements have blocked leaves or
+      receipts (columns blocked by [type_vplace_slice_absorb_instr]): as
+      [type_vplace_slice_focus_path_instr], with the receipts of the focused copy minted by the
+      [Skip]s of the rule. The elements have blocked leaves only below no shared reference. *)
+  Lemma ghost_vplace_slice_focus_blk_path {𝔄 𝔅} `{!Sized 𝔄} E L p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (lte: lty 𝔄) pi :
+    let lt := pctx_plug Ks (SliceLty lte) in
+    let lt' := pctx_plug Ks (SliceAtLty lte (VariableLength pi) lte) in
+    lty_colok false lte = true → pctx_hnsl K → pctx_concats Ks →
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    lctx_lft_alive E L (pctx_lft K) →
+    vplace_ghost E L p (pctx_plug K lt) +[pi ◁ᵥ int_ty usize] (pctx_plug K lt') +[]
+      (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K) + 2)
+      (λ post '-[a; i], λ mask π,
+        Z.to_nat i < length (pctx_get Ks (pctx_get K a.1)) ∧
+        (px_len (VariableLength pi) 0 = Z.to_nat i → post -[a] mask π)).
+  Proof.
+    intros lt lt' Hc Hh HKs Hfat Alv. eapply vplace_ghost_tr;
+      [|apply (vplace_ghost_change_hole_rfnm E L p K lt lt' +[pi ◁ᵥ int_ty usize] +[] -[]
+      (λ xl, px_ok (VariableLength pi) ∧ px_len (VariableLength pi) 0 = Z.to_nat (phd xl))
+      (λ y _ _ xl, Z.to_nat (phd xl) < length (pctx_get Ks y)) True
+      (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)))].
+    - intros post [a [i []]] mask π [Hi Hpost]. split; [done|]. intros [_ Hl]. by apply Hpost.
+    - done.
+    - by apply lty_fold_plug_eq'.
+    - rewrite /lt /lt' lty_num_receipts_focus_concats //.
+    - destruct (pat_sliceat_elem_sub lte (VariableLength pi)).
+      apply lty_blk_ok_plug_sub; [by apply (pctx_concats_noshr Ks)|done|done].
+    - done.
+    - intros xl [Hok _]. apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'.
+      apply lty_wfg_slice_focus; [done|exact (px_ok_closed _ Hok)].
+    - intros. apply rfn_conv_eq. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_sliceat_same.
+    - iIntros (tid [i []]) "[Ti _]". iDestruct (tctx_val_elim with "Ti") as (v Hpv w d [-> Hw]) "_".
+      apply int_ty_val_inv in Hw as [-> Hr]. iPureIntro. split; [by exists i|].
+      by rewrite /px_len Hpv.
+    - apply (vhole_conv_concats_rfnm K Ks _ _ _ (λ ys (xl: plist (~~) [intₛ usize]), Z.to_nat (phd xl) < length ys));
+        [done|done|done|done|apply pat_sliceat_elem_sub| | |].
+      + intros Hu Hs. by rewrite (pctx_xseen_slice_hole K Hfat Hu) in Hs.
+      + intros. apply rfn_conv_eq. by rewrite !lty_rfn_plug lty_rfn_sliceat_same.
+      + intros xl [Hok Hl] ? ? E' ? ζm ys q tπ d g tid l Hy. apply (slice_focus_bconv _ false); [done|].
+        split; [done|]. by rewrite Hl.
+    - by iIntros.
+  Qed.
+
+  Lemma type_vplace_slice_focus_blk_path_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (lte: lty 𝔄) pi :
+    let lt := pctx_plug Ks (SliceLty lte) in
+    let lt' := pctx_plug Ks (SliceAtLty lte (VariableLength pi) lte) in
+    lty_colok false lte = true → pctx_hnsl K → pctx_concats Ks →
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K lt; pi ◁ᵥ int_ty usize]
+      (skips (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip))
+      (const +[p ◁ₗ pctx_plug K lt'])
+      (λ post '-[a; i], λ mask π,
+        Z.to_nat i < length (pctx_get Ks (pctx_get K a.1)) ∧
+        (px_len (VariableLength pi) 0 = Z.to_nat i → post -[a] mask π)).
+  Proof. intros. apply typed_instr_of_ghost_skips. by eapply ghost_vplace_slice_focus_blk_path. Qed.
+
+  Lemma ghost_vplace_slice_focus_blk_const {𝔄 𝔅} `{!Sized 𝔄} E L p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (lte: lty 𝔄) k :
+    let lt := pctx_plug Ks (SliceLty lte) in
+    let lt' := pctx_plug Ks (SliceAtLty lte (ConstLength k) lte) in
+    lty_colok false lte = true → pctx_hnsl K → pctx_concats Ks →
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    lctx_lft_alive E L (pctx_lft K) →
+    vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[]
+      (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K) + 2)
+      (λ post '-[a], λ mask π, k < length (pctx_get Ks (pctx_get K a.1)) ∧ post -[a] mask π).
+  Proof.
+    intros lt lt' Hc Hh HKs Hfat Alv. eapply vplace_ghost_tr;
+      [|apply (vplace_ghost_change_hole_rfnm E L p K lt lt' +[] +[] -[] (λ _, True)
+      (λ y _ _ _, k < length (pctx_get Ks y)) True (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)))].
+    - intros post [a []] mask π [Hk Hpost]. split; [done|]. by intros _.
+    - done.
+    - by apply lty_fold_plug_eq'.
+    - rewrite /lt /lt' lty_num_receipts_focus_concats //.
+    - destruct (pat_sliceat_elem_sub lte (ConstLength k)).
+      apply lty_blk_ok_plug_sub; [by apply (pctx_concats_noshr Ks)|done|done].
+    - done.
+    - intros ? ?. apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'.
+      by apply lty_wfg_slice_focus.
+    - intros. apply rfn_conv_eq. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_sliceat_same.
+    - by iIntros.
+    - apply (vhole_conv_concats_rfnm K Ks _ _ _ (λ ys (_: plist (~~) []), k < length ys));
+        [done|done|done|done|apply pat_sliceat_elem_sub| | |].
+      + intros Hu Hs. by rewrite (pctx_xseen_slice_hole K Hfat Hu) in Hs.
+      + intros. apply rfn_conv_eq. by rewrite !lty_rfn_plug lty_rfn_sliceat_same.
+      + intros xl _ ? ? E' ? ζm ys q tπ d g tid l Hy. by apply (slice_focus_bconv _ false).
+    - by iIntros.
+  Qed.
+
+  Lemma type_vplace_slice_focus_blk_const_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (lte: lty 𝔄) k :
+    let lt := pctx_plug Ks (SliceLty lte) in
+    let lt' := pctx_plug Ks (SliceAtLty lte (ConstLength k) lte) in
+    lty_colok false lte = true → pctx_hnsl K → pctx_concats Ks →
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K lt]
+      (skips (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip))
+      (const +[p ◁ₗ pctx_plug K lt'])
+      (λ post '-[a], λ mask π, k < length (pctx_get Ks (pctx_get K a.1)) ∧ post -[a] mask π).
+  Proof. intros. apply typed_instr_of_ghost_skips. by eapply ghost_vplace_slice_focus_blk_const. Qed.
+
+  (** The unfocus of a uniform slice place whose elements have blocked leaves or receipts. *)
+  Lemma ghost_vplace_slice_unfocus_blk {𝔄 𝔅} `{!Sized 𝔄} E L p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (lte: lty 𝔄) px :
+    let lt := pctx_plug Ks (SliceAtLty lte px lte) in
+    let lt' := pctx_plug Ks (SliceLty lte) in
+    lty_colok false lte = true → pctx_hnsl K → pctx_concats Ks →
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    lctx_lft_alive E L (pctx_lft K) →
+    vplace_ghost E L p (pctx_plug K lt) +[] (pctx_plug K lt') +[] 2 (λ post '-[a], post -[a]).
+  Proof.
+    intros lt lt' Hc Hh HKs Hfat Alv. eapply vplace_ghost_tr;
+      [|apply (vplace_ghost_change_hole_rfnm E L p K lt lt' +[] +[] -[] (λ _, True)
+        (λ _ _ _ _, True) True 0)].
+    - intros post [a []] mask π Hpost. split; [done|]. by intros _.
+    - done.
+    - by apply lty_fold_plug_eq'.
+    - rewrite Nat.add_0_r. apply (lty_num_receipts_plug_le Ks)=> e mm /=. lia.
+    - destruct (pat_slice_elem_sub lte px).
+      apply lty_blk_ok_plug_sub; [by apply (pctx_concats_noshr Ks)|done|done].
+    - done.
+    - intros ? ?. apply lty_wf_to_all=> s. apply lty_wfg_concats_conv; [done|]. intros s'.
+      apply lty_wfg_slice_unfocus.
+    - intros. apply rfn_conv_eq. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_sliceat_same.
+    - by iIntros.
+    - apply (vhole_conv_concats_rfnm K Ks _ _ _ (λ ys (_: plist (~~) []), True));
+        [done|done|done|done|apply pat_slice_elem_sub| | |].
+      + intros Hu Hs. by rewrite (pctx_xseen_slice_hole K Hfat Hu) in Hs.
+      + intros. apply rfn_conv_eq. by rewrite !lty_rfn_plug lty_rfn_sliceat_same.
+      + intros xl _ ? ? E' ? ζm ys q tπ d g tid l _. by apply (slice_unfocus_bconv _ false).
+    - by iIntros.
+  Qed.
+
+  Lemma type_vplace_slice_unfocus_blk_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K}
+      (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (lte: lty 𝔄) px :
+    let lt := pctx_plug Ks (SliceAtLty lte px lte) in
+    let lt' := pctx_plug Ks (SliceLty lte) in
+    lty_colok false lte = true → pctx_hnsl K → pctx_concats Ks →
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K lt] (Seq Skip Skip) (const +[p ◁ₗ pctx_plug K lt'])
+      (λ post '-[a], post -[a]).
+  Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_vplace_slice_unfocus_blk. Qed.
 End slice_absorb_place.

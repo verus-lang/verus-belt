@@ -699,7 +699,11 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - **The absorb is stated with `PctxNoShr K`** (an exception to the shr-fold convention): its input
   has a blocked leaf in the focused element, which no rule produces below a shared reference (the
   borrow needs `PctxNoShr`), and a phantom borrow cannot be made from a shared view. Rust has no
-  counterpart (no `&mut` through `&`), so nothing is excluded.
+  counterpart (no `&mut` through `&`), so nothing is excluded. **Accepted (orchestrator,
+  2026-12-28):** the absorb is part of a unique borrow, and unique borrows keep `PctxNoShr`
+  (shr-fold generalized only fold/unfold/split/join). The "no `PctxNoShr` in new rules" convention
+  applies to fold/unfold/split/join/convert/focus rules; borrow-like rules (absorb, the column
+  freeze if it is a borrow) may keep it.
 - **One borrowed position per absorb** (`lt' = pctx_plug Ke (UniqBlocked ty κ)` with `pctx_fields
   Ke`) instead of the general relation `⊑ᵇ`: each borrow is absorbed at once. Boxes, `&mut`, enums
   and unions on the path of `Ke` (stages 6–9) extend `pctx_fields`.

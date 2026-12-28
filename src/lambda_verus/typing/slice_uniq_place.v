@@ -228,7 +228,7 @@ Section slice_uniq_place.
       (X X': lty (sliceₛ 𝔄)) (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop)
       (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' → lty_fold X' = lty_fold X →
-    pat_blk_lfts (lty_pat X') = [] →
+    pat_blk_lfts (lty_pat X') ⊆ pat_blk_lfts (lty_pat X) →
     (∀ xl xs ζm q, Q xl → P (pctx_get Ks xs) xl →
       rfn_conv (lty_rfn (pctx_plug Ks X) xs ζm q) (lty_rfn (pctx_plug Ks X') xs ζm q)) →
     (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, P ys xl →
@@ -279,11 +279,11 @@ Section slice_uniq_place.
       as "[C' H1]".
     { exact Hrsv. }
     { exact Hpm. }
-    { iNext. rewrite /lt /lt' !lty_pat_plug. iApply (pat_ok_plug with "Ok"). by rewrite /pat_ok Hp. }
+    { iNext. rewrite /lt /lt' !lty_pat_plug. iApply (pat_ok_sub with "Ok"). try rewrite /lt. rewrite ?lty_pat_plug. by apply pat_blk_lfts_plug_mono. }
     { iNext. rewrite -Hf'. iApply (cpd_contents_eager with "LFT PROPH UNIQ [] ⧖' Ob N"); [done| |].
       - right. split_and!; [exact Huok|done|]. rewrite Hf'. destruct Hcm as (Hcm1 & Hcm2).
         split; [by rewrite Hpm|done].
-      - rewrite /lt /lt' !lty_pat_plug. iApply (pat_ok_plug with "Ok"). by rewrite /pat_ok Hp. }
+      - rewrite /lt /lt' !lty_pat_plug. iApply (pat_ok_sub with "Ok"). try rewrite /lt. rewrite ?lty_pat_plug. by apply pat_blk_lfts_plug_mono. }
     iMod (fupd_mask_mono with "(Back H1 H2)") as "G"; [done|].
     iModIntro. iSplit; [done|]. iFrame "G". rewrite ltype_own_cp_uniq_cpd // Hf' utok_false. iFrame "C' U".
     iPureIntro. by apply lty_feq_ufeq, (lty_uok_feq _ URoot).
@@ -301,7 +301,7 @@ Section slice_uniq_place.
       ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
     uniq_hole_conv κ (pctx_plug Ks X) (pctx_plug Ks X') Q (λ xs xl, P (pctx_get Ks xs) xl) R.
   Proof.
-    intros HKs HX HX' Hf Hp Hr Hc. apply uniq_hole_conv_slice_rfn; [done..| |done].
+    intros HKs HX HX' Hf Hp Hr Hc. apply uniq_hole_conv_slice_rfn; [done..|rewrite Hp; apply list_subseteq_nil| |done].
     intros xl xs ζm q HQ HP. apply rfn_conv_eq. by rewrite !lty_rfn_plug (Hr xl _ _ _ HQ HP).
   Qed.
 
