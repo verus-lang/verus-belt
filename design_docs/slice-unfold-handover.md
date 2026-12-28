@@ -14,7 +14,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode), the column unblock for leaf types of any kind, the D3 (b) absorb in `Owned` mode and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get`, `touch_fst` and `get_box` with `&mut u64` fields done; the byte agreement of the hole (`hole_breg`) and the column unblock in `Owned` mode at the whole pointee of a box (`unblock_tctx_vplace_slice_col_own`, example `touch_box`), also at the tail of a struct and at a split part in a box (`pctx_box_tail`, example `touch_tail`), the `Uniq`-mode column unblock at the unsized tail of the referent of a unique borrow (`unblock_tctx_vplace_slice_col_tail`, example `touch_ref`), and the column freeze with the framework for new blocked lifetimes (`type_vplace_slice_freeze_instr`, example `pick`) done (clean `vos` + `vok`; see "Stage 4: state, eighteenth round"); next: see "Next" there |
+| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode), the column unblock for leaf types of any kind, the D3 (b) absorb in `Owned` mode and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get`, `touch_fst` and `get_box` with `&mut u64` fields done; the byte agreement of the hole (`hole_breg`) and the column unblock in `Owned` mode at the whole pointee of a box (`unblock_tctx_vplace_slice_col_own`, example `touch_box`), also at the tail of a struct and at a split part in a box (`pctx_box_tail`, example `touch_tail`), the `Uniq`-mode column unblock at the unsized tail of the referent of a unique borrow (`unblock_tctx_vplace_slice_col_tail`, example `touch_ref`), the column freeze with the framework for new blocked lifetimes (`type_vplace_slice_freeze_instr`, example `pick`), and the absorb and `_blk` focus/unfocus at the slice place of an array (examples `get_arr`, `nested_cols`) done (clean `vos` + `vok`; see "Stage 4: state, nineteenth round"); next: see "Next" there |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | not started; before stage 5 |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
 | 6 | boxes in elements | not started |
@@ -170,6 +170,7 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `unblock_tctx_vplace_slice_col_own` | new rule: the column unblock in `Owned` mode at the whole pointee of a box, at the unsized tail of a struct there or at a split part there (`pctx_box_tail K = true`), the recorded bytes written (see "Stage 4: state, fifteenth round" and "sixteenth round") | new item |
 | `unblock_tctx_vplace_slice_col_tail` | new rule: the column unblock at a slice reached from the whole referent of a unique borrow by the tail fields of structs (`pctx_fat Kt true = true`, `is_Some (pctx_uend K)`; see "Stage 4: state, seventeenth round") | new item |
 | `type_vplace_slice_freeze_instr` (and `ghost_*`) | new rule: the column freeze (E10) at a slice-typed hole, `syn_pindep` leaves, `skips (S (pctx_vne K)) (Seq Skip Skip)`, premise `lctx_lft_incl E L κ (pctx_blft K)` (see "Stage 4: state, eighteenth round") | new item |
+| `type_vplace_asslice_absorb_instr`, `type_vplace_asslice_focus_blk_path_instr`, `…_focus_blk_const_instr`, `type_vplace_asslice_unfocus_blk_instr` (and `ghost_*`) | new rules: the absorb and the `_blk` focus/unfocus at the slice place of an array (see "Stage 4: state, nineteenth round") | new items |
 | `pctx_box_tail`, `pctx_cfat`, `vplace_col_finb` | new printed definitions (the premise and the written bytes of the `Owned`-mode column unblock) | new item |
 | `blk_split_rel` | new printed definition (the re-keying of the blocking map by the split and the join) | new item |
 | `type_vplace_slice_focus_blk_path_instr`, `type_vplace_slice_focus_blk_const_instr`, `type_vplace_slice_unfocus_blk_instr` (and `ghost_*`) | new rules: focus/unfocus of elements with blocked leaves or receipts, `PctxNoShr K`, instruction `skips (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip)` for the focus (decision (a)); the stage-3 focus rules keep their statements (see "Stage 4: state, seventh round") | new items |
@@ -660,6 +661,48 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 4: state, nineteenth round (2026-12-28): the absorb and the focus at the slice place of an array
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
+- `slice_absorb_place.v`, at the slice place `AsSliceLty n aty _` of an array (premise `is_Some
+  (pctx_uend K) ∨ pctx_ltail K = true`: the referent of `&mut [T; n]`, the pointee of `Box<[T;
+  n]>`; the column paths below `fcode 0` of the array):
+  - `lty_vrfn_asslice_absorb_filter`, `lty_rfn_asslice_absorb`, `lty_blk_ok_asslice_absorb`; the
+    rule (new item) `ghost_vplace_asslice_absorb` / `type_vplace_asslice_absorb_instr`
+    (`AsSliceLty n aty (SliceAtLty lt px lt')` to `AsSliceLty n aty (SliceLty lt')`, transformer
+    `post -[(a.1, blk_col_filter (pctx_path Ke []) (fcode 0 ++ pctx_vpath K) (Some (px_len px 0))
+    a.2)]`), by `uniq_hole_conv_asslice_rfnmFI` (`Uniq` mode) and `ltype_obown_asslice_sshape`
+    (`Owned` mode);
+  - `vhole_conv_asslice_rfnI` (a conversion of the sub-slice at the hole of `Ks` in the slice place
+    of an array that may block new lifetimes; `Owned` mode at a fat position no union sees),
+    `asslice_blk_pos`; the rules (new items) `type_vplace_asslice_focus_blk_path_instr`,
+    `type_vplace_asslice_focus_blk_const_instr`, `type_vplace_asslice_unfocus_blk_instr` (and
+    `ghost_*`), as the slice-typed `_blk` rules (receipts of the focused copy minted by
+    `lty_num_receipts lte` more `Skip`s).
+- `examples/slice_absorb.v`: `get_arr` (`fn get_arr<'a>(a: &'a mut [(u64, u64); 4], i: usize) ->
+  &'a mut u64 { &mut a[i].0 }`: the referent unfolded to `AsSliceLty 4 Pt (SliceLty (OfTy Pt))`,
+  the elements unfolded, `a[i]` focused, `.0` borrowed at `PUniq α (PAsSlice 4 Pt (PSliceAt …))`,
+  the asslice absorb, the place given up; specification: `i < 4`, any result) and `nested_cols`
+  (`let x = &mut a[i].0.0; let y = &mut a[j].0.1; drop(y); x` in `a: &mut [((u64, u64), u64)]`:
+  two absorbs at the nested positions `Kq00`, `Kq01 α` of the elements; specification: both
+  indices in bounds, any result). `!assumptions` lines; manifest `@check
+  type_vplace_asslice_absorb_instr` (with the focus/unfocus rules in its text).
+
+**Internal choices (recorded):**
+- **The `AsSliceLty` rules at the whole referent or the tail of the allocation only** (as the
+  slice-typed `_blk` rules): there the `Owned` backend is `[]` and no union sees the exclusive
+  bytes. An array that is a field of a struct (`&mut S`, `struct S { a: [T; 4], b: u64 }`, then
+  `&mut s.a[i].0`) is not covered yet (gap; no program typed before is lost): it needs the phantom
+  introduction (`ofty_phantom_bown`) at any backend `bk` and `hole_xok` with the exclusive bytes of
+  the focused element (`pctx_xseen K = false` as a premise would do outside unions).
+- **The asslice absorb at `Ks = PHole`** (the whole slice place of the array), as the slice-typed
+  absorb.
+
+**Next:** the rest of the `AsSliceLty` forms (split/join/array `_blk` rules at `PAsSlice`; the column
+unblock at `PAsSlice`: open/close of the `PAsSlice` step around `slice_col_unblock_bown`, as the tail
+rule), the remaining examples (from-end `[.., (_, ref mut y)]`, `f`), the `PEIndex` bounds check
+(row 4b), then stage 5.
 
 ### Stage 4: state, eighteenth round (2026-12-28): the column freeze, the `AsSliceLty` absorb
 
@@ -1913,6 +1956,22 @@ so in the comment). Then remove the deviation bullet "Index places" from
 faithful. The focus rules then need the length at the hole (premises/positions as required);
 record which positions lose the focus (e.g. below steps that drop the metadata). These are new
 rules; if an EXISTING printed statement must change, stop and report.
+
+**Findings for the implementation (analysis, 2026-12-28; not started):** today `pe_place_a`/`pe_place_p`
+of `PEIndex px sz q` compute the address from `pe_place_a q` (no metadata) and `pe_wp` of `PEIndex` is
+`pe_wp false E q (λ l _, ⌜px_ok px⌝ ∗ Φ (l +ₗ px_len px 0 * sz) PMThin)`. The check reads the count from
+`pe_place_p q` (as `PESubR` does at `m || px_end px`), so `pe_wp` of `PEIndex` becomes `pe_wp true E q (λ l
+pm, ⌜px_ok px⌝ ∗ ⌜∃ n, pm = PMLen n ∧ px_len px 0 < n⌝ ∗ Φ …)` and the program gets a comparison that is
+stuck when it fails (`index < count`; the index is a `usize`, so `index < 0` cannot happen). The
+metadata at `m = true` is available at every position where a focus is typed: the whole referent of
+`&mut [T]` / `Box<[T]>` (the fat pointer), a struct tail there (`PETail`/`PEField` at `MKLen`), a part
+of a split slice place (`PESubL`/`PESubR` give `PMLen`), and the slice place of an array (`PEUnsize n`
+gives `PMLen n`). The proof work is in `place_expr.v` (`pe_wp_mono`, the syntactic lemmas, the
+`PEIndex` case of the soundness of `pe_wp`) and in the `PSliceAt` cases of the place-expression lemmas
+of the contexts (`pctx_vexpr`/`pctx_vptr` with `pe_wp true` at the hole of the slice; the length comes
+from `pctx_in` of `PSliceAt`, `px_len px 0 < length`). The focus rules already have `i < length` as a
+precondition, so no rule should need a new premise; check that every `PSliceAt` access lemma can give
+the metadata of the slice (`pe_wp true`) from its context.
 
 ### Stage 4: audit of the change sites (order of work)
 

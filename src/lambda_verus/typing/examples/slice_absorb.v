@@ -2,7 +2,7 @@ From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int value_ctx own slice uniq_bor place_resolve
   place_read place_write.
 From lrust.typing Require Import uniq_util tyapply place_fat place_proj_cases place_puniq
-  slice_uniq_place slice_elem_place slice_focus_place slice_absorb_place minirust_ops.
+  slice_uniq_place slice_elem_place slice_focus_place slice_absorb_place minirust_ops place_view.
 From lrust.lang Require Import lang notation.
 Set Default Proof Using "Type".
 
@@ -364,5 +364,172 @@ Section slice_absorb.
     - by rewrite uniq_bor_future_eq (uniq_prvar_app_irrel (𝔄:=u64ₛ) x0 y1).
     - by rewrite Hy.
     - done.
+  Qed.
+
+  (** The field [.0] of the focused element [i] of the slice place of the array [[(u64, u64); 4]]. *)
+  Notation KelA vi := (PAsSlice 4 Pt (Kel vi)).
+  (** The place [a[i].0] of the referent of the pointer [a] to the array. *)
+  Notation fstA a i := ((PEIndex (VariableLength i) (syn_bsize Pₛ)
+    (PEUnsize 4 ((PEVal a) .*{arrayₛ 4 Pₛ}))) .[struct_offset PL Pl 0]).
+
+  Lemma KelA_uniq_vptr α (va vi: val) : pctx_vptr (PUniq α (KelA vi)) va = pe_ptr (fstA va vi).
+  Proof. done. Qed.
+
+  (*
+  ```
+  fn get_arr<'a>(a: &'a mut [(u64, u64); 4], i: usize) -> &'a mut u64 {
+      &mut a[i].0
+  }
+  ```
+  *)
+  Definition get_arr : expr := (
+    Skip;;                                                           (* a as a place *)
+    Seq Skip Skip;;                                                  (* *a as the slice place of its elements *)
+    Seq Skip Skip;;                                                  (* the elements unfolded *)
+    Seq Skip Skip;;                                                  (* focus on a[i] *)
+    let: "r" := &ᵘ (pe_ptr (fstA "a" "i")) in                        (* &mut a[i].0 *)
+    Seq Skip Skip;;                                                  (* absorb *)
+    jump: "return" ["r"])%E.
+
+  Definition get_arr_spec : predl_trans' [uniq_borₛ (arrayₛ 4 Pₛ); intₛ usize] (uniq_borₛ u64ₛ) :=
+    λ post '-[a; i], λ mask π, (Z.to_nat i < 4)%nat ∧ ∀ r: ~~ (uniq_borₛ u64ₛ), post r mask π.
+
+  Lemma get_arr_type ϝ α (k va vi: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} u64t] } ret_r]
+        +[va ◁ᵥ &uniq{α} (array_ty 4 Pt); vi ◁ᵥ int_ty usize]
+        (subst "return" k (subst "a" va (subst "i" vi get_arr))) get_arr_spec.
+  Proof.
+    rewrite /get_arr. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      (* a as a place; its referent as the slice place of its elements, unfolded; a[i] focused *)
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ va α (array_ty 4 Pt)). }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_asslice_instr _ _ _ va 4 (PUniq α PHole) Pt); solve_typing).
+      tyseq (apply (type_vplace_asslice_unfold_struct_instr _ _ _ va 4 PL (PUniq α PHole)
+          (+[u64t; u64t] : typel Pl)); solve_typing).
+      tyseq (apply (type_vplace_asslice_focus_path_instr _ _ _ va 4 (PUniq α PHole) PHole Pt P0 vi);
+          [done|done|by intros|done|solve_typing]).
+      cbn [pctx_plug].
+      (* &mut a[i].0, at α; the element i absorbed *)
+      tylet (rewrite -(KelA_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (KelA vi)) α u64t);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vr); pe_simpl_subst.
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_asslice_absorb_instr _ _ _ va 4 (PUniq α PHole) Pt Kf0 u64t α
+          (VariableLength vi)); [done|done|done|left; by eexists|solve_typing]).
+      (* a given up, r returned *)
+      tyapply typed_body_tctx_incl.
+      { apply (tctx_incl_frame_r +[_] +[]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
+      ty_jump_ret.
+    }
+    intros post [a [i []]] mask π. simpl.
+    intros [Hi Hspec]. rewrite /trans_upper /trans_tail /ret_r /=.
+    split; [|intros; by apply Hspec].
+    refine (eq_ind _ (λ k, (Z.to_nat i < k)%nat) Hi _ _). symmetry. apply (length_array_to_list (𝔄:=Pₛ) (n:=4)).
+  Qed.
+
+  (** ** Nested columns: [a[i].0.0] and [a[j].0.1] in [&mut [((u64, u64), u64)]] *)
+
+  Local Definition QL := c_layout [syn_mty Pₛ; MInt u64].
+  Local Definition Ql := [Pₛ; u64ₛ].
+  Local Definition Qt := struct_ty QL +[struct_ty PL +[u64t; u64t]; u64t].
+  Local Definition Qₛ := structₛ QL Ql.
+  (** The element place type with the field [.0] unfolded (in the form the rules produce). *)
+  Notation Q0 := (pctx_plug (PField QL +[] PHole +[OfTy u64t])
+    (StructLty PL (hmap (λ _ ty, OfTy ty) (+[u64t; u64t] : typel Pl)))).
+  (** The positions [.0.0] and [.0.1] of an element whose other fields are [lt0] and [lt1]. *)
+  Notation Kq00 := (PField QL +[] (PField PL +[] PHole +[OfTy u64t]) +[OfTy u64t]).
+  Notation Kq01 α := (PField QL +[] (PField PL +[UniqBlocked u64t α] PHole +[]) +[OfTy u64t]).
+  Notation Q1 α := (pctx_plug Kq00 (UniqBlocked u64t α)).
+  Local Definition wq : ~~ Qₛ := -[-[0%Z; 0%Z]; 0%Z].
+  Notation Keq0 vi := (PSliceAt Q0 (VariableLength (of_val vi)) wq Kq00).
+  Notation Keq1 α vj := (PSliceAt (Q1 α) (VariableLength (of_val vj)) wq (Kq01 α)).
+  (** The places [a[i].0.0] and [a[j].0.1]. *)
+  Notation fst0 a i := (((PEIndex (VariableLength i) (syn_bsize Qₛ) ((PEVal a) .*{sliceₛ Qₛ}))
+    .[struct_offset QL Ql 0]) .[struct_offset PL Pl 0]).
+  Notation fst1 a j := (((PEIndex (VariableLength j) (syn_bsize Qₛ) ((PEVal a) .*{sliceₛ Qₛ}))
+    .[struct_offset QL Ql 0]) .[struct_offset PL Pl 1]).
+
+  Lemma Keq0_uniq_vptr α (va vi: val) : pctx_vptr (PUniq α (Keq0 vi)) va = pe_ptr (fst0 va vi).
+  Proof. done. Qed.
+  Lemma Keq1_uniq_vptr α (va vj: val) : pctx_vptr (PUniq α (Keq1 α vj)) va = pe_ptr (fst1 va vj).
+  Proof. done. Qed.
+
+  (*
+  ```
+  fn nested_cols<'a>(a: &'a mut [((u64, u64), u64)], i: usize, j: usize) -> &'a mut u64 {
+      let x = &mut a[i].0.0;
+      let y = &mut a[j].0.1;   // accepted: the fields .0.0 and .0.1 are disjoint
+      drop(y);
+      x
+  }
+  ```
+  *)
+  Definition nested_cols : expr := (
+    Skip;;                                                           (* a as a place *)
+    Seq Skip Skip;;                                                  (* the elements of *a unfolded *)
+    Seq Skip Skip;;                                                  (* their fields .0 unfolded *)
+    Seq Skip Skip;;                                                  (* focus on a[i] *)
+    let: "x" := &ᵘ (pe_ptr (fst0 "a" "i")) in                        (* &mut a[i].0.0 *)
+    Seq Skip Skip;;                                                  (* absorb *)
+    skips 2 (Seq Skip Skip);;                                        (* focus on a[j] *)
+    let: "y" := &ᵘ (pe_ptr (fst1 "a" "j")) in                        (* &mut a[j].0.1 *)
+    Seq Skip Skip;;                                                  (* absorb *)
+    Skip;;                                                           (* y dropped *)
+    jump: "return" ["x"])%E.
+
+  Definition nested_cols_spec : predl_trans' [uniq_borₛ (sliceₛ Qₛ); intₛ usize; intₛ usize] (uniq_borₛ u64ₛ) :=
+    λ post '-[a; i; j], λ mask π, (Z.to_nat i < length (uniq_bor_current a))%nat ∧
+      (Z.to_nat j < length (uniq_bor_current a))%nat ∧ ∀ r: ~~ (uniq_borₛ u64ₛ), post r mask π.
+
+  Lemma nested_cols_type ϝ α (kr va vi vj: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [kr ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} u64t] } ret_r]
+        +[va ◁ᵥ &uniq{α} (slice_ty Qt); vi ◁ᵥ int_ty usize; vj ◁ᵥ int_ty usize]
+        (subst "return" kr (subst "a" va (subst "i" vi (subst "j" vj nested_cols)))) nested_cols_spec.
+  Proof.
+    rewrite /nested_cols. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      (* a as a place; the elements of its referent unfolded, then their fields .0; a[i] focused *)
+      tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ va α Qt). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va QL (PUniq α PHole)
+          (+[struct_ty PL +[u64t; u64t]; u64t] : typel Ql)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_unfold_struct_at_instr _ _ _ va PL (PField QL +[] PHole +[OfTy u64t])
+          (PUniq α PHole) (+[u64t; u64t] : typel Pl)); [done|done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole Q0 vi);
+          [done|done|by intros|done|done|solve_typing]).
+      cbn [pctx_plug].
+      (* &mut a[i].0.0, at α; the element i absorbed *)
+      tylet (rewrite -(Keq0_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Keq0 vi)) α u64t);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vx); pe_simpl_subst.
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_absorb_instr _ _ _ va (PUniq α PHole) Kq00 u64t α (VariableLength vi));
+          [done|done|done|done|left; by eexists|solve_typing]).
+      (* a[j] focused; &mut a[j].0.1, at α; the element j absorbed *)
+      tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (Q1 α) vj);
+          [done|done|done|left; by eexists|solve_typing]).
+      cbn [pctx_plug].
+      tylet (rewrite -(Keq1_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Keq1 α vj)) α u64t);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vy); pe_simpl_subst.
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_absorb_instr _ _ _ va (PUniq α PHole) (Kq01 α) u64t α (VariableLength vj));
+          [done|done|done|done|left; by eexists|solve_typing]).
+      (* y dropped *)
+      tyapply type_seq. { apply (type_resolve_val_instr vy (&uniq{α} u64t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      (* a given up, x returned *)
+      tyapply typed_body_tctx_incl.
+      { apply (tctx_incl_frame_r +[_] +[]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
+      ty_jump_ret.
+    }
+    intros post [a [i [j []]]] mask π. simpl.
+    intros (Hi & Hj & Hspec). rewrite /trans_upper /trans_tail /ret_r /=.
+    split; [exact Hi|]. intros. split; [exact Hj|]. intros. by apply Hspec.
   Qed.
 End slice_absorb.
