@@ -191,16 +191,21 @@ Section slice_uniq_place.
   (** ** Changing the referent at the root of a unique borrow *)
 
   (** A conversion of the referent of a unique borrow (in [Uniq] mode), at any path [q], for
-      one of the same value, consuming the facts [Q] of a context, under the precondition [P],
-      learning [R]. *)
-  Definition uniq_hole_conv {𝔄 ℭl} (κ: lft) (lt lt': lty 𝔄)
-      (Q: plist (~~) ℭl → Prop) (P: ~~𝔄 → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
+      one of the same value, consuming the facts [Q] of a context, under the precondition [P] (on
+      the value of the referent, the blocking map, the path and the context), learning [R]. *)
+  Definition uniq_hole_convm {𝔄 ℭl} (κ: lft) (lt lt': lty 𝔄)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔄 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
     lty_uok URoot lt' →
-    ∀ xl (x: ~~𝔄) ζm q ξi d g tid l (G: iProp Σ) E, Q xl → P x xl → Timeless G → lazyE ⊆ E →
+    ∀ xl (x: ~~𝔄) ζm q ξi d g tid l (G: iProp Σ) E, Q xl → P x ζm q xl → Timeless G → lazyE ⊆ E →
       ptr_valid_range l (syn_vbsize x) →
     ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[κ ⊓ ty_lft (lty_fold lt)]) -∗
       G -∗ £1 -∗ ltype_own_cp false false lt (Uniq κ ξi) (lty_pat lt) (lty_rfn lt x ζm q) d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_own_cp false false lt' (Uniq κ ξi) (lty_pat lt') (lty_rfn lt' x ζm q) d g tid l ∗ G.
+
+  (** The same with a precondition [P] on the value of the referent and the context. *)
+  Definition uniq_hole_conv {𝔄 ℭl} (κ: lft) (lt lt': lty 𝔄)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔄 → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
+    uniq_hole_convm κ lt lt' Q (λ x _ _ xl, P x xl) R.
 
   Lemma lty_sshape_is_cpd {𝔄} (lt: lty 𝔄) : lty_sshape lt → lty_is_cpd lt.
   Proof. by destruct lt. Qed.
@@ -300,6 +305,70 @@ Section slice_uniq_place.
     intros xl xs ζm q HQ HP. apply rfn_conv_eq. by rewrite !lty_rfn_plug (Hr xl _ _ _ HQ HP).
   Qed.
 
+  (** The same at a slice-typed referent (without concatenation steps), with a precondition that
+      also sees the blocking map and the path of the referent, for a new place whose blocked
+      lifetimes are among those of the old one; the conversion of the contents in [Owned 0]
+      mode gets the receipt of their depths. *)
+  Lemma uniq_hole_conv_slice_rfnm {𝔄 ℭl} `{!Sized 𝔄} κ (X X': lty (sliceₛ 𝔄))
+      (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
+    lty_sshape X → lty_sshape X' → lty_fold X' = lty_fold X →
+    pat_blk_lfts (lty_pat X') ⊆ pat_blk_lfts (lty_pat X) →
+    (∀ xl xs ζm q, Q xl → P xs ζm q xl → rfn_conv (lty_rfn X xs ζm q) (lty_rfn X' xs ζm q)) →
+    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, P ys ζm q xl → ⧖(S d `max` g) -∗
+      ltype_obown false false false false X 0 (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
+      ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
+    uniq_hole_convm κ X X' Q P R.
+  Proof.
+    intros HX HX' Hf Hp Hr Hc.
+    have Hc1 : lty_is_cpd X by apply lty_sshape_is_cpd.
+    have Hc1' : lty_is_cpd X' by apply lty_sshape_is_cpd.
+    have Hn1 : lty_fatb X = false by apply lty_sshape_fatb.
+    have Hn1' : lty_fatb X' = false by apply lty_sshape_fatb.
+    iIntros (Huok xl x ζm q0 ξi d g tid l G E HQ HP ? HE Hvl) "#LFT #PROPH #UNIQ #Gk G £ H".
+    destruct (Hr xl x ζm q0 HQ HP) as (Hpm & Hden & Hrsv & _).
+    have ?: ↑NllftG ⊆ E. { trans lazyE; [apply lazyE_NllftG|done]. }
+    have ?: ↑Nllft ∪ ↑prophN ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|done]. }
+    rewrite ltype_own_cp_uniq_cpd //. iDestruct "H" as "[[_ C] U]".
+    iMod (fractional.frac_split_guard_in_half NllftG G G with "G []")
+      as (γh) "[H1 [H2 [#Gh #Back]]]"; [done|iApply guards_refl|].
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[κ])%I as "#Hκ".
+    { iApply (guards_transitive with "Gh"). iApply (guards_transitive with "Gk").
+      iApply llftl_intersect_incl_l. }
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[ty_lft (lty_fold X)])%I as "#Hty".
+    { iApply (guards_transitive with "Gh"). iApply (guards_transitive with "Gk").
+      iApply llftl_intersect_incl_r. }
+    iMod (cpd_rebody κ _ (lty_fold X) (lty_pat X) _ (ltype_obown true false false false X' 0)
+      with "LFT PROPH UNIQ Hκ H1 C") as (κp x₀p bπ) "(%Hcm & #Mo & #Inclp & #Ok & Upd & Close)";
+      [done|].
+    iMod (lc_fupd_elim_later with "£ Upd") as "Upd".
+    iMod (guarded_upd_run with "Hty H2 Upd") as "(H2 & #⧖' & %tπ0 & _ & N)"; [set_solver|].
+    (* The contents with the outer tokens of their opened nodes, at [o = false]. *)
+    rewrite utok_false. iCombine "N U" as "N". iEval (rewrite -ltype_obown_split) in "N".
+    iMod (Hc xl HQ E ζm x q0 tπ0 d g tid l HP with "⧖' N") as "[%HR N]".
+    (* The new contents, at the same byte tree, related to the new refinement. *)
+    iDestruct (ltype_obown_split with "N") as "[N U]".
+    iAssert (⟨π, sem_pmeta (prfn_den (lty_rfn X' x ζm q0) π) =
+      sem_pmeta (prfn_den (lty_rfn X x ζm q0) π)⟩)%I as "#Hsem".
+    { iApply prfn_sem_den=> π. by rewrite Hden. }
+    iDestruct (prfn_mobs_change with "Hsem Mo") as "#Mo'"; [done|].
+    iMod (ltype_bown_obs_keep X' URoot false with "Mo' N") as "(#Ob & %Hbd & N)";
+      [done|by apply lty_uok_bok|apply lty_rok_rfn|].
+    iAssert (▷ pat_ok κp (lty_pat X'))%I as "#Ok'".
+    { iNext. rewrite /pat_ok. iApply big_sepL_intro. iIntros "!>" (i α Hi).
+      apply elem_of_list_lookup_2, Hp in Hi. by iApply (big_sepL_elem_of with "Ok"). }
+    iMod ("Close" $! (lty_pat X') (lty_rfn X' x ζm q0) tπ0 d g with "[%] [%] Hsem Ob [//] [] [N]")
+      as "[C' H1]".
+    { exact Hrsv. }
+    { exact Hpm. }
+    { iExact "Ok'". }
+    { iNext. rewrite -Hf. iApply (cpd_contents_eager with "LFT PROPH UNIQ Ok' ⧖' Ob N"); [done|].
+      right. split_and!; [exact Huok|done|]. rewrite Hf. destruct Hcm as (Hcm1 & Hcm2).
+      split; [by rewrite Hpm|done]. }
+    iMod (fupd_mask_mono with "(Back H1 H2)") as "G"; [done|].
+    iModIntro. iSplit; [done|]. iFrame "G". rewrite ltype_own_cp_uniq_cpd // Hf utok_false. iFrame "C' U".
+    iPureIntro. by apply lty_feq_ufeq, (lty_uok_feq _ URoot).
+  Qed.
+
   (** ** Slice places below a unique borrow that is not at the root
       ([design_docs/deep-projection-rules.md], [design_docs/layout-meta-and-slices.md] §14)
 
@@ -313,11 +382,11 @@ Section slice_uniq_place.
       slice place back for their lenders ([lty_uok]: the referent of a nested unique borrow is
       at a fat position). *)
 
-  Lemma vplace_conv_gen_uniq_hole_rfn {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) κ (lt lt': lty 𝔅)
-      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
+  Lemma vplace_conv_gen_uniq_hole_rfnm {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) κ (lt lt': lty 𝔅)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_uend K = Some κ →
-    (∀ xl y ζm q, Q xl → P y xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
-    uniq_hole_conv κ lt lt' Q P R → vplace_conv_gen K lt lt' Q P R.
+    (∀ xl y ζm q, Q xl → P y ζm q xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
+    uniq_hole_convm κ lt lt' Q P R → vplace_conv_genm K lt lt' Q (λ y ζm xl, P y ζm (pctx_vpath K) xl) R.
   Proof.
     intros Hu Hr Hc. split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ??? Hvl)
@@ -333,6 +402,13 @@ Section slice_uniq_place.
     iSplit; [iPureIntro; intros ζl; rewrite app_nil_r; apply Hrsv|].
     iSplit; [done|]. iSplitR; [done|]. iIntros "_ !>". by iFrame.
   Qed.
+
+  Lemma vplace_conv_gen_uniq_hole_rfn {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) κ (lt lt': lty 𝔅)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
+    pctx_uend K = Some κ →
+    (∀ xl y ζm q, Q xl → P y xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
+    uniq_hole_conv κ lt lt' Q P R → vplace_conv_gen K lt lt' Q P R.
+  Proof. intros Hu Hr Hc. exact (vplace_conv_gen_uniq_hole_rfnm K κ lt lt' Q (λ y _ _ xl, P y xl) R Hu Hr Hc). Qed.
 
   Lemma vplace_conv_gen_uniq_hole {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) κ (lt lt': lty 𝔅)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :

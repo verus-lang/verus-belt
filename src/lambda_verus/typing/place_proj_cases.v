@@ -124,22 +124,49 @@ Section proj_cases.
       ltype_obownb bk false false false (pctx_hinv K false) lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obownb bk false false false (pctx_hinv K false) lt' m (lty_pat lt') (lty_rfn lt' y ζm q) tπ d g tid l).
 
-  Lemma vplace_conv_gen_hole_rfn {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
-      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
-    (∀ xl y ζm q, Q xl → P y xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
-    vhole_conv K lt lt' Q P R → vplace_conv_gen K lt lt' Q P R.
+  (** As [vhole_conv], with a precondition [P] that also sees the blocking map and the path of
+      the hole; in [Owned m] mode the conversion gets the receipt of the depths of the hole
+      ([⧖((m + S d) `max` g)]), and the exclusive bytes may change where no union above the hole
+      sees them ([hole_xok]). *)
+  Definition vhole_convm {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (Q: plist (~~) ℭl → Prop)
+      (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
+    (∀ κ, pctx_uend K = Some κ → uniq_hole_convm κ lt lt' Q P R) ∧
+    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ hole_xok K lt lt' ∧
+      ∀ xl, Q xl → ∀ bk E m ζm y q tπ d g tid l, (pctx_vfat K → bk = []) → P y ζm q xl →
+      ⧖((m + S d) `max` g) -∗
+      ltype_obownb bk false false false (pctx_hinv K false) lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ={E}=∗
+      ⌜R⌝ ∗ ltype_obownb bk false false false (pctx_hinv K false) lt' m (lty_pat lt') (lty_rfn lt' y ζm q) tπ d g tid l).
+
+  Lemma vhole_conv_m {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (Q: plist (~~) ℭl → Prop)
+      (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
+    vhole_conv K lt lt' Q P R → vhole_convm K lt lt' Q (λ y _ _ xl, P y xl) R.
+  Proof.
+    intros [Hu Ho]. split; [done|]. intros Hn. destruct (Ho Hn) as (? & ? & Hx & Hc).
+    split_and!; [done|done|by intros _|]. iIntros (xl HQ bk E m ζm y q tπ d g tid l _ HP) "_ H".
+    by iApply (Hc with "H").
+  Qed.
+
+  Lemma vplace_conv_gen_hole_rfnm {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
+    (∀ xl y ζm q, Q xl → P y ζm q xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
+    vhole_convm K lt lt' Q P R → vplace_conv_genm K lt lt' Q (λ y ζm xl, P y ζm (pctx_vpath K) xl) R.
   Proof.
     intros Hr [Hcu Hco]. destruct (pctx_uend K) as [κ|] eqn:Hu.
-    { by apply (vplace_conv_gen_uniq_hole_rfn K κ), Hcu. }
-    destruct (Hco eq_refl) as (Hn & Hn' & Hx & Hc). split; [by intros _|].
-    iIntros (_ xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ????) "_ _ _ _ _ _ G _ _ _ H".
+    { by apply (vplace_conv_gen_uniq_hole_rfnm K κ), Hcu. }
+    destruct (Hco eq_refl) as (Hn & Hn' & Hx & Hc). split; [done|].
+    iIntros (_ xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE Hdl [Hdh Hgh] Hvf ?)
+      "_ _ _ #TIME _ _ G #⧖ _ ⧗ H".
     destruct (Hr xl _ ζm (pctx_vpath K) HQ HP) as (_ & Hden & Hrsv & Hmk).
+    iMod (cumulative_persistent_time_receipt with "TIME ⧗ ⧖") as "#⧖'"; [set_solver|].
+    have Hm := pctx_hmode_le K 0.
+    iAssert (⧖((pctx_hmode K 0 + S dh) `max` gh))%I as "#⧖h".
+    { iApply (persistent_time_receipt_mono with "⧖'"). lia. }
     have Hk : hole_keep (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K))
       (lty_rfn lt' (pctx_get K x) ζm (pctx_vpath K)) tπh tπh.
     { apply hole_keep_bytes; [done| |apply hole_rpin_same]. intros n π. apply Hmk. }
     rewrite (pctx_kind_owned K) //. cbn [hole_bown hole_ok].
     destruct (pctx_vfat K); rewrite ?(ltype_bown_nonleaf false lt Hn) ?(ltype_bown_nonleaf false lt' Hn');
-    (iMod (Hc xl HQ bkh E _ ζm (pctx_get K x) (pctx_vpath K) tπh dh gh tid lh HP with "H") as "[$ H]";
+    (iMod (Hc xl HQ bkh E _ ζm (pctx_get K x) (pctx_vpath K) tπh dh gh tid lh Hvf HP with "⧖h H") as "[$ H]";
      iModIntro; iExists [], 1%Qp, tπh;
      iSplitR; [iApply prfn_sem_den; intros π; by rewrite Hden|];
      iSplit; [iPureIntro; intros ζl; rewrite app_nil_r; apply Hrsv|];
@@ -147,11 +174,40 @@ Section proj_cases.
      iSplitR; [done|]; iIntros "_ !>"; by iFrame).
   Qed.
 
+  Lemma vplace_conv_gen_hole_rfn {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
+    (∀ xl y ζm q, Q xl → P y xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
+    vhole_conv K lt lt' Q P R → vplace_conv_gen K lt lt' Q P R.
+  Proof.
+    intros Hr Hc. exact (vplace_conv_gen_hole_rfnm K lt lt' Q (λ y _ _ xl, P y xl) R Hr (vhole_conv_m K lt lt' Q P R Hc)).
+  Qed.
+
   Lemma vplace_conv_gen_hole {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
     (∀ xl y ζm q, Q xl → P y xl → lty_rfn lt' y ζm q = lty_rfn lt y ζm q) →
     vhole_conv K lt lt' Q P R → vplace_conv_gen K lt lt' Q P R.
   Proof. intros Hr. apply vplace_conv_gen_hole_rfn. intros. apply rfn_conv_eq. eauto. Qed.
+
+  (** The rule: a change of the place at the hole of [K], whose refinement can replace the old
+      one ([rfn_conv]), with a precondition that also sees the blocking map. *)
+  Lemma vplace_ghost_change_hole_rfnm {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
+      `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
+    lctx_lft_alive E L (pctx_lft K) →
+    lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
+    lty_blk_ok E L K lt lt' → pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
+    (∀ xl y ζm q, Q xl → P y ζm q xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
+    (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
+    vhole_convm K lt lt' Q P R →
+    (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
+    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' 2
+      (λ post '(x -:: xl), λ mask π,
+        P (pctx_get K x.1) x.2 (pctx_vpath K) xl ∧ (Q xl → post (x -:: f) mask π)).
+  Proof.
+    intros Alv Hf Hnrc Hp Hh Hto Hr HQ Hc HT'.
+    apply (vplace_ghost_change_genm E L p K lt lt' T T' f Q (λ y ζm xl, P y ζm (pctx_vpath K) xl) R
+      Alv Hf eq_refl Hnrc Hp Hh Hto HQ (vplace_conv_gen_hole_rfnm K lt lt' Q P R Hr Hc) HT').
+  Qed.
 
   (** The rule: a change of the place at the hole of [K], whose refinement can replace the old
       one ([rfn_conv]). *)
