@@ -7,8 +7,8 @@ variables instead ([PlaceGhost x ξ], the entries [col_entries] of the blocking 
 once to the current values of the leaves (with their bytes, [phantom_cell]) and reserved by the
 enclosing unique borrow ([design_docs/slice-unfold-handover.md], "Representation of decision 1").
 The tokens of the dependencies of the leaves come from their sharing at a fresh lifetime, which
-ends at once ([share_resolve_list]); the blocked leaves hold the leaves themselves
-([ofty_phantom_dep_owned]). *)
+ends at once ([share_resolve_list], an instance of [share_guarded_list]); the blocked leaves hold
+the leaves themselves ([ofty_phantom_dep_owned]). *)
 
 From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
@@ -21,10 +21,6 @@ Section absorb_dep.
   Context `{!typeG Σ}.
 
   (** ** Resolving fresh variables to values whose dependencies are guarded *)
-
-  Local Lemma proph_dep_incl {A} (vπ: proph A) ζl ζl' :
-    vπ ./ ζl → (∀ζ, ζ ∈ ζl → ζ ∈ ζl') → vπ ./ ζl'.
-  Proof. move=> Dep Incl ?? Eqv. apply Dep=> ??. by apply Eqv, Incl. Qed.
 
   Lemma proph_resolve_open_list {X} (ws: list X) (ξ: X → proph_var)
       (Φ: ∀ w, proph (ξ w).(pv_ty) → iProp Σ) ζl q B :
@@ -56,25 +52,6 @@ Section absorb_dep.
     by iApply ("Back" with "T").
   Qed.
 
-  (** The guarded prophecies of a list of values, at one list of variables. *)
-  Lemma proph_grd_list {X A} R n (ws: list X) (vπ: X → proph A) :
-    ([∗ list] w ∈ ws, proph_grd R n (vπ w)) -∗
-    ∃ ζL, (∀ ζ, ⌜ζ ∈ ζL⌝ -∗ R &&{↑NllftG; n}&&> 1:[ζ]) ∗
-      [∗ list] w ∈ ws, ∃ wπ, ⌜wπ ./ ζL⌝ ∗ ⟨π, vπ w π = wπ π⟩.
-  Proof.
-    iIntros "L". iInduction ws as [|w ws] "IH".
-    { iExists []. iSplit; [|done]. iIntros (ζ Hζ). by apply elem_of_nil in Hζ. }
-    iDestruct "L" as "[(%wπ & %ζl & %Hd & #Obs & #Gs) L]".
-    iDestruct ("IH" with "L") as (ζL) "[#GL L]".
-    iExists (ζl ++ ζL). iSplit.
-    - iIntros (ζ Hζ). apply elem_of_app in Hζ as [Hζ|Hζ]; [|by iApply "GL"].
-      by iApply (big_sepL_elem_of with "Gs").
-    - iSplitR.
-      + iExists wπ. iFrame "Obs". iPureIntro. eapply proph_dep_incl; [done|]. set_solver.
-      + iApply (big_sepL_mono with "L"). iIntros (j w' _) "(%wπ' & %Hd' & Obs')".
-        iExists wπ'. iFrame "Obs'". iPureIntro. eapply proph_dep_incl; [done|]. set_solver.
-  Qed.
-
   (** ** Sharing values at a fresh lifetime to resolve fresh variables to them *)
 
   (** The value of the variable of a blocked leaf from which nothing was lent, at the value [x]
@@ -92,56 +69,23 @@ Section absorb_dep.
       ⟨π, π (uniq_prvar (xv w) (ξv w)) = phantom_cell (xv w) (fb w) π⟩.
   Proof.
     iIntros (HE ? Hd Hg) "#LFT #PROPH #Gt G £ L".
-    iDestruct (lc_weaken (d + d * (g + 2) + (0 + (d + 1) * (g + 1)) + 1 + 1) with "£") as "£";
-      [rewrite /advance_credits; nia|].
-    iDestruct (lc_split with "£") as "[£ £i]". iDestruct (lc_split with "£") as "[£ £e]".
-    iDestruct (lc_split with "£") as "[£ £r]". iDestruct (lc_split with "£") as "[£s £p]".
-    iMod (llftl_begin with "LFT") as (β0) "[β0 #End]"; [solve_ndisj|].
-    set β := β0 ⊓ ty_lft ty.
     rewrite !big_sepL_sep. iDestruct "L" as "(#Cs & Toks & Gho)".
-    iAssert ([∗ list] w ∈ ws, ty.(ty_gho_pers) (xv w) d g tid)%I as "#Pers".
-    { iApply (big_sepL_impl with "Gho"). iIntros "!>" (j w _) "H". by iApply ty_gho_pers_impl. }
-    iMod (llftl_borrow _ β ([∗ list] w ∈ ws, ty.(ty_gho_own) (xv w) d g tid) with "LFT [Gho]")
-      as "[Bor Inh]"; [solve_ndisj|by iNext|].
-    iAssert ((G ∗ @[β0]) &&{↑NllftG}&&> @[β])%I as "#Gβ".
-    { iApply guards_llft_glb.
-      - iApply guards_weaken_sep_r.
-      - iApply (guards_transitive with "[] Gt"). iApply guards_weaken_sep_l. }
-    iAssert (β ⊑ ty_lft ty)%I as "#Incl"; [iApply llftl_intersect_incl_r|].
-    iAssert ([∗ list] x ∈ xv <$> ws, ty.(ty_gho_pers) x d g tid)%I as "#Pers'".
-    { iEval (rewrite big_sepL_fmap). iApply (big_sepL_impl with "Pers"). by iIntros "!>" (j w _) "$". }
-    iEval (rewrite -(big_sepL_fmap xv (λ _ x, ty.(ty_gho_own) x d g tid))) in "Bor".
-    iMod (big_sepL_share ty E β (xv <$> ws) d g tid (G ∗ @[β0])%I
-      with "LFT Incl Pers' Gβ [$G $β0] Bor") as "Upd"; [done|].
-    iMod (lc_step_fupdN_elim_later with "£s Upd") as ">[[G β0] #Shr]".
-    iEval (rewrite big_sepL_fmap) in "Shr".
-    iAssert ([∗ list] w ∈ ws, ▷^(d * (g + 2)) (((G ∗ @[β0]) &&{↑NllftG; 0}&&> @[β]) -∗
-      proph_grd (G ∗ @[β0]) (0 + (d + 1) * (g + 1)) (vπ (xv w))))%I as "Grd".
-    { iApply (big_sepL_impl with "Shr"). iIntros "!>" (j w _) "S".
-      iApply (ty_shr_guard_proph _ _ _ 0 _ _ _ (G ∗ @[β0])%I with "LFT Incl S"). }
-    iEval (rewrite -big_sepL_laterN) in "Grd". iMod (lc_fupd_elim_laterN with "£p Grd") as "Grd1".
-    iAssert ([∗ list] w ∈ ws, proph_grd (G ∗ @[β0]) (0 + (d + 1) * (g + 1)) (vπ (xv w)))%I
-      as "#Grd'".
-    { iApply (big_sepL_impl with "Grd1"). iIntros "!>" (j w _) "H". by iApply "H". }
-    iDestruct (proph_grd_list with "Grd'") as (ζL) "[#GL #Ws]".
-    iDestruct (combine_guard_proph_vars with "GL") as "#GLc".
-    iMod (proph_resolve_guarded_list E (↑NllftG) _ (G ∗ @[β0])%I ws (λ w, uniq_prvar (xv w) (ξv w))
-      (λ w vπ', ⟨π, vπ' π = phantom_cell (xv w) (fb w) π⟩)%I with "PROPH GLc £r [Toks] [$G $β0]")
-      as "[Obs [G β0]]"; [apply prophN_sub_NllftG|solve_ndisj| |].
-    { iCombine "Cs Toks Ws" as "L". rewrite -!big_sepL_sep.
-      iApply (big_sepL_impl with "L"). iIntros "!>" (j w _) "(C & T & %wπ & %Hdep & #Ow)".
-      iFrame "C T". iExists (λ π, (wπ π, ((fb w), (1%positive, (1%positive, 1%positive))))).
-      iSplit.
-      - iPureIntro. apply (proph_dep_constr (λ a, (a, ((fb w), (1%positive, (1%positive, 1%positive)))))).
-        by apply indep_remove_dupes.
-      - iApply (proph_obs_impl with "Ow")=> π Hπ. by rewrite /phantom_cell Hπ. }
-    iMod (fupd_mask_subseteq (↑Nllft)) as "Cl"; [solve_ndisj|].
-    iMod (lc_step_fupd_elim_later with "£e (End β0)") as "†β0".
-    iMod ("Inh" with "[†β0]") as "Gho"; [iApply llftl_end_inter; by iLeft|].
-    iMod (lc_fupd_elim_later with "£i Gho") as "Gho". iMod "Cl" as "_".
-    iModIntro. iFrame "G Gho".
-    iApply (big_sepL_impl with "Obs"). iIntros "!>" (j w _) "(%vπ' & O1 & O2)".
-    iCombine "O1 O2" as "O". iApply (proph_obs_impl with "O")=> π [-> ->]. done.
+    iMod (share_guarded_list ty E ws xv d g tid G D
+      ([∗ list] w ∈ ws, ⟨π, π (uniq_prvar (xv w) (ξv w)) = phantom_cell (xv w) (fb w) π⟩)%I
+      with "LFT Gt G £ Gho [Toks]") as "(G & Obs & Gho)"; [done|done|done| |].
+    { iIntros (G' n ζL) "#GLc £r #Ws G'".
+      iMod (proph_resolve_guarded_list E (↑NllftG) n G' ws (λ w, uniq_prvar (xv w) (ξv w))
+        (λ w vπ', ⟨π, vπ' π = phantom_cell (xv w) (fb w) π⟩)%I with "PROPH GLc £r [Toks] G'")
+        as "[Obs $]"; [apply prophN_sub_NllftG|solve_ndisj| |].
+      { iCombine "Cs Toks Ws" as "L". rewrite -!big_sepL_sep.
+        iApply (big_sepL_impl with "L"). iIntros "!>" (j w _) "(C & T & %wπ & %Hdep & #Ow)".
+        iFrame "C T". iExists (λ π, (wπ π, ((fb w), (1%positive, (1%positive, 1%positive))))).
+        iSplit.
+        - iPureIntro. by apply (proph_dep_constr (λ a, (a, ((fb w), (1%positive, (1%positive, 1%positive)))))).
+        - iApply (proph_obs_impl with "Ow")=> π Hπ. by rewrite /phantom_cell Hπ. }
+      iModIntro. iApply (big_sepL_impl with "Obs"). iIntros "!>" (j w _) "(%vπ' & O1 & O2)".
+      iCombine "O1 O2" as "O". iApply (proph_obs_impl with "O")=> π [-> ->]. done. }
+    iModIntro. iFrame.
   Qed.
 
   (** ** Blocked leaves from which nothing was lent, at a resolved variable *)

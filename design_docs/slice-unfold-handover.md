@@ -14,7 +14,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode) and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get` with `&mut u64` fields done (clean `vos` + `vok`; see "Stage 4: state, eleventh round"); next: see "Next" there |
+| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode), the column unblock for leaf types of any kind and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get` and `touch_fst` with `&mut u64` fields done (clean `vos` + `vok`; see "Stage 4: state, twelfth round"); next: see "Next" there |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | not started; before stage 5 |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
 | 6 | boxes in elements | not started |
@@ -161,7 +161,7 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `lty_shrinb (SliceLty lt)` | `lty_ofty lt = true` in stage 1 (same meaning as today); general elements in stage 5 | approved (D1 (a), D7 (a)) |
 | `col_path`, `blk_col_filter` | new printed definitions (the D4 filter in the absorb's transformer) | approved (D4) |
 | `type_vplace_slice_absorb_instr` (and `ghost_*`) | new rule, with `PctxNoShr K` (see "Stage 4: state, sixth round") | new item |
-| `unblock_tctx_vplace_slice_col` | new rule: the column unblock at the whole referent of a unique borrow (see "Stage 4: state, eighth round") | new item |
+| `unblock_tctx_vplace_slice_col` | new rule: the column unblock at the whole referent of a unique borrow (see "Stage 4: state, eighth round"), for leaf types of any kind (no `syn_pindep` premise, "twelfth round") | new item |
 | `type_vplace_slice_split_blk_path_instr`, `…_split_blk_const_instr`, `type_vplace_slice_join_blk_path_instr`, `…_join_blk_const_instr` (and `ghost_*`) | new rules: split/join of slice places with blocked columns at the hole of concatenation steps `Ks`, also `…_split_blk_end_instr` (`EndLength`), `PctxNoShr K`, the split `skips (lty_ncol lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip)` (decision (a)); the stage-2 `_elem` rules keep their statements (see "Stage 4: state, ninth round" and "tenth round") | new items |
 | `type_vplace_slice_subslice_to_array_blk_instr`, `type_vplace_slice_array_to_subslice_blk_instr` (and `ghost_*`) | new rules: a sub-slice of length `k` with blocked columns as `ArrayLty k lte` and back, `skips (k * lty_num_receipts lte …)` resp. `skips (lty_ncol lte …)` (decision (a)); back only for `0 < k` (see "Stage 4: state, tenth round") | new items |
 | `type_vplace_slice_absorb_dep_instr` (and `ghost_*`) | new rule: the D3 (b) absorb (other elements refined by fresh resolved, reserved variables), `Uniq` mode at the whole referent, `PctxNoShr K` (see "Stage 4: state, eleventh round") | new item |
@@ -655,6 +655,46 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 4: state, twelfth round (2026-12-28): the column unblock of D3 (b) columns
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
+- `slice_unblock_place.v`: `unblock_tctx_vplace_slice_col` no longer has the premise `syn_pindep 𝔇`
+  (a new item of this branch, generalized in place): it unblocks a column of any leaf type, also the
+  columns made by the D3 (b) absorb (their entries `col_entries` are ordinary entries for it). The
+  equalizers of the leaves become observations with the tokens of the dependencies of their new
+  values: the ghost ownership of all leaves of the column is taken out of the node
+  (`slice_ofty_gho_split`, `obown_plug_fields_gho`, `ofty_gho_split`), shared at a fresh lifetime
+  (`share_guarded_list`: the generic form of the share of the eleventh round, with a consumer of the
+  guarded tokens), and the list of equalizers is used at one opening of the guard
+  (`proph_eqzs_use_guarded`, through `proph_eqzs_list`, one equalizer of lists, and
+  `proph_obs_dep_list`). Receipts: the batch `S (pctx_vne K)` of the column still pays all; at the whole
+  referent `1 ≤ pctx_vne K`, so one receipt of the depth raise gives the credits of the share after
+  the guarded update (`cumulative_persistent_time_receipt_get_credits` raises the depth by one, so the
+  final depth is unchanged). `eqzs_indep_obs` is gone. `proph_dep_incl`, `proph_grd_list` moved here
+  from `slice_absorb_dep.v`; `share_resolve_list` is now an instance of `share_guarded_list`.
+- `examples/slice_absorb_dep.v`: `touch_fst` (`fn touch_fst<'a>(a: &'a mut [(&'a mut u64, u64)], i:
+  usize) -> &'a mut [(&'a mut u64, u64)] { 'β: { let r = &mut a[i].0; drop(r); } a }`): the D3 (b)
+  absorb at `β`, `r` resolved, the column unblocked at the end of `β`; the specification: the returned
+  borrow has the final value of `a`, and its current value has the denotation of the current value of
+  `a` (`map vπ`; the values of the `&mut u64` fields differ in their variables). `!assumptions` line;
+  manifest text of `unblock_tctx_vplace_slice_col` updated.
+
+**Findings for the `Owned`-mode D3 (b) absorb (next; not started):** in `Owned` mode the new tree must
+be given with `hole_ok` (`hole_cond None`: the new bytes are the old ones overlaid with the new masks,
+`hole_ocond`) before the closing update of `vplace_conv_genmW`. With no reservation (`ζl' = []`) the
+whole conversion can run first (fresh variables, share and resolution, node closing), so the node
+lemma only needs to return, with the new node, the byte and mark equations of its new tree:
+`bt_bytes (tπ' π) = bover (prfn_bmask r' n π) (bt_bytes (tπ π))`, the marks kept, and the mask
+inclusion. Per element this is the leaf `bt_leaf fbs` becoming `bt_leaf (PlaceGhostB x ξ π)` (the
+overlay of its full mask, `hole_kcond_proph`), lifted through `struct_tree` of the fields of `Ke`
+(`bt_fill` with the field masks, `fill_fields` in `prfn_bmask`) and `elems_tree` of the slice
+(`bt_concat`, `fill_fields` at `j * syn_bsize`). No such lifting lemma exists yet (the existing
+conversions keep the tree, `hole_keep`); an alternative is to express each element's change as a
+hole change below a `PSliceAt` context and reuse `pctx_obgown_change`, iterated over the elements.
+
+**Next:** the list of the eleventh round below; of its item 2 only the `Owned`-mode D3 (b) absorb is
+left (the column unblock of D3 (b) columns is done); items 3–6 unchanged.
 
 ### Stage 4: state, eleventh round (2026-12-28): item 2 (D3 (b) absorb) in `Uniq` mode
 

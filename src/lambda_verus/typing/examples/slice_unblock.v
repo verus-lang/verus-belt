@@ -125,7 +125,7 @@ Section slice_unblock.
       { solve_typing. }
       { simpl. eapply unblock_tctx_impl; last first.
         { apply (unblock_tctx_vplace_slice_col _ (PUniq α PHole) Kf0 u64t β);
-            [done|done|done|by eexists|solve_typing|]. apply unblock_tctx_nil. }
+            [done|done|by eexists|solve_typing|]. apply unblock_tctx_nil. }
         intros π xl xl' H. exact H. }
       (* the elements folded; a as a borrow *)
       tyseq (apply (type_vplace_slice_fold_struct_instr _ _ _ va PL (PUniq α PHole)

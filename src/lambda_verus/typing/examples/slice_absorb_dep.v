@@ -13,7 +13,12 @@ Set Default Proof Using "Type".
 [&mut [(&mut u64, u64)]]: as [get] of [slice_absorb.v], but the field [.0] is a unique borrow, so
 the other elements get blocked leaves refined by fresh variables, resolved to their current
 values by the absorb ([type_vplace_slice_absorb_dep_instr]). The final value of the slice is its
-current value with the field [.0] of the element [i] at the final value of the result. *)
+current value with the field [.0] of the element [i] at the final value of the result.
+
+[touch_fst] borrows the same field at a local lifetime [β] and drops the borrow; at the end of [β]
+the column [.0] is unblocked ([unblock_tctx_vplace_slice_col]): the element [i] at the final
+value of the dropped borrow (its current value), the other elements at the values their variables
+were resolved to (their current values). *)
 
 Section slice_absorb_dep.
   Context `{!typeG Σ}.
@@ -108,5 +113,119 @@ Section slice_absorb_dep.
       rewrite /blk_rfn (blk_lookup_opt_col_entries_in _ _ _ _ _ j ξ) //.
       have Hπ := Hobs j x Hj Hx. rewrite (list_lookup_total_correct _ _ _ Hξ) in Hπ.
       destruct x as [x0 [x1 []]]. simpl in *. by rewrite Hπ.
+  Qed.
+  (*
+  ```
+  fn touch_fst<'a>(a: &'a mut [(&'a mut u64, u64)], i: usize) -> &'a mut [(&'a mut u64, u64)] {
+      'β: { let r = &mut a[i].0; drop(r); }    // the column borrow ends
+      a
+  }
+  ```
+  *)
+  Definition touch_fst : expr := (
+    Skip;;                                                           (* a as a place *)
+    Seq Skip Skip;;                                                  (* the elements of *a unfolded *)
+    Seq Skip Skip;;                                                  (* focus on a[i] *)
+    Newlft;;                                                         (* β *)
+    let: "r" := &ᵘ (pe_ptr (fst "a" "i")) in                         (* &mut a[i].0, at β *)
+    Seq Skip Skip;;                                                  (* absorb *)
+    Skip;;                                                           (* drop r *)
+    Endlft;;                                                         (* end β: unblock the column *)
+    Seq Skip Skip;;                                                  (* the elements folded *)
+    Skip;;                                                           (* a as a borrow *)
+    jump: "return" ["a"])%E.
+
+  Definition ret_a : predl_trans' [uniq_borₛ (sliceₛ Mₛ)] (uniq_borₛ (sliceₛ Mₛ)) :=
+    λ post '-[a], post a.
+
+  (** The returned borrow has the final value of [a], and its current value has the denotation of
+      the current value of [a]. *)
+  Definition touch_fst_spec : predl_trans' [uniq_borₛ (sliceₛ Mₛ); intₛ usize] (uniq_borₛ (sliceₛ Mₛ)) :=
+    λ post '-[a; i], λ mask π, (Z.to_nat i < length (uniq_bor_current a))%nat ∧
+      ∀ a': ~~ (uniq_borₛ (sliceₛ Mₛ)),
+        map (λ x: ~~ Mₛ, vπ x π) (uniq_bor_current a') = map (λ x: ~~ Mₛ, vπ x π) (uniq_bor_current a) →
+        uniq_bor_future a π = uniq_bor_future a' π →
+        post a' mask π.
+
+  Local Lemma map_vπ_zip_fst (ys: list (~~ Mₛ)) (xs: list (~~ (uniq_borₛ u64ₛ))) π :
+    length xs = length ys →
+    (∀ j y z, ys !! j = Some y → xs !! j = Some z → vπ z π = vπ (phd y) π) →
+    map (λ x: ~~ Mₛ, vπ x π) (zip_with (λ (x: ~~ Mₛ) y, y -:: ptl x) ys xs) = map (λ x: ~~ Mₛ, vπ x π) ys.
+  Proof.
+    intros Hl H. apply list_eq=> j. rewrite !list_lookup_fmap lookup_zip_with.
+    destruct (ys !! j) as [y|] eqn:Hy; [|done].
+    destruct (xs !! j) as [z|] eqn:Hz.
+    - have Hzy := H j y z Hy Hz. cbn [fmap option_fmap option_map mbind option_bind].
+      f_equal. destruct y as [y0 [y1 []]]. simpl in Hzy |- *. f_equal. exact Hzy.
+    - exfalso. apply lookup_ge_None in Hz. apply lookup_lt_Some in Hy. lia.
+  Qed.
+
+  Lemma touch_fst_type ϝ α (k va vi: val) (wd: ~~ Mₛ) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} (slice_ty (Mt α))] } ret_a]
+        +[va ◁ᵥ &uniq{α} (slice_ty (Mt α)); vi ◁ᵥ int_ty usize]
+        (subst "return" k (subst "a" va (subst "i" vi touch_fst))) touch_fst_spec.
+  Proof.
+    rewrite /touch_fst. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      (* a as a place; the elements of its referent unfolded; its element i focused *)
+      tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ va α (Mt α)). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va ML (PUniq α PHole)
+          (+[(&uniq{α} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole (M0 α) vi);
+          [done|done|by intros|done|done|solve_typing]).
+      cbn [pctx_plug].
+      tyapply (type_newlft [α]). iIntros (β).
+      (* &mut a[i].0, at β; the element i absorbed *)
+      tylet (rewrite -(Kel_uniq_vptr α va vi wd);
+        apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel α vi wd)) β (&uniq{α} u64t)%T);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vr); pe_simpl_subst.
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_absorb_dep_instr _ _ _ va (PUniq α PHole) Kf0 (&uniq{α} u64t)%T β
+          (VariableLength vi)); [done|done|done|by eexists|solve_typing]).
+      (* r dropped *)
+      tyapply type_seq.
+      { apply (type_resolve_val_instr vr (&uniq{β} (&uniq{α} u64t))). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      (* end β: unblock the column .0 *)
+      tyapply (type_endlft _ _ _ _ β).
+      { solve_typing. }
+      { simpl. eapply unblock_tctx_impl; last first.
+        { apply (unblock_tctx_vplace_slice_col _ (PUniq α PHole) Kf0 (&uniq{α} u64t)%T β);
+            [done|done|by eexists|solve_typing|]. apply unblock_tctx_nil. }
+        intros π xl xl' H. exact H. }
+      (* the elements folded; a as a borrow *)
+      tyseq (apply (type_vplace_slice_fold_struct_instr _ _ _ va ML (PUniq α PHole)
+          (+[(&uniq{α} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_to_uniq_instr _ _ _ va α (Mt α)); solve_typing).
+      ty_jump_ret.
+    }
+    intros post [a [i []]] mask π. simpl.
+    rewrite /trans_upper /trans_tail /ret_a /=.
+    destruct a as [[[[[la xsa] ξa] da] ga] idxa]. cbn [uniq_bor_current] in *.
+    intros [Hi Hspec]. split; [exact Hi|].
+    set kk := match eval_path vi with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    intros Hk m1 Hm1 ξs Hξl Hobs Hres [x' []] (Hζ & (xs & Hl & Hx' & Hz) & _) d0 g0 idx0.
+    destruct m1 as [[[[[l1 y1] ζ1] d1] g1] idx1]. cbn [uniq_bor_ξi uniq_bor_current] in *.
+    destruct x' as [[[[[[l' xs'] ξ'] d'] g'] idx'] ζm']. simpl in Hx'. injection Hx' as -> -> -> -> -> ->.
+    apply Hspec.
+    - simpl. apply map_vπ_zip_fst; [done|]. intros j y z Hy Hzj.
+      have Hzv := Hz j y z Hy Hzj.
+      have Hp : ∀ n, false :: false :: replicate n true ++ [] = [false] ++ fcode n ++ [] by done.
+      rewrite !Hp in Hzv. etrans; [exact Hzv|].
+      destruct (decide (j = kk)) as [->|Hj].
+      + (* r was resolved: the final value of the field at the element i is its current value *)
+        rewrite /blk_rfn blk_lookup_opt_col_entries_out; last first.
+        { rewrite col_path_elem. by intros ?. }
+        cbn [blk_lookup_opt]. rewrite decide_True //.
+        rewrite Hm1 (nth_lookup_Some _ _ _ _ Hy) in Hres. exact Hres.
+      + have [ξ Hξ] : is_Some (ξs !! j).
+        { apply lookup_lt_is_Some_2. rewrite Hξl. by eapply lookup_lt_Some. }
+        rewrite /blk_rfn (blk_lookup_opt_col_entries_in _ _ _ _ _ j ξ) //.
+        have Hπ := Hobs j y Hj Hy. rewrite (list_lookup_total_correct _ _ _ Hξ) in Hπ. exact Hπ.
+    - rewrite !uniq_bor_future_eq. apply (uniq_prvar_app_irrel (𝔄:=sliceₛ Mₛ)).
   Qed.
 End slice_absorb_dep.
