@@ -202,6 +202,16 @@ Section slice_uniq_place.
       G -∗ £1 -∗ ltype_own_cp false false lt (Uniq κ ξi) (lty_pat lt) (lty_rfn lt x ζm q) d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_own_cp false false lt' (Uniq κ ξi) (lty_pat lt') (lty_rfn lt' x ζm q) d g tid l ∗ G.
 
+  (** The same with a new blocking map [F x q ζm] for the new referent. *)
+  Definition uniq_hole_convmF {𝔄 ℭl} (κ: lft) (lt lt': lty 𝔄) (F: ~~𝔄 → lpath → blk_map → blk_map)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔄 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
+    lty_uok URoot lt' →
+    ∀ xl (x: ~~𝔄) ζm q ξi d g tid l (G: iProp Σ) E, Q xl → P x ζm q xl → Timeless G → lazyE ⊆ E →
+      ptr_valid_range l (syn_vbsize x) →
+    ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[κ ⊓ ty_lft (lty_fold lt)]) -∗
+      G -∗ £1 -∗ ltype_own_cp false false lt (Uniq κ ξi) (lty_pat lt) (lty_rfn lt x ζm q) d g tid l ={E}=∗
+      ⌜R⌝ ∗ ltype_own_cp false false lt' (Uniq κ ξi) (lty_pat lt') (lty_rfn lt' x (F x q ζm) q) d g tid l ∗ G.
+
   (** The same with a precondition [P] on the value of the referent and the context. *)
   Definition uniq_hole_conv {𝔄 ℭl} (κ: lft) (lt lt': lty 𝔄)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔄 → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
@@ -309,15 +319,16 @@ Section slice_uniq_place.
       also sees the blocking map and the path of the referent, for a new place whose blocked
       lifetimes are among those of the old one; the conversion of the contents in [Owned 0]
       mode gets the receipt of their depths. *)
-  Lemma uniq_hole_conv_slice_rfnm {𝔄 ℭl} `{!Sized 𝔄} κ (X X': lty (sliceₛ 𝔄))
+  Lemma uniq_hole_conv_slice_rfnmF {𝔄 ℭl} `{!Sized 𝔄} κ (X X': lty (sliceₛ 𝔄))
+      (F: list (~~𝔄) → lpath → blk_map → blk_map)
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
     lty_sshape X → lty_sshape X' → lty_fold X' = lty_fold X →
     pat_blk_lfts (lty_pat X') ⊆ pat_blk_lfts (lty_pat X) →
-    (∀ xl xs ζm q, Q xl → P xs ζm q xl → rfn_conv (lty_rfn X xs ζm q) (lty_rfn X' xs ζm q)) →
+    (∀ xl xs ζm q, Q xl → P xs ζm q xl → rfn_conv (lty_rfn X xs ζm q) (lty_rfn X' xs (F xs q ζm) q)) →
     (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, P ys ζm q xl → ⧖(S d `max` g) -∗
       ltype_obown false false false false X 0 (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
-      ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
-    uniq_hole_convm κ X X' Q P R.
+      ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys (F ys q ζm) q) tπ d g tid l) →
+    uniq_hole_convmF κ X X' F Q P R.
   Proof.
     intros HX HX' Hf Hp Hr Hc.
     have Hc1 : lty_is_cpd X by apply lty_sshape_is_cpd.
@@ -347,7 +358,7 @@ Section slice_uniq_place.
     iMod (Hc xl HQ E ζm x q0 tπ0 d g tid l HP with "⧖' N") as "[%HR N]".
     (* The new contents, at the same byte tree, related to the new refinement. *)
     iDestruct (ltype_obown_split with "N") as "[N U]".
-    iAssert (⟨π, sem_pmeta (prfn_den (lty_rfn X' x ζm q0) π) =
+    iAssert (⟨π, sem_pmeta (prfn_den (lty_rfn X' x (F x q0 ζm) q0) π) =
       sem_pmeta (prfn_den (lty_rfn X x ζm q0) π)⟩)%I as "#Hsem".
     { iApply prfn_sem_den=> π. by rewrite Hden. }
     iDestruct (prfn_mobs_change with "Hsem Mo") as "#Mo'"; [done|].
@@ -356,7 +367,7 @@ Section slice_uniq_place.
     iAssert (▷ pat_ok κp (lty_pat X'))%I as "#Ok'".
     { iNext. rewrite /pat_ok. iApply big_sepL_intro. iIntros "!>" (i α Hi).
       apply elem_of_list_lookup_2, Hp in Hi. by iApply (big_sepL_elem_of with "Ok"). }
-    iMod ("Close" $! (lty_pat X') (lty_rfn X' x ζm q0) tπ0 d g with "[%] [%] Hsem Ob [//] [] [N]")
+    iMod ("Close" $! (lty_pat X') (lty_rfn X' x (F x q0 ζm) q0) tπ0 d g with "[%] [%] Hsem Ob [//] [] [N]")
       as "[C' H1]".
     { exact Hrsv. }
     { exact Hpm. }
@@ -367,6 +378,20 @@ Section slice_uniq_place.
     iMod (fupd_mask_mono with "(Back H1 H2)") as "G"; [done|].
     iModIntro. iSplit; [done|]. iFrame "G". rewrite ltype_own_cp_uniq_cpd // Hf utok_false. iFrame "C' U".
     iPureIntro. by apply lty_feq_ufeq, (lty_uok_feq _ URoot).
+  Qed.
+
+  Lemma uniq_hole_conv_slice_rfnm {𝔄 ℭl} `{!Sized 𝔄} κ (X X': lty (sliceₛ 𝔄))
+      (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
+    lty_sshape X → lty_sshape X' → lty_fold X' = lty_fold X →
+    pat_blk_lfts (lty_pat X') ⊆ pat_blk_lfts (lty_pat X) →
+    (∀ xl xs ζm q, Q xl → P xs ζm q xl → rfn_conv (lty_rfn X xs ζm q) (lty_rfn X' xs ζm q)) →
+    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, P ys ζm q xl → ⧖(S d `max` g) -∗
+      ltype_obown false false false false X 0 (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
+      ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
+    uniq_hole_convm κ X X' Q P R.
+  Proof.
+    intros HX HX' Hf Hp Hr Hc.
+    exact (uniq_hole_conv_slice_rfnmF κ X X' (λ _ _ ζm, ζm) Q P R HX HX' Hf Hp Hr Hc).
   Qed.
 
   (** ** Slice places below a unique borrow that is not at the root
@@ -382,11 +407,13 @@ Section slice_uniq_place.
       slice place back for their lenders ([lty_uok]: the referent of a nested unique borrow is
       at a fat position). *)
 
-  Lemma vplace_conv_gen_uniq_hole_rfnm {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) κ (lt lt': lty 𝔅)
+  Lemma vplace_conv_gen_uniq_hole_rfnmF {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) κ (lt lt': lty 𝔅)
+      (F: ~~𝔅 → lpath → blk_map → blk_map)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_uend K = Some κ →
-    (∀ xl y ζm q, Q xl → P y ζm q xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
-    uniq_hole_convm κ lt lt' Q P R → vplace_conv_genm K lt lt' Q (λ y ζm xl, P y ζm (pctx_vpath K) xl) R.
+    (∀ xl y ζm q, Q xl → P y ζm q xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y (F y q ζm) q)) →
+    uniq_hole_convmF κ lt lt' F Q P R →
+    vplace_conv_genmF K lt lt' (λ y ζm, F y (pctx_vpath K) ζm) Q (λ y ζm xl, P y ζm (pctx_vpath K) xl) R.
   Proof.
     intros Hu Hr Hc. split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ??? Hvl)
@@ -401,6 +428,16 @@ Section slice_uniq_place.
     iSplitR; [iApply prfn_sem_den; intros π; by rewrite Hden|].
     iSplit; [iPureIntro; intros ζl; rewrite app_nil_r; apply Hrsv|].
     iSplit; [done|]. iSplitR; [done|]. iIntros "_ !>". by iFrame.
+  Qed.
+
+  Lemma vplace_conv_gen_uniq_hole_rfnm {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) κ (lt lt': lty 𝔅)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
+    pctx_uend K = Some κ →
+    (∀ xl y ζm q, Q xl → P y ζm q xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
+    uniq_hole_convm κ lt lt' Q P R → vplace_conv_genm K lt lt' Q (λ y ζm xl, P y ζm (pctx_vpath K) xl) R.
+  Proof.
+    intros Hu Hr Hc.
+    exact (vplace_conv_gen_uniq_hole_rfnmF K κ lt lt' (λ _ _ ζm, ζm) Q P R Hu Hr Hc).
   Qed.
 
   Lemma vplace_conv_gen_uniq_hole_rfn {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) κ (lt lt': lty 𝔅)

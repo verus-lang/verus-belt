@@ -145,17 +145,6 @@ Section slice_absorb_place.
 
   (** ** The blocking map of the place *)
 
-  (** The refinement of a place does not depend on the entries of the blocking map at the
-      paths below the hole of [K]. *)
-  Lemma pctx_vrfn_blk_irrel {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} x ζm ζm' r :
-    (∀ t, (∀ s, t ≠ s ++ pctx_vpath K) → blk_lookup_opt ζm t = blk_lookup_opt ζm' t) →
-    pctx_vrfn K x ζm r = pctx_vrfn K x ζm' r.
-  Proof.
-    rename select (PctxVRoot K) into HK. intros Hm.
-    destruct K; try (exfalso; exact HK); simpl in Hm |- *; try done;
-      (rewrite (pctx_rfn_blk_irrel _ _ ζm ζm'); [done|]); intros t; rewrite app_nil_r; apply Hm.
-  Qed.
-
   (** A change of the blocking map of a place for one at which its refinement is the same. *)
   Lemma vplace_ghost_blk_map {𝔄 𝔄l} E L p (lt: lty 𝔄) (T: tctx 𝔄l) (F: blk_map → blk_map) :
     (∀ y ζm, lty_vrfn lt y (F ζm) = lty_vrfn lt y ζm) →

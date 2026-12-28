@@ -1882,6 +1882,8 @@ records those of its node (`lty_ufeq`).
 @check type_vplace_slice_focus_blk_path_instr -- the focus on an element of a uniform slice place whose elements have blocked leaves or receipts (columns blocked by `type_vplace_slice_absorb_instr`): as `type_vplace_slice_focus_path_instr` with `lty_colok` as the only condition on the elements, the receipts of the focused copy minted by `lty_num_receipts lte` more `Skip`s (`skips`), below no shared reference (`PctxNoShr K`), at a slice-typed hole at the whole referent of a unique borrow or at the tail of its allocation; also `type_vplace_slice_focus_blk_const_instr` (at a constant index)
 @check type_vplace_slice_unfocus_blk_instr -- … and back
 @check unblock_tctx_vplace_slice_col -- when `κ` ends, the blocked column `Ke` (`pctx_fields Ke`) of a uniform slice place, `SliceLty (pctx_plug Ke (UniqBlocked ty κ))`, is unblocked at once to `SliceLty (pctx_plug Ke (OfTy ty))`: the element of a real lender at its final value, the others at their current values (`place_rfn_den` of `blk_rfn`), the leaf type not depending on prophecies (`syn_pindep`); at the whole referent of a unique borrow (`is_Some (pctx_uend K)`), below no shared reference
+@check type_vplace_slice_split_blk_path_instr -- the split of a uniform slice place whose elements may have blocked leaves or receipts, at a run-time index: the second part holds the receipts of the columns again, minted by `lty_ncol lte` more `Skip`s (`skips`), and the blocking map is re-keyed to the paths of the elements in the parts (`blk_split_rel`); below no shared reference (`PctxNoShr K`), at a slice-typed hole at the whole referent of a unique borrow or at the tail of its allocation; also `type_vplace_slice_split_blk_const_instr` (at a constant index)
+@check type_vplace_slice_join_blk_path_instr -- … and the join, the blocking map re-keyed back (`blk_split_rel` of the new map and the old one); also `type_vplace_slice_join_blk_const_instr`
 @check type_vplace_asslice_focus_path_instr -- the same at the slice place of an array at any hole; also `type_vplace_asslice_focus_const_instr`, `type_vplace_asslice_unfocus_instr`
 
 ## Case analysis on enums
@@ -2109,6 +2111,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print blk_rfn -- the refinement of a blocked leaf: the prophecy of its entry, or without an entry its current value (for a prophecy-independent type)
 @print col_path -- the paths of a position of the elements of a slice place, except one element
 @print blk_col_filter -- the blocking map without its entries at the paths of a column (`col_path`)
+@print blk_split_rel -- the blocking map of the parts of a split slice place, related to that of the whole: the entries below each element at the paths of the element in its part, the others unchanged
 @print thin_ptr_dummy -- a dummy location
 @print mty_tfields -- the fields of a MiniRust tuple type, with their offsets
 @print pad_own_at -- the bytes of a tuple outside its fields

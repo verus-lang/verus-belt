@@ -14,7 +14,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent) and the examples `get_incr`, `two_cols`, `set_fst` done (clean `vos` + `vok`; see "Stage 4: state, eighth round"); next: see "Next (stage 4)" in the sixth round, item 2 done in `Uniq` mode |
+| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns at the whole slice place (receipts (a), re-keying `blk_split_rel`) and the examples `get_incr`, `two_cols`, `set_fst` done (clean `vos` + `vok`; see "Stage 4: state, ninth round"); next: see "Next" there |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | not started; before stage 5 |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
 | 6 | boxes in elements | not started |
@@ -162,6 +162,8 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `col_path`, `blk_col_filter` | new printed definitions (the D4 filter in the absorb's transformer) | approved (D4) |
 | `type_vplace_slice_absorb_instr` (and `ghost_*`) | new rule, with `PctxNoShr K` (see "Stage 4: state, sixth round") | new item |
 | `unblock_tctx_vplace_slice_col` | new rule: the column unblock at the whole referent of a unique borrow (see "Stage 4: state, eighth round") | new item |
+| `type_vplace_slice_split_blk_path_instr`, `…_split_blk_const_instr`, `type_vplace_slice_join_blk_path_instr`, `…_join_blk_const_instr` (and `ghost_*`) | new rules: split/join of slice places with blocked columns, `PctxNoShr K`, the split `skips (lty_ncol lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip)` (decision (a)); the stage-2 `_elem` rules keep their statements (see "Stage 4: state, ninth round") | new items |
+| `blk_split_rel` | new printed definition (the re-keying of the blocking map by the split and the join) | new item |
 | `type_vplace_slice_focus_blk_path_instr`, `type_vplace_slice_focus_blk_const_instr`, `type_vplace_slice_unfocus_blk_instr` (and `ghost_*`) | new rules: focus/unfocus of elements with blocked leaves or receipts, `PctxNoShr K`, instruction `skips (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip)` for the focus (decision (a)); the stage-3 focus rules keep their statements (see "Stage 4: state, seventh round") | new items |
 | examples | new | new items |
 
@@ -650,6 +652,75 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 4: state, ninth round (2026-12-28): split and join with blocked columns (receipts (a), re-keying)
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
+- **Framework with a new blocking map (internal):** a conversion may produce the new place at a new
+  blocking map `F y q ζm` (`y` the value of the hole, `q` its path) that agrees with the old one
+  outside the paths below the hole: `vplace_conv_genmF`, `vplace_ghost_change_genmF`
+  (place_slice_uniq.v; transformer `post ((x.1, F (pctx_get K x.1) x.2) -:: f)`, premise `∀ y ζm t,
+  (∀ s, t ≠ s ++ pctx_vpath K) → blk_lookup_opt (F y ζm) t = blk_lookup_opt ζm t`),
+  `uniq_hole_convmF`, `uniq_hole_conv_slice_rfnmF`, `vplace_conv_gen_uniq_hole_rfnmF`
+  (slice_uniq_place.v), `vhole_convmF`, `vplace_conv_gen_hole_rfnmF`,
+  `vplace_ghost_change_hole_rfnmF` (place_proj_cases.v). The old lemmas are their instances at
+  `F = λ _ _ ζm, ζm` (one-line proofs, same statements). `pctx_vrfn_blk_irrel` moved from
+  slice_absorb_place.v to place_slice_uniq.v.
+- `slice_split_place.v` (new, after `slice_unblock_place.v`):
+  - new printed definition `blk_split_rel q k ζm ζm'` (the map `ζm'` of the parts of a slice place at
+    `q` split at `k`, related to the map `ζm` of the whole: the same lookups at the paths not below
+    `q`; below element `j < k` of part 0 (`r ++ fcode j ++ fcode 0 ++ q`) those below element `j` of
+    the whole, below element `j` of part 1 those below element `k + j`);
+  - internal: `ftail_rev`, `has_sfx`, `fdec` (decoding `r ++ fcode j ++ q`), `blk_rekey` (re-keying a
+    map along a partial function on paths, dropping the entries without an image), `split_key`,
+    `join_key` (inverse to each other on the kept paths, hence injective),
+    `blk_split_rel_split`/`blk_split_rel_join` (the re-keyed maps satisfy the relation),
+    `lty_rfn_blk_irrel_path` (`lty_rfn_blk_irrel` at two paths), `lty_rfn_split_rel` (the
+    refinement of the split slice place at the re-keyed map is that of the whole),
+    `ltype_obown_slice_rfns`, `slice_split_rfn_bconv`, `slice_join_rfn_bconv` (the nodes at any
+    element refinements);
+  - the rules (new items) `ghost_vplace_slice_split_blk_path` / `type_vplace_slice_split_blk_path_instr`,
+    `…_split_blk_const…`, `ghost_vplace_slice_join_blk_path` / `type_vplace_slice_join_blk_path_instr`,
+    `…_join_blk_const…`: premises (split) `lty_colok false lte`, `pctx_hnsl K`, `is_Some (pctx_uend K) ∨
+    pctx_ltail K = true`, `PctxNoShr K`, alive; the split is `skips (lty_ncol lte (pctx_vne K)
+    (pctx_vnmm K)) (Seq Skip Skip)` (decision (a): the second part's batch of each column minted by
+    the `Skip`s), transformer `… ∀ ζm', blk_split_rel (pctx_vpath K) k a.2 ζm' → post -[(a.1, ζm')]`;
+    the join `Seq Skip Skip`, `∀ ζm', blk_split_rel (pctx_vpath K) k ζm' a.2 → post …`.
+  - Manifest: `@check type_vplace_slice_split_blk_path_instr`, `@check
+    type_vplace_slice_join_blk_path_instr`, `@print blk_split_rel`.
+
+**Internal choices (recorded):**
+- **The re-keying is printed as a relation** (`blk_split_rel`, the transformer quantifies over the
+  new map), not as the re-keying function: the specifications see only the lookups that the
+  refinements of the parts make; the rules pick `blk_rekey (split_key q k) ζm` (resp. `join_key`).
+  Entries at paths that are not below an element of the new place type are dropped by the
+  re-keying (they are not looked up; keeping them could make the re-keying non-injective, e.g.
+  stale entries of part 0 beyond its length).
+- **Separate `_blk` rules** (as for the focus): the stage-2 `_elem` split/join rules keep their
+  statements (they also work below a shared reference through the view dispatcher); a slice place
+  with blocked columns is below no shared reference, so the pair covers every split and nothing is
+  excluded. This realizes decision (a)'s "premise dropped" for the split and the join.
+- **At the whole slice place only** (`Ks = PHole`, the absorb's form). Still to do: the split/join at
+  the hole of concatenation steps `Ks` (needs an `F` version of `concats_bconv` /
+  `uniq_hole_conv_slice_rfn` with `Ks`; the re-keying is at `pctx_path Ks q`), `EndLength` splits, at
+  the slice place of an array (`AsSliceLty`), and slice→array (`subslice_to_array`): there **no
+  re-keying** is needed (`lty_rfn (ArrayLty k lte)` refines element `j` at `fcode j ++ q`, as
+  `SliceLty`), only the receipts `k * lty_num_receipts lte` more `Skip`s and a node lemma at any
+  element refinements (`ltype_obown_array_slice` at the refinement `inr es`).
+
+**Next (in the order of the work list; each to a clean `vos` + `vok`):**
+1. Item 1, rest: slice→array with blocked columns (`subslice_to_array`/`array_to_subslice` `_blk`:
+   no re-keying, `k * lty_num_receipts lte` more `Skip`s, a node lemma at any element refinements),
+   the split/join at the hole of `Ks` and at `AsSliceLty` (the `F` version of `concats_bconv`),
+   `EndLength` splits; an example (e.g. `let r = &mut a[i].0; let (b, c) = a.split_at_mut(k); …`).
+2. The D3 (b) absorb for prophecy-dependent elements (share-based resolution, "Representation of
+   decision 1").
+3. The `AsSliceLty` absorb and `_blk` focus; the column unblock in `Owned` mode (`vroot_xbacc_gen`
+   with `Some fbs`), at the hole of `Ks`, at `AsSliceLty`.
+4. The column freeze (E10), with the conversion that accepts a new blocked lifetime.
+5. The remaining examples (running example's swap and unblock, nested `a[i].0.x`/`a[j].0.y`, j1,
+   `get` with `&mut u64` elements, `f`), Rust in comments, manifest entries.
+6. The `PEIndex` bounds check (row 4b), then stage 5.
 
 ### Stage 4: state, eighth round (2026-12-28): column unblock
 
