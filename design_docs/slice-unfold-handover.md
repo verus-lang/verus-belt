@@ -14,7 +14,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode), the column unblock for leaf types of any kind, the D3 (b) absorb in `Owned` mode and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get`, `touch_fst` and `get_box` with `&mut u64` fields done; the byte agreement of the hole (`hole_breg`) and the column unblock in `Owned` mode at the whole pointee of a box (`unblock_tctx_vplace_slice_col_own`, example `touch_box`), also at the tail of a struct and at a split part in a box (`pctx_box_tail`, example `touch_tail`) done (clean `vos` + `vok`; see "Stage 4: state, sixteenth round"); next: see "Next" there |
+| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode), the column unblock for leaf types of any kind, the D3 (b) absorb in `Owned` mode and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get`, `touch_fst` and `get_box` with `&mut u64` fields done; the byte agreement of the hole (`hole_breg`) and the column unblock in `Owned` mode at the whole pointee of a box (`unblock_tctx_vplace_slice_col_own`, example `touch_box`), also at the tail of a struct and at a split part in a box (`pctx_box_tail`, example `touch_tail`), and the `Uniq`-mode column unblock at the unsized tail of the referent of a unique borrow (`unblock_tctx_vplace_slice_col_tail`, example `touch_ref`) done (clean `vos` + `vok`; see "Stage 4: state, seventeenth round"); next: see "Next" there |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | not started; before stage 5 |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
 | 6 | boxes in elements | not started |
@@ -168,6 +168,7 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `type_vplace_slice_absorb_dep_own_instr` (and `ghost_*`) | new rule: the D3 (b) absorb in `Owned` mode (`pctx_ltail K = true`), premise `lctx_lft_alive E L (ty_lft ty)` (see "Stage 4: state, thirteenth round") | new item |
 | `col_entries`, `col_entries_from` | new printed definitions (the entries of the D3 (b) absorb's variables) | new item |
 | `unblock_tctx_vplace_slice_col_own` | new rule: the column unblock in `Owned` mode at the whole pointee of a box, at the unsized tail of a struct there or at a split part there (`pctx_box_tail K = true`), the recorded bytes written (see "Stage 4: state, fifteenth round" and "sixteenth round") | new item |
+| `unblock_tctx_vplace_slice_col_tail` | new rule: the column unblock at a slice reached from the whole referent of a unique borrow by the tail fields of structs (`pctx_fat Kt true = true`, `is_Some (pctx_uend K)`; see "Stage 4: state, seventeenth round") | new item |
 | `pctx_box_tail`, `pctx_cfat`, `vplace_col_finb` | new printed definitions (the premise and the written bytes of the `Owned`-mode column unblock) | new item |
 | `blk_split_rel` | new printed definition (the re-keying of the blocking map by the split and the join) | new item |
 | `type_vplace_slice_focus_blk_path_instr`, `type_vplace_slice_focus_blk_const_instr`, `type_vplace_slice_unfocus_blk_instr` (and `ghost_*`) | new rules: focus/unfocus of elements with blocked leaves or receipts, `PctxNoShr K`, instruction `skips (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip)` for the focus (decision (a)); the stage-3 focus rules keep their statements (see "Stage 4: state, seventh round") | new items |
@@ -658,6 +659,43 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 4: state, seventeenth round (2026-12-28): the `Uniq`-mode unblock at the tail of a referent
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
+- `slice_unblock_own.v` (end): the rule (new item) `unblock_tctx_vplace_slice_col_tail K Kt`:
+  `p ◁ₗ pctx_plug K (pctx_plug Kt (SliceLty (pctx_plug Ke (UniqBlocked ty κ))))` becomes the same
+  with `OfTy ty`, for `pctx_fields Ke`, `pctx_fat Kt true = true`, `pctx_hnsl K`, `is_Some
+  (pctx_uend K)`, `lctx_lft_alive E L (pctx_lft K ⊓ ty_lft ty)`; relation as
+  `unblock_tctx_vplace_slice_col` with the new value `pctx_set K x.1 (pctx_set Kt (pctx_get K x.1)
+  (zip_with (pctx_set Ke) (pctx_get Kt (pctx_get K x.1)) xs))` and the element paths `pctx_path Ke
+  (fcode j ++ pctx_path Kt (pctx_vpath K))`. Proof as planned: `vroot_bacc_cpd_fat` at the whole
+  referent (`Uniq` mode, no byte condition), `ltype_obown_gplug_open` of `Kt` (valid range from
+  `pctx_vbptrs_hvalid`), `slice_col_unblock_bown`, the share of the leaves as in the `Uniq` rule,
+  `pctx_obgown_change_fat` (lengths from `ltype_bown_len`, `pctx_fat_valid`),
+  `pctx_obgown_depth_mono`, `ltype_obown_gplug_close`, the closer. New helpers (internal):
+  `pctx_fat_noref`, `pctx_fat_noshr`, `pctx_fat_in`, `pctx_rpmeta_set_fat`,
+  `pctx_rfn_sem_pmeta_fat` (the metadata of the denotation at a tail path is that of its hole),
+  `lty_is_cpd_plug_fat`.
+- `examples/slice_absorb_dep_own.v`: `touch_ref` (`fn touch_ref<'a>(b: &'a mut T<'a>, i: usize) ->
+  &'a mut T<'a> { 'β: { let r = &mut b.data[i].0; drop(r); } b }`, `T` of `touch_tail`): the
+  referent unfolded (`type_unfold_vplace_tstruct_instr` at `PUniq α PHole`), the tail as a slice
+  place (`type_tstruct_tail_to_slice_instr`: `type_vplace_ofty_to_slice_instr` needs `pctx_fhole`,
+  which the tail of a referent is not), the absorb `_dep_own` at `PUniq α (Kd PHole)`, `r`
+  resolved, the column unblocked at the tail, everything folded back; specification as
+  `touch_tail`. `!assumptions` line; manifest `@check unblock_tctx_vplace_slice_col_tail`.
+
+**The `Uniq` half of the split-part unblock (decided, internal): covered by joining first.** A
+blocked column in a part of a split slice place in the referent of `&mut [T]` (the hole of `Ks`)
+is unblocked by joining the parts back first (`type_vplace_slice_join_blk_*`, the parts with the
+same element place type; a part whose column is not blocked gets it by the column freeze, E10)
+and then using `unblock_tctx_vplace_slice_col` at the whole referent. The parts come from
+subslice patterns (`[x, rest @ ..]`); the join is available at the end of the borrow's lifetime
+(the unblock is a step of `type_endlft`, the join a ghost step before it). No rule is added.
+
+**Next:** the `AsSliceLty` forms (absorb, `_blk` rules, unblock), the column freeze (E10), the
+remaining examples (nested `a[i].0.x`/`a[j].0.y`, j1, from-end `[.., (_, ref mut y)]`, `f`), the
+`PEIndex` bounds check (row 4b), then stage 5.
 
 ### Stage 4: state, sixteenth round (2026-12-28): the `Owned` unblock at struct tails and split parts
 
