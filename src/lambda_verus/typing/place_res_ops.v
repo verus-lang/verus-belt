@@ -1660,14 +1660,23 @@ Section view_acc.
   Qed.
 
   (** The view of a place [K[lt]] (with [K] below no shared reference) gives the view of
-      its hole at the lifetime [pctx_slft K κ], the guards of the pointer cells on the
-      path (there is no opened node on the path, [pctx_no_opened]), and two closers for a new hole of the same folded type and size. With the first,
-      below an unfolded union ([pctx_unode K]), the hole is closed at the same bytes of the
-      unions ([hole_vsame]: the view of the union ties its bytes to its chunks and to the masks
-      of its fields, and to its exclusive bytes if its bytes are known). The
-      second closes the hole with its new bytes [fb] (guarded at the lifetime of the view of the
-      hole, [hole_bok], with the byte facts of the new hole, [lty_bfacts]), which are written into
-      the unions and boxes of the region of the hole ([pctx_bset]). *)
+      its hole at the lifetime [pctx_slft K κ], below the segments [segsh] of the unions above
+      it in its region (which contain those of [K[lt]] if the hole is in the region of [K]), the
+      guards of the pointer cells on the path (there is no opened node on the path,
+      [pctx_no_opened]), and three closers for a new hole of the same folded type and size.
+      - The first, below an unfolded union ([pctx_unode K]), closes the hole at the same bytes
+        of the unions ([hole_vsame]: the view of the union ties its bytes to its chunks and to
+        the masks of its fields, and to its exclusive bytes if its bytes are known).
+      - The second closes a fully masked hole whose bytes are not constant ([hole_nconst]) with
+        its new bytes [fb] (guarded at the lifetime of the view of the hole, [hole_bok], with
+        the byte facts of the new hole, [lty_bfacts]), which are written into the unions and
+        boxes of the region of the hole ([pctx_bset]); the place is then viewed below other
+        segments [segs'] that keep the constant bytes of [segs] ([segs_change]).
+      - The third closes a hole without a mask whose bytes in memory [fb] are those of the
+        segments [segsh] ([hole_iok], [segs_agree]), without a write: the bytes [fb] become
+        bytes of the unions of the region outside their exclusive bytes ([pctx_uiok]: the byte
+        facts of a field of a union that may embed cells are kept only if no union is below it
+        in its region). *)
   Lemma view_pctx_acc_gen {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxSwf K} κ (lt: lty 𝔅) m segs p r x ζm q
       d g tid l (R: iProp Σ) :
     prfn_lshape lt r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
