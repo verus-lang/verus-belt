@@ -711,11 +711,7 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   decision 1: fresh, resolved, reserved variables for the other elements) is still to do.
 
 **Next (stage 4), in this order:**
-1. Example `get` (`fn get<'a>(a: &'a mut [(u64, u64)], i: usize) -> &'a mut u64 { &mut a[i].0 }`:
-   unfold, focus, `type_borrow_place_instr` at `PUniq α (PSliceAt P0 (VariableLength i) w (PField PL
-   +[] PHole +[OfTy u64t]))`, absorb, `tctx_drop_vplace_uniq`; RustHorn's specification: the final
-   slice is the current one with `.0` of element `i` at the result's final value). A draft is
-   described in "Example get" below.
+1. (done) Example `get`, see below.
 2. **Column unblock** (M§3.4 rule 6) at `†κ`: `SliceLty (pctx_plug Ke (UniqBlocked ty κ)) →
    SliceLty (pctx_plug Ke (OfTy ty))`, new value `imap (λ j y, pctx_set Ke y (place_rfn_den
    (blk_rfn (pctx_get Ke y) ζm (pctx_path Ke (fcode j ++ q))) π)) xs`. Every element's leaf is a
@@ -739,15 +735,14 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
    manifest `@check`/`@print` entries (`@print col_path`, `@print blk_col_filter`, `@check
    type_vplace_slice_absorb_instr`).
 
-**Example get (draft, not in the repository):** the program `Skip;; Seq Skip Skip;; Seq Skip Skip;;
-let: "r" := &ᵘ (pe_ptr (fst "a" "i")) in Seq Skip Skip;; jump: "return" ["r"]` with `fst a i :=
-(PEIndex (VariableLength i) (syn_bsize Pₛ) ((PEVal a) .*{sliceₛ Pₛ})) .[struct_offset PL Pl 0]` and
-`pctx_vptr (PUniq α (Kel vi)) va = pe_ptr (fst va vi)` (by `done`); the tactic script as
-`incr_snd_uniq_type` (examples/slice_focus.v) up to the focus, then `tylet` with
-`type_borrow_place_instr`, `tyseq` with `type_vplace_slice_absorb_instr _ _ _ va (PUniq α PHole)
-(PField PL +[] PHole +[OfTy u64t]) u64t α (VariableLength vi)`, and `tctx_drop_vplace_uniq` as in
-examples/get_first.v. The specification proof computes `blk_rfn` at the filtered map
-(`blk_lookup_opt_col_filter`): the element `k` has the borrow's entry, the others none.
+**Example `get` (done):** `examples/slice_absorb.v` (`!assumptions` line in setup.txt):
+`fn get<'a>(a: &'a mut [(u64, u64)], i: usize) -> &'a mut u64 { &mut a[i].0 }`: the elements
+unfolded, the element `i` focused, `type_borrow_place_instr` at `PUniq α (PSliceAt P0
+(VariableLength i) w (PField PL +[] PHole +[OfTy u64t]))`, `type_vplace_slice_absorb_instr`,
+`tctx_drop_vplace_uniq`; RustHorn's specification (the final slice is the current one with `.0`
+of the element `i` at the result's final value), proved by computing `blk_rfn` at the filtered map
+(`blk_lookup_opt_col_filter`, `col_path_elem`). Manifest: `@print blk_lookup_opt`, `syn_pindep`,
+`blk_rfn`, `col_path`, `blk_col_filter`; `@check type_vplace_slice_absorb_instr`.
 
 ### Stage 4: state, fifth round (2026-12-28; on `slice-unfold-wip`): the segment refactor, continued
 

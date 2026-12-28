@@ -19,6 +19,15 @@ Section slice_absorb_place.
 
   (** ** Refinements *)
 
+  (** The path of the position [rc] in the element [j] is a path of the column, except in the
+      element [k] if [ko = Some k]. *)
+  Lemma col_path_elem rc q ko j : col_path rc q ko (rc ++ fcode j ++ q) ↔ ko ≠ Some j.
+  Proof.
+    split; [|intros H; by exists j].
+    intros (j' & Hj' & Heq). apply app_inv_head, app_inv_tail in Heq.
+    have Hl := f_equal length Heq. rewrite /fcode /= !length_replicate in Hl. by injection Hl as ->.
+  Qed.
+
   (** The filter does not change the refinement of the focused slice place: the other elements
       have an unblocked leaf at the column. *)
   Lemma lty_rfn_absorb_filter {𝔄 𝔅} (Ke: pctx 𝔅 𝔄) (ty: type 𝔅) κ px xs ζm q :

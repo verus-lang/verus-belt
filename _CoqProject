@@ -540,6 +540,7 @@ src/lambda_verus/typing/examples/box_slice.v
 src/lambda_verus/typing/examples/box_slice_whole.v
 src/lambda_verus/typing/examples/slice_unfold.v
 src/lambda_verus/typing/examples/slice_focus.v
+src/lambda_verus/typing/examples/slice_absorb.v
 src/lambda_verus/typing/examples/box_fat_nodes.v
 src/lambda_verus/typing/examples/box_conv.v
 src/lambda_verus/typing/examples/box_conv_tail.v
