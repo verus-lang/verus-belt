@@ -693,6 +693,31 @@ and then using `unblock_tctx_vplace_slice_col` at the whole referent. The parts 
 subslice patterns (`[x, rest @ ..]`); the join is available at the end of the borrow's lifetime
 (the unblock is a step of `type_endlft`, the join a ghost step before it). No rule is added.
 
+**Findings for the next items (analysis, not implemented):**
+- **Column freeze (E10).** The pieces of the absorb carry over (checked on paper, drafted):
+  `lty_rfn_freeze_filter`/`lty_vrfn_freeze_filter` (the filter `blk_col_filter rc q None` does not
+  change the refinement of `SliceLty (pctx_plug Ke (OfTy ty))`), `lty_rfn_freeze` (without entries
+  at the column the phantom refinement is the current value, `lty_rfn_phantom_none`),
+  `slice_freeze_bconv` (every element by `obown_plug_fields_phantom`), `lty_wfg_slice_freeze`; the
+  rule would be `ghost_vplace_slice_freeze` / `type_vplace_slice_freeze_instr` with `skips (S
+  (pctx_vne K)) (Seq Skip Skip)` (the batch of the new column), premises as the absorb plus
+  `lctx_lft_incl E L κ (pctx_blft K)` (as the borrow: the new blocked lifetime is not in the old
+  pattern, so `lty_blk_ok` takes its right disjunct). **Blocker:** the conversion framework's
+  `Uniq` case (`uniq_hole_conv_slice_rfnm`, and the `Owned` case of `vhole_convm`) requires
+  `pat_blk_lfts (lty_pat X') ⊆ pat_blk_lfts (lty_pat X)` (for `pat_ok κp` of the new body); the
+  freeze adds `κ`. Either generalize `uniq_hole_conv_slice_rfnmF` (and `vhole_convm`) to new
+  blocked lifetimes included in the enclosing borrow's (`α ⊑ κ'` gives `α ⊑ κp` with `Inclp`; it
+  needs the inclusion as an Iris premise of the conversion), or prove the freeze directly with
+  `vroot_bacc_cpd_fat`, whose closer accepts `pat_mix (pctx_ulfts K)` (as the borrow rule). The
+  draft is not committed.
+- **`AsSliceLty` forms.** The stage-2/3 lifting through `PAsSlice` (`uniq_hole_conv_asslice_rfn`,
+  `vhole_conv_asslice`, `asslice_concats_bconv`) requires `pat_blk_lfts (lty_pat X') = []`; the
+  `_blk`, absorb and unblock forms at the slice place of an array need its `rfnm` version
+  (`⊆` of the blocked lifetimes, the blocking map in the precondition), as
+  `uniq_hole_conv_slice_rfnm`/`vhole_conv_concats_rfnm`, with the `Owned` case at
+  `PAsSlice` (whose hole is not at a fat position: `bk` of the hole, `hole_xok`); the column
+  unblocks need the open/close of the `PAsSlice` step as the tail rule above.
+
 **Next:** the `AsSliceLty` forms (absorb, `_blk` rules, unblock), the column freeze (E10), the
 remaining examples (nested `a[i].0.x`/`a[j].0.y`, j1, from-end `[.., (_, ref mut y)]`, `f`), the
 `PEIndex` bounds check (row 4b), then stage 5.
