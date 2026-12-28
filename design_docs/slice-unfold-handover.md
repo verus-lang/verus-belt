@@ -712,7 +712,14 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - **`Uniq` mode only, for now** (`is_Some (pctx_uend K)`): the `Owned` mode (`Box<[(&mut u64, u64)]>`,
   `pctx_ltail K`) needs the `Owned` hole conversion with a new tree (the leaves become prophetic: their
   masks change, `hole_ok` with the `hole_kcond_proph` conditions as in the borrow rule). To do with item 3
-  (see "Next").
+  (see "Next"). Findings for it: `vplace_conv_genmW` returns the new tree `tπh'` with `hole_ok K (Owned _)
+  None r r' tπh tπh'` before its closing update, so in `Owned` mode the whole conversion (no reservation,
+  `ζl' = []`) runs first; `hole_cond` needs, pointwise in `π`, the new bytes to be the old ones overlaid
+  with the new masks (`hole_kcond`): at the other elements' leaves the new tree is `bt_leaf (PlaceGhostB x
+  ξ_j π)`, which is exactly the overlay of their new masks (`Some <$> PlaceGhostB …`), so the node lemma
+  `slice_absorb_dep_split` must also give this relation of the trees (through `struct_tree` of the fields,
+  `obown_plug_fields_split`, and `elems_tree`); the `▷^m` of the ghost ownership is stripped with `£ m` of
+  the same batch (`m + d ≤ D`) and put back with `laterN_intro`.
 
 **Next (in the order of the work list; each to a clean `vos` + `vok`):**
 1. (done at slice-typed holes; the `AsSliceLty` forms with item 3.)
