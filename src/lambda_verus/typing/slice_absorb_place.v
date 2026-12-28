@@ -6,7 +6,12 @@ absorbed into the uniform slice place [SliceLty lt']: the other elements get a b
 from which nothing was lent (refined by its current value; its inheritance gives back what the
 element owns, [uniq_blocked_owned_b_intro]), and the blocking map loses its entries at the
 paths of the column in the other elements ([blk_col_filter]). See
-[design_docs/slice-unfold-design.md], §3.1 and §3.4 rule 3. *)
+[design_docs/slice-unfold-design.md], §3.1 and §3.4 rule 3.
+
+An element of a slice place whose elements have blocked leaves or receipts is focused and
+unfocused by [type_vplace_slice_focus_blk_path_instr], [type_vplace_slice_focus_blk_const_instr]
+and [type_vplace_slice_unfocus_blk_instr]: the focused copy holds the receipts of an element,
+minted by the [Skip]s of the focus. *)
 
 From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
