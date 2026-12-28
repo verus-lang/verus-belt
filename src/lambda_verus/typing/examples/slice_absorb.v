@@ -21,7 +21,12 @@ result.
 [get_incr] also writes [a[k].1] while [a[i].0] is borrowed: the element [k] of the slice place
 [SliceLty S1] is focused and unfocused by [type_vplace_slice_focus_blk_path_instr] and
 [type_vplace_slice_unfocus_blk_instr] (the focused copy holds the receipts of an element, minted
-by the [Skip]s of the focus). *)
+by the [Skip]s of the focus).
+
+[two_cols] borrows [a[i].0] and [a[j].1] at once (Rust accepts it: the fields are disjoint): after
+the first absorb, the element [j] of [SliceLty S1] is focused, its field [.1] borrowed and absorbed
+([SliceLty S2], [S2 := StructLty PL +[UniqBlocked u64t α; UniqBlocked u64t α]]); [y] is dropped
+(resolved), so the final value of [a[j].1] is its current value. *)
 
 Section slice_absorb.
   Context `{!typeG Σ}.
@@ -237,5 +242,127 @@ Section slice_absorb.
       rewrite /= decide_True // decide_True //.
       destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. rewrite uniq_bor_future_eq.
       destruct x as [x0 [x1 []]]. simpl. by rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) x0 y1).
+  Qed.
+
+  (** The field [.1] of a pair whose field [.0] is blocked at [α]. *)
+  Notation Kf1 α := (PField PL +[UniqBlocked u64t α] PHole +[]).
+
+  Lemma Kel1_uniq_vptr α (va vj: val) : pctx_vptr (PUniq α (Kel1 α vj)) va = pe_ptr (snd va vj).
+  Proof. done. Qed.
+
+  (*
+  ```
+  fn two_cols<'a>(a: &'a mut [(u64, u64)], i: usize, j: usize) -> &'a mut u64 {
+      let x = &mut a[i].0;
+      let y = &mut a[j].1;   // accepted: the fields .0 and .1 are disjoint
+      drop(y);
+      x
+  }
+  ```
+  *)
+  Definition two_cols : expr := (
+    Skip;;                                                           (* a as a place *)
+    Seq Skip Skip;;                                                  (* the elements of *a unfolded *)
+    Seq Skip Skip;;                                                  (* focus on a[i] *)
+    let: "x" := &ᵘ (pe_ptr (fst "a" "i")) in                         (* &mut a[i].0 *)
+    Seq Skip Skip;;                                                  (* absorb *)
+    skips 2 (Seq Skip Skip);;                                        (* focus on a[j] *)
+    let: "y" := &ᵘ (pe_ptr (snd "a" "j")) in                         (* &mut a[j].1 *)
+    Seq Skip Skip;;                                                  (* absorb *)
+    Skip;;                                                           (* y dropped *)
+    jump: "return" ["x"])%E.
+
+  Definition two_cols_spec : predl_trans' [uniq_borₛ (sliceₛ Pₛ); intₛ usize; intₛ usize] (uniq_borₛ u64ₛ) :=
+    λ post '-[a; i; j], λ mask π, (Z.to_nat i < length (uniq_bor_current a))%nat ∧
+      (Z.to_nat j < length (uniq_bor_current a))%nat ∧
+      ∀ r: ~~ (uniq_borₛ u64ₛ),
+        uniq_bor_current r = phd (nth (Z.to_nat i) (uniq_bor_current a) -[0%Z; 0%Z]) →
+        uniq_bor_future a π = imap (λ k (x: ~~ Pₛ), if decide (k = Z.to_nat i)
+          then -[uniq_bor_future r π; phd (ptl x)] else x) (uniq_bor_current a) →
+        post r mask π.
+
+  Lemma two_cols_type ϝ α (kr va vi vj: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [kr ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} u64t] } ret_r]
+        +[va ◁ᵥ &uniq{α} (slice_ty Pt); vi ◁ᵥ int_ty usize; vj ◁ᵥ int_ty usize]
+        (subst "return" kr (subst "a" va (subst "i" vi (subst "j" vj two_cols)))) two_cols_spec.
+  Proof.
+    rewrite /two_cols. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      (* a as a place; the elements of its referent unfolded; its element i focused *)
+      tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ va α Pt). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
+          (+[u64t; u64t] : typel Pl)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P0 vi);
+          [done|done|by intros|done|done|solve_typing]).
+      cbn [pctx_plug].
+      (* &mut a[i].0, at α; the element i absorbed *)
+      tylet (rewrite -(Kel_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel vi)) α u64t);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vx); pe_simpl_subst.
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_absorb_instr _ _ _ va (PUniq α PHole) Kf0 u64t α (VariableLength vi));
+          [done|done|done|done|left; by eexists|solve_typing]).
+      (* the element j focused; &mut a[j].1, at α; the element j absorbed *)
+      tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (S1 α) vj);
+          [done|done|done|left; by eexists|solve_typing]).
+      cbn [pctx_plug].
+      tylet (rewrite -(Kel1_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel1 α vj)) α u64t);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vy); pe_simpl_subst.
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_absorb_instr _ _ _ va (PUniq α PHole) (Kf1 α) u64t α (VariableLength vj));
+          [done|done|done|done|left; by eexists|solve_typing]).
+      (* y dropped *)
+      tyapply type_seq. { apply (type_resolve_val_instr vy (&uniq{α} u64t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      (* a given up, x returned *)
+      tyapply typed_body_tctx_incl.
+      { apply (tctx_incl_frame_r +[_] +[]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
+      ty_jump_ret.
+    }
+    intros post [a [i [j []]]] mask π. simpl.
+    intros (Hi & Hj & Hspec). rewrite /trans_upper /trans_tail /ret_r /=.
+    set ii := match eval_path vi with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    set jj := match eval_path vj with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    split; [exact Hi|]. intros Hii m1 Hm1. split; [exact Hj|]. intros Hjj m0 Hm0 Hres Hfin.
+    apply Hspec; [by rewrite Hm1 Hii|]. rewrite Hfin -Hii.
+    destruct m1 as [[[[[l1 y1] ζ1] d1] g1] idx1]. destruct m0 as [[[[[l0 y0] ζ0] d0] g0] idx0].
+    cbn [uniq_bor_ξi] in *. simpl in Hres.
+    (* The blocking map: the entry of x at a[i].0, the entry of y at a[j].1. *)
+    set ζm2 := blk_col_filter [false; true] [] _ _.
+    have L0 : ∀ k, blk_lookup_opt ζm2 ([false] ++ fcode k ++ []) = if decide (k = ii) then Some ζ1 else None.
+    { intros k. destruct (decide (k = ii)) as [->|Hne]; rewrite /ζm2 blk_lookup_opt_col_filter.
+      all: case_decide as Hc; [destruct Hc as (j' & _ & Heq); simpl in Heq; congruence|].
+      all: cbn [blk_lookup_opt]; case_decide as Heq; [simpl in Heq; congruence|].
+      all: rewrite blk_lookup_opt_col_filter; case_decide as Hc'; rewrite col_path_elem in Hc'.
+      - exfalso. by apply Hc'.
+      - cbn [blk_lookup_opt]. by rewrite decide_True.
+      - done.
+      - exfalso. apply Hc'. intros [= Hk]. by apply Hne. }
+    have L1 : ∀ k, blk_lookup_opt ζm2 ([false; true] ++ fcode k ++ []) = if decide (k = jj) then Some ζ0 else None.
+    { intros k. destruct (decide (k = jj)) as [->|Hne]; rewrite /ζm2 blk_lookup_opt_col_filter.
+      all: case_decide as Hc; rewrite col_path_elem in Hc.
+      - exfalso. by apply Hc.
+      - cbn [blk_lookup_opt]. by rewrite decide_True.
+      - done.
+      - exfalso. apply Hc. intros [= Hk]. by apply Hne. }
+    rewrite fmap_imap. apply imap_ext=> k x Hx.
+    have Hp0 : false :: false :: replicate k true ++ [] = [false] ++ fcode k ++ [] by done.
+    have Hp1 : false :: true :: false :: replicate k true ++ [] = [false; true] ++ fcode k ++ [] by done.
+    rewrite Hp0 Hp1 /blk_rfn L0 L1.
+    destruct x as [x0 [x1 []]].
+    (* y was resolved: its final value is its current value, a[j].1. *)
+    have Hres' : (π (uniq_prvar (𝔄:=u64ₛ) y0 ζ0)).1 = y0 := Hres.
+    have Hy : k = jj → (π (uniq_prvar (𝔄:=u64ₛ) x1 ζ0)).1 = x1.
+    { intros ->. rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) x1 y0) Hres'. cbn [uniq_bor_current] in Hm0.
+      rewrite Hm0 (nth_lookup_Some _ _ _ _ Hx). done. }
+    destruct (decide (k = ii)) as [Hki|Hki]; destruct (decide (k = jj)) as [Hkj|Hkj]; simpl.
+    - by rewrite uniq_bor_future_eq (uniq_prvar_app_irrel (𝔄:=u64ₛ) x0 y1) Hy.
+    - by rewrite uniq_bor_future_eq (uniq_prvar_app_irrel (𝔄:=u64ₛ) x0 y1).
+    - by rewrite Hy.
+    - done.
   Qed.
 End slice_absorb.

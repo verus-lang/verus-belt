@@ -674,6 +674,12 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   the element `k` focused in `SliceLty S1` (`skips 2 (Seq Skip Skip)`: one batch of the blocked
   column at `pctx_vne (PUniq α PHole) = 1`), `.1` read and written, unfocused, `a` given up);
   `!assumptions` line in setup.txt; manifest `@check` entries for the new rules.
+- `examples/slice_absorb.v`: `two_cols` (`let x = &mut a[i].0; let y = &mut a[j].1; drop(y); x`,
+  the first steps of the running example of M§3: two columns blocked by two absorbs, the second
+  at `Kf1 α := PField PL +[UniqBlocked u64t α] PHole +[]`; `y` resolved by `uniq_resolve`; the
+  specification: the final slice has `.0` of the element `i` at the final value of `x`, all else
+  current). The blocking map has the two entries after the filters; the proof computes
+  `blk_lookup_opt` at the two columns (`L0`, `L1`). `!assumptions` line.
 
 **Internal choices (recorded):**
 - **Separate rules for blocked columns** instead of dropping the premises `pat_blk_lfts (lty_pat
@@ -833,6 +839,15 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
    (running example, nested `a[i].0.x`/`a[j].0.y`, j1, `get` with `&mut u64` elements, `f`),
    manifest `@check`/`@print` entries (`@print col_path`, `@print blk_col_filter`, `@check
    type_vplace_slice_absorb_instr`).
+   State after the seventh round: the manifest entries are done; examples `get_incr` and
+   `two_cols` (the running example's steps (1)–(5)) done. `lty_excl (SliceAtLty …)` is kept (the
+   `_blk` rules and the absorb need only `pctx_xseen K = false`, from `pctx_xseen_slice_hole`). The
+   column freeze needs, in `Uniq` mode at the whole referent, a `uniq_hole_conv_slice_rfnm` that
+   accepts a new blocked lifetime (its `⊆` premise fails: the freeze adds `κ`; use the `pat_mix`
+   form of the closers, with `lctx_lft_incl E L κ (pctx_blft K)`); it is needed by j3 (stage 7), not
+   by j1. Still to do: the running example's swap and step (6) (needs the column unblock), nested
+   `a[i].0.x`/`a[j].0.y` (`Ke` of two field steps; check the elaboration time of the nested element
+   types, see the stage-2 pitfalls), j1, `get` with `&mut u64` elements (D3 (b)), `f` (stage 5).
 
 **Example `get` (done):** `examples/slice_absorb.v` (`!assumptions` line in setup.txt):
 `fn get<'a>(a: &'a mut [(u64, u64)], i: usize) -> &'a mut u64 { &mut a[i].0 }`: the elements

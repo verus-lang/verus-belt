@@ -106,6 +106,7 @@
 !assumptions lrust.typing.examples.slice_focus.incr_snd_uniq_type -- the same in the referent of a `&mut [(u64, u64)]` (`Uniq` mode)
 !assumptions lrust.typing.examples.slice_absorb.get_type -- `&mut a[i].0` returned from `a: &mut [(u64, u64)]`: the element `i` focused, its field borrowed and absorbed (the other elements' `.0` blocked from which nothing was lent), the place given up
 !assumptions lrust.typing.examples.slice_absorb.get_incr_type -- `&mut a[i].0` returned after `a[k].1 += 1`: the element `k` focused and unfocused in the slice place whose column `.0` is blocked (the receipts of the focused copy minted by the `Skip`s)
+!assumptions lrust.typing.examples.slice_absorb.two_cols_type -- `&mut a[i].0` and `&mut a[j].1` at once (two columns blocked, two absorbs), `y` dropped, `x` returned
 !assumptions lrust.typing.examples.slice.raw_len_type -- raw slice pointers
 !assumptions lrust.typing.examples.tstruct.get_type -- a struct with a slice tail behind `&S`
 !assumptions lrust.typing.examples.tstruct.bx_type -- a struct with a slice tail in a `Box<S>`
