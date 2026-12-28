@@ -1,0 +1,416 @@
+(** * Shared columns of a uniform slice place: the share-absorb
+
+A shared borrow of a position [Ke] of the focused element [k] of a uniform slice place (the
+generic share rule at the hole [PSliceAt lt px w (pctx_plug Ke PHole)]) makes its leaf
+shared-blocked at [α]. The share-absorb turns the focused slice place back into a uniform one,
+whose elements all have a shared-blocked leaf at [Ke]: the leaves of the other elements are
+shared at [α] too ([design_docs/slice-unfold-design.md], §3.4 rule 4, decision D7 (a)). The
+shares of the other elements are done in parallel, within one batch of credits independent of the
+length of the slice. The leaf type is [Copy]: its ghost ownership is persistent, so the
+inheritance of a shared leaf needs only the bytes back, which are timeless, and no credit per
+element ([design_docs/slice-unfold-handover.md], "Stage 5"). The refinement, the byte tree and
+the blocking map of the place do not change. *)
+
+From iris.proofmode Require Import proofmode.
+From lrust.lang Require Import proofmode.
+From guarding Require Import guard tactics.
+From lrust.typing Require Export slice_unblock_own.
+From lrust.typing Require Import type_context programs lft_contexts uniq_util own value_ctx bmask_plug pctx_tree
+  bytes_comb.
+Set Default Proof Using "Type".
+
+Section share_absorb.
+  Context `{!typeG Σ}.
+
+  (** ** One leaf and the fields of an element *)
+
+  (** An unblocked leaf gives its bytes and its ghost ownership, and becomes a shared-blocked
+      leaf at the same tree once its shared-blocked interpretation is given back. *)
+  Lemma ofty_share_split {iv: bool} {𝔅} m (ty: type 𝔅) α x tπ d g tid l :
+    ltype_obownb [] true false false iv (OfTy ty) m (lty_pat (OfTy ty)) (inl (PlaceIn x)) tπ d g tid l -∗
+    ∃ fbs, (bkfrz [] ty l x fbs ∗ ▷^m ty.(ty_gho_own) x d g tid) ∗
+      (shr_blocked_owned_bb [] m ty α (PlaceIn x) (λ _, fbs) d g tid l -∗
+        ltype_obownb [] true false false iv (ShrBlocked (OfTy ty) α) m (lty_pat (ShrBlocked (OfTy ty) α))
+          (inl (PlaceIn x)) tπ d g tid l).
+  Proof.
+    cbn [ltype_obownb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb.
+    iIntros "(%bπ & %Ht & %x' & %fbs & %Hx & %Hb & B & G)". simpl in Hx. subst x'.
+    iExists fbs. iFrame "B G". iIntros "S". iExists bπ. iSplit; [done|].
+    rewrite (_: bπ = λ _, fbs); [done|]. by fun_ext.
+  Qed.
+
+  (** A change of a leaf below struct fields that keeps the tree, with a part [A t] given out and
+      a part [B t] given back. *)
+  Lemma obown_plug_fields_split_same {iv: bool} {𝔅 𝔄 T} (Ke: pctx 𝔅 𝔄) bk m (X X': lty 𝔅) p p' r
+      x ζm q tπ d g tid l (A B: T → iProp Σ) :
+    pctx_fields Ke →
+    (∀ (iv: bool) tπ l, ltype_obownb bk true false false iv X m p r tπ d g tid l -∗
+      ∃ t, A t ∗ (B t -∗ ltype_obownb bk true false false iv X' m p' r tπ d g tid l)) -∗
+    ltype_obownb bk true false false iv (pctx_plug Ke X) m (pctx_pat Ke p) (pctx_rfn Ke x ζm q r)
+      tπ d g tid l -∗
+    ∃ t, A t ∗ (B t -∗ ltype_obownb bk true false false iv (pctx_plug Ke X') m (pctx_pat Ke p')
+      (pctx_rfn Ke x ζm q r) tπ d g tid l).
+  Proof.
+    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
+      in iv, X, X', p, p', r, x, q, tπ, l, HK |- *; simpl in HK; try done.
+    { iIntros "HX H". by iApply "HX". }
+    apply andb_True in HK as [Hu HK]. destruct u; [done|].
+    cbn [pctx_plug pctx_pat pctx_rfn]. rewrite !(ltype_obown_gstruct_field bk).
+    iIntros "HX (%tπsb & %tπk & %tπsa & %bs & %Ht & Bf & K & Af & P)".
+    iDestruct (IH with "HX K") as (t) "[A HB]"; [done|]. iExists t. iFrame "A".
+    iIntros "Bt". iDestruct ("HB" with "Bt") as "K".
+    rewrite (ltype_obown_gstruct_field bk). iExists tπsb, tπk, tπsa, bs. iSplit; [done|]. iFrame.
+  Qed.
+
+  (** ** The node *)
+
+  (** The focused slice place, whose element [k] has a shared-blocked leaf at [Ke], gives the
+      bytes and the ghost ownership of that position in the other elements, and becomes the
+      uniform slice place at the same tree once their shared-blocked leaves are given back. *)
+  Lemma slice_share_absorb_split {iv: bool} {𝔄 𝔅} (Ke: pctx 𝔅 𝔄) (ty: type 𝔅) α px b m
+      ζm ys q tπ d g tid l :
+    let lt := pctx_plug Ke (OfTy ty) in
+    let lt' := pctx_plug Ke (ShrBlocked (OfTy ty) α) in
+    pctx_fields Ke → lty_colok b lt' = true →
+    ltype_obownb [] false false false iv (SliceAtLty lt px lt') m (lty_pat (SliceAtLty lt px lt'))
+      (lty_rfn (SliceAtLty lt px lt') ys ζm q) tπ d g tid l -∗
+    ∃ ts: list (thin_ptr * list fbyte),
+      ([∗ list] j ↦ y ∈ ys, if decide (j = px_len px 0) then emp else
+        bkfrz [] ty (ts !!! j).1 (pctx_get Ke y) (ts !!! j).2 ∗ ▷^m ty.(ty_gho_own) (pctx_get Ke y) d g tid) ∗
+      (([∗ list] j ↦ y ∈ ys, if decide (j = px_len px 0) then emp else
+        shr_blocked_owned_bb [] m ty α (PlaceIn (pctx_get Ke y)) (λ _, (ts !!! j).2) d g tid (ts !!! j).1) -∗
+        ltype_obownb [] false false false iv (SliceLty lt') m (lty_pat (SliceLty lt'))
+          (lty_rfn (SliceLty lt') ys ζm q) tπ d g tid l).
+  Proof.
+    intros lt lt' HK Hc. subst lt lt'. cbn [ltype_obownb lty_pat lty_rfn].
+    rewrite /slice_bnode /sliceat_bnode /elems_bnode /pat_nth /=.
+    iIntros "([_ %Hk] & %tπs & %Ht & B)".
+    rewrite !big_sepL2_imap_l'.
+    iAssert ([∗ list] j ↦ y; tπj ∈ ys; tπs, ∃ t: thin_ptr * list fbyte,
+      (if decide (j = px_len px 0) then emp else
+        bkfrz [] ty t.1 (pctx_get Ke y) t.2 ∗ ▷^m ty.(ty_gho_own) (pctx_get Ke y) d g tid) ∗
+      ((if decide (j = px_len px 0) then emp else
+        shr_blocked_owned_bb [] m ty α (PlaceIn (pctx_get Ke y)) (λ _, t.2) d g tid t.1) -∗
+        ltype_obownb [] true false false iv (pctx_plug Ke (ShrBlocked (OfTy ty) α)) m
+          (lty_pat (pctx_plug Ke (ShrBlocked (OfTy ty) α)))
+          (lty_rfn (pctx_plug Ke (ShrBlocked (OfTy ty) α)) y ζm (fcode j ++ q))
+          tπj d g tid (l +ₗ (j * syn_bsize 𝔄)%nat)))%I with "[B]" as "B".
+    { iApply (big_sepL2_impl with "B"). iIntros "!>" (j y tπj _ _) "H".
+      destruct (decide (j = px_len px 0)) as [->|Hj].
+      - iExists inhabitant. iSplit; [done|]. iIntros "_".
+        by rewrite (ltype_obownb_colok_o [] false false b).
+      - rewrite !lty_rfn_plug !lty_pat_plug. cbn [lty_rfn].
+        iApply (obown_plug_fields_split_same Ke [] m (OfTy ty) (ShrBlocked (OfTy ty) α) _ _ _
+          y ζm (fcode j ++ q) tπj d g tid _
+          (λ t, bkfrz [] ty t.1 (pctx_get Ke y) t.2 ∗ ▷^m ty.(ty_gho_own) (pctx_get Ke y) d g tid)%I
+          (λ t, shr_blocked_owned_bb [] m ty α (PlaceIn (pctx_get Ke y)) (λ _, t.2) d g tid t.1)
+          with "[] H"); [done|].
+        iIntros (iv' tπ' l') "H". iDestruct (ofty_share_split with "H") as (fbs) "[A Cl]".
+        iExists (l', fbs). iFrame "A". iExact "Cl". }
+    iDestruct (big_sepL2_exist_l with "B") as (ts Htl) "B".
+    iDestruct (big_sepL2_sep with "B") as "[As Cls]".
+    rewrite big_sepL2_const_sepL_l. iDestruct "As" as "[%Hlt As]".
+    iExists ts. iFrame "As". iIntros "Bs". iExists tπs. iSplit; [done|].
+    rewrite big_sepL2_imap_l'.
+    iAssert ([∗ list] j ↦ y; tπj ∈ ys; tπs, if decide (j = px_len px 0) then emp else
+      shr_blocked_owned_bb [] m ty α (PlaceIn (pctx_get Ke y)) (λ _, (ts !!! j).2) d g tid (ts !!! j).1)%I
+      with "[Bs]" as "Bs".
+    { rewrite big_sepL2_const_sepL_l. by iFrame. }
+    iDestruct (big_sepL2_sep with "[$Bs $Cls]") as "B".
+    iApply (big_sepL2_impl with "B"). iIntros "!>" (j y tπj _ _) "[S Cl]". by iApply "Cl".
+  Qed.
+
+  (** ** The parallel share of the other elements *)
+
+  (** The leaves of a list, of a [Copy] type, are shared at [α]: the bytes of each are borrowed
+      at [α] (for their guard); the ghost ownership, persistent, is kept for the inheritances and
+      a copy of it is shared once for all the leaves, in parallel ([big_sepL_share]). *)
+  Lemma copy_share_list {𝔇 W} (ty: type 𝔇) `{!Copy ty} E α (ws: list W) (xv: W → ~~𝔇)
+      (lv: W → thin_ptr) (fb: W → list fbyte) m d g tid G :
+    lazyE ⊆ E → Timeless G → syn_sized 𝔇 →
+    llft_ctx -∗ α ⊑ ty_lft ty -∗ (G &&{↑NllftG}&&> @[α]) -∗ G -∗ £ (m + d) -∗
+    ([∗ list] w ∈ ws, bkfrz [] ty (lv w) (xv w) (fb w) ∗ ▷^m ty.(ty_gho_own) (xv w) d g tid) ={E}=∗
+      G ∗ [∗ list] w ∈ ws, shr_blocked_owned_bb [] m ty α (PlaceIn (xv w)) (λ _, fb w) d g tid (lv w).
+  Proof.
+    iIntros (HE ? Hsz) "#LFT #Incl #Gα G £ L".
+    have ?: ↑Nllft ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|done]. }
+    have ?: ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|done]. }
+    iDestruct (big_sepL_sep with "L") as "[Bs #Gs]".
+    iDestruct (lc_split with "£") as "[£m £d]".
+    iAssert (▷^m [∗ list] w ∈ ws, ty.(ty_gho_own) (xv w) d g tid)%I as "Gl".
+    { rewrite big_sepL_laterN. iExact "Gs". }
+    iMod (lc_fupd_elim_laterN with "£m Gl") as "#Gl'".
+    iAssert ([∗ list] x ∈ xv <$> ws, ty.(ty_gho_pers) x d g tid)%I as "#Pers".
+    { rewrite big_sepL_fmap. iApply (big_sepL_impl with "Gl'"). iIntros "!>" (j w _) "H".
+      by iApply ty_gho_pers_impl. }
+    iMod (llftl_borrow _ α ([∗ list] w ∈ ws, ty.(ty_gho_own) (xv w) d g tid) with "LFT [Gl']")
+      as "[Bor _]"; [solve_ndisj|by iNext|].
+    iEval (rewrite -(big_sepL_fmap xv (λ _ x, ty.(ty_gho_own) x d g tid))) in "Bor".
+    iMod (big_sepL_share ty E α (xv <$> ws) d g tid G with "LFT Incl Pers Gα G Bor") as "Upd"; [done|].
+    iMod (lc_step_fupdN_elim_later with "£d Upd") as ">[$ #Shr]".
+    rewrite big_sepL_fmap. iApply big_sepL_fupd.
+    iAssert ([∗ list] w ∈ ws, (bkfrz [] ty (lv w) (xv w) (fb w) ∗ ▷^m ty.(ty_gho_own) (xv w) d g tid) ∗
+      ty.(ty_shr) α (xv w) d g tid)%I with "[Bs]" as "L".
+    { iApply big_sepL_sep. iSplitL "Bs"; [|by rewrite big_sepL_fmap].
+      iApply big_sepL_sep. by iFrame "Bs Gs". }
+    iApply (big_sepL_impl with "L"). iIntros "!>" (j w _) "[[Pt #Gw] #S]".
+    iDestruct (bkfrz_pbrel with "Pt") as %Hpb.
+    iEval (rewrite bkfrz_b) in "Pt". iDestruct (bytes_frz_b_length with "Pt") as %Hlen.
+    iMod (llftl_borrow _ α (bytes_frz_b [] ty (lv w) (xv w) (fb w)) with "LFT [Pt]") as "[BorPt Inh]";
+      [done|by iNext|].
+    iMod (llftl_bor_guard with "LFT BorPt") as "#GPt"; [done|].
+    iDestruct (guards_bytes_frz_b with "[] GPt") as "#GPt'"; [solve_ndisj|iApply bk_wf_nil|].
+    iModIntro. rewrite /shr_blocked_owned_bb.
+    iExists (xv w), (fb w). iSplitR; [done|]. iSplitR; [done|].
+    iSplitR; [iSplit; [iPureIntro; by split|by iApply proph_obs_true]|].
+    iSplitR; [by iSplit|].
+    iFrame "S". iIntros "#†α".
+    iMod (fupd_mask_mono with "(Inh †α)") as ">Pt"; [rewrite /lazyE; solve_ndisj|].
+    iModIntro. rewrite /ofty_owned_atb bkfrz_b. by iFrame "Pt Gw".
+  Qed.
+
+  (** ** The refinement and the receipts *)
+
+  Lemma lty_rfn_share_absorb {𝔄 𝔅} (Ke: pctx 𝔅 𝔄) (ty: type 𝔅) α px xs ζm q :
+    lty_rfn (SliceLty (pctx_plug Ke (ShrBlocked (OfTy ty) α))) xs ζm q =
+    lty_rfn (SliceAtLty (pctx_plug Ke (OfTy ty)) px (pctx_plug Ke (ShrBlocked (OfTy ty) α))) xs ζm q.
+  Proof.
+    cbn [lty_rfn]. f_equal. apply imap_ext=> j x _. case_decide; [done|].
+    rewrite !lty_rfn_plug. by cbn [lty_rfn].
+  Qed.
+
+  Lemma lty_num_receipts_share_absorb {𝔄 𝔇} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) α px e mm :
+    pctx_fields Ke →
+    lty_num_receipts (SliceLty (pctx_plug Ke (ShrBlocked (OfTy ty) α))) e mm ≤
+    lty_num_receipts (SliceAtLty (pctx_plug Ke (OfTy ty)) px (pctx_plug Ke (ShrBlocked (OfTy ty) α))) e mm.
+  Proof.
+    intros HK. cbn [lty_num_receipts].
+    have H1 := lty_ncol_plug_fields_eq Ke (ShrBlocked (OfTy ty) α) (OfTy ty) e mm HK.
+    have H2 := lty_num_receipts_plug_fields_ge Ke (ShrBlocked (OfTy ty) α) e mm HK.
+    simpl in H1, H2. lia.
+  Qed.
+
+  (** ** The conversions *)
+
+  (** At the whole referent of a unique borrow: the node in the compound body of the borrow. *)
+  Lemma vplace_conv_slice_share_absorb_uniq {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} (K: pctx (sliceₛ 𝔄) 𝔅) κ
+      (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) `{!Copy ty} α px :
+    let lt := pctx_plug Ke (OfTy ty) in
+    let lt' := pctx_plug Ke (ShrBlocked (OfTy ty) α) in
+    pctx_uend K = Some κ → pctx_fields Ke → lty_colok false lt' = true →
+    vplace_conv_genmWIP K (SliceAtLty lt px lt') (SliceLty lt')
+      (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
+      (λ _: plist (~~) [], True) (λ _ _ _, True) True α (α ⊑ ty_lft ty).
+  Proof.
+    intros lt lt' Hu HK Hc. subst lt lt'.
+    split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
+    iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE ? Hdh ? Hvl)
+      "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ H".
+    have Huok := lty_hok_uend K κ _ Hu Huk.
+    set ys := pctx_get K x. set q := pctx_vpath K.
+    set X := SliceAtLty (pctx_plug Ke (OfTy ty)) px (pctx_plug Ke (ShrBlocked (OfTy ty) α)).
+    set X' := SliceLty (pctx_plug Ke (ShrBlocked (OfTy ty) α)).
+    have Hf : lty_fold X' = lty_fold X.
+    { rewrite /X /X'. cbn [lty_fold]. f_equal. by apply lty_fold_plug_eq'. }
+    have Hr : lty_rfn X' ys ζm q = lty_rfn X ys ζm q by apply lty_rfn_share_absorb.
+    cbv beta.
+    rewrite (pctx_kind_uniq K κ) // (pctx_uend_hinv K κ false Hu). cbn [hole_bown hole_ok].
+    rewrite !ltype_own_gcp_uniq.
+    have Hc1 : lty_is_cpd X by done. have Hn1 : lty_fatb X = false by done.
+    rewrite ltype_own_cp_uniq_cpd //. iDestruct "H" as "[[_ C] U]".
+    iAssert (G &&{↑NllftG}&&> @[κ ⊓ ty_lft (lty_fold X)])%I as "#Gk'".
+    { iApply (guards_transitive with "Gk").
+      iApply llftl_incl_glb; (iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]);
+        [by iApply pctx_ulft_uend|by iApply pctx_ulft_uend_fold]. }
+    have ?: ↑NllftG ⊆ E. { trans lazyE; [apply lazyE_NllftG|set_solver]. }
+    have ?: ↑Nllft ∪ ↑prophN ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|set_solver]. }
+    iMod (fractional.frac_split_guard_in_half NllftG G G with "G []")
+      as (γh) "[H1 [H2 [#Gh #Back]]]"; [done|iApply guards_refl|].
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[κ])%I as "#Hκ".
+    { iApply (guards_transitive with "Gh"). iApply (guards_transitive with "Gk'").
+      iApply llftl_intersect_incl_l. }
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[ty_lft (lty_fold X)])%I as "#Hty".
+    { iApply (guards_transitive with "Gh"). iApply (guards_transitive with "Gk'").
+      iApply llftl_intersect_incl_r. }
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[α])%I as "#Hα".
+    { iApply (guards_transitive with "Gh"). iApply (guards_transitive with "Gk").
+      iApply llftl_intersect_incl_r. }
+    iMod (cpd_rebody_gen κ (pctx_hξi K x) (lty_fold X) (lty_pat X) (ltype_obown true false false false X 0)
+      (lty_rfn X ys ζm q) dh gh tid lh E (fractional.half γh) with "LFT PROPH UNIQ Hκ H1 C")
+      as (κp x₀p bπ) "(%Hcm & #Mo & #Inclp & #Ok & Upd & Close)"; [done|].
+    iDestruct (lc_split with "£") as "[£D £1]".
+    iMod (lc_fupd_elim_later with "£1 Upd") as "Upd".
+    iMod (guarded_upd_run with "Hty H2 Upd") as "(H2 & #⧖' & %tπ0 & _ & N)"; [set_solver|].
+    rewrite utok_false. iCombine "N U" as "N". iEval (rewrite -ltype_obown_split) in "N".
+    iDestruct (slice_share_absorb_split Ke ty α px false 0 ζm ys q tπ0 dh gh tid lh with "N")
+      as (ts) "[As Cl]"; [done|done|].
+    set f := λ (j: nat) (y: ~~𝔄), if decide (j = px_len px 0) then None else Some (j, y).
+    iAssert ([∗ list] w ∈ omap id (imap f ys), bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2 ∗
+      ▷^0 ty.(ty_gho_own) (pctx_get Ke w.2) dh gh tid)%I with "[As]" as "As".
+    { iApply (big_sepL_omap_sel f (λ j y, if decide (j = px_len px 0) then emp else
+        bkfrz [] ty (ts !!! j).1 (pctx_get Ke y) (ts !!! j).2 ∗ ▷^0 ty.(ty_gho_own) (pctx_get Ke y) dh gh tid)%I
+        (λ w, bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2 ∗
+          ▷^0 ty.(ty_gho_own) (pctx_get Ke w.2) dh gh tid)%I); [|iExact "As"].
+      intros j y. rewrite /f. by case_decide. }
+    iMod (copy_share_list ty E α (omap id (imap f ys)) (λ w, pctx_get Ke w.2) (λ w, (ts !!! w.1).1)
+      (λ w, (ts !!! w.1).2) 0 dh gh tid (fractional.half γh) with "LFT Incl Hα H2 [£D] As")
+      as "[H2 Ss]"; [set_solver|exact sized| |].
+    { iApply (lc_weaken with "£D"). lia. }
+    iAssert ([∗ list] j ↦ y ∈ ys, if decide (j = px_len px 0) then emp else
+      shr_blocked_owned_bb [] 0 ty α (PlaceIn (pctx_get Ke y)) (λ _, (ts !!! j).2) dh gh tid (ts !!! j).1)%I
+      with "[Ss]" as "Ss".
+    { iApply (big_sepL_omap_sel f (λ j y, if decide (j = px_len px 0) then emp else
+        shr_blocked_owned_bb [] 0 ty α (PlaceIn (pctx_get Ke y)) (λ _, (ts !!! j).2) dh gh tid (ts !!! j).1)%I
+        (λ w, shr_blocked_owned_bb [] 0 ty α (PlaceIn (pctx_get Ke w.2)) (λ _, (ts !!! w.1).2) dh gh tid
+          (ts !!! w.1).1)%I); [|iExact "Ss"].
+      intros j y. rewrite /f. by case_decide. }
+    iDestruct ("Cl" with "Ss") as "N".
+    iDestruct (ltype_obown_split with "N") as "[N U]".
+    iAssert (prfn_mobs (lty_rfn X' ys ζm q)) as "#Mo'"; [by rewrite Hr|].
+    iMod (ltype_bown_obs_keep X' URoot false with "Mo' N") as "(#Ob & %Hbd & N)";
+      [done|by apply lty_uok_bok|apply lty_rok_rfn|].
+    iAssert (▷ pat_ok κp (lty_pat X'))%I as "#Ok'".
+    { iNext. rewrite /pat_ok. iApply big_sepL_intro. iIntros "!>" (i β Hi).
+      apply elem_of_list_lookup_2 in Hi.
+      have Hs : pat_blk_lfts (lty_pat X') ⊆ pat_blk_lfts (lty_pat X) by apply pat_blk_absorb.
+      apply Hs, elem_of_list_lookup in Hi as [i' Hi']. by iApply (big_sepL_lookup with "Ok"). }
+    iMod ("Close" $! (ltype_obown true false false false X' 0) (lty_pat X') (lty_rfn X' ys ζm q) dh gh []
+      1%Qp (utok false X' (lty_pat X'))%I with "[%] [%] [] [] [N U]") as "(C' & H1 & U)".
+    { intros ζl Hrs. by rewrite app_nil_r Hr. }
+    { by rewrite !lty_rfn_pmeta. }
+    { iApply proph_obs_true=> π. by rewrite Hr. }
+    { done. }
+    { iIntros "_ !>". iExists tπ0. iSplitR; [iExact "Ob"|]. iSplit; [done|]. iSplitR; [iExact "Ok'"|].
+      iSplitL "N"; [|iExact "U"]. iNext.
+      iEval (rewrite -Hf). iApply (cpd_contents_eager with "LFT PROPH UNIQ Ok' ⧖' Ob N"); [done|].
+      right. split_and!; [exact Huok|done|]. rewrite Hf. destruct Hcm as (Hcm1 & Hcm2).
+      split; [by rewrite -Hcm1 !lty_rfn_pmeta|done]. }
+    iMod (fupd_mask_mono with "(Back H1 H2)") as "G"; [done|].
+    iModIntro. iSplit; [done|]. iExists (), [], 1%Qp, tπh. iSplit; [done|].
+    iSplitR; [iApply proph_obs_true=> π; by rewrite Hr|].
+    iSplit; [iPureIntro; intros ζl Hrs; by rewrite app_nil_r Hr|].
+    iSplit; [done|]. iSplitR; [done|]. iIntros "_ !>". iFrame "G".
+    iSplitL; [|by iApply proph_obs_true].
+    rewrite ltype_own_cp_uniq_cpd //. iEval (rewrite -Hf) in "C'". iFrame "C' U".
+    iPureIntro. by apply lty_feq_ufeq, (lty_uok_feq _ URoot).
+  Qed.
+
+  (** In [Owned] mode at the end of the allocation ([pctx_ltail K]): the node at the hole. *)
+  Lemma vplace_conv_slice_share_absorb_own {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} (K: pctx (sliceₛ 𝔄) 𝔅)
+      `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) `{!Copy ty} α px :
+    let lt := pctx_plug Ke (OfTy ty) in
+    let lt' := pctx_plug Ke (ShrBlocked (OfTy ty) α) in
+    pctx_ltail K = true → pctx_fields Ke → lty_colok false lt' = true →
+    vplace_conv_genmWIP K (SliceAtLty lt px lt') (SliceLty lt')
+      (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
+      (λ _: plist (~~) [], True) (λ _ _ _, True) True α (α ⊑ ty_lft ty).
+  Proof.
+    intros lt lt' Htl HK Hc. subst lt lt'.
+    split; [intros Hx; by rewrite (pctx_ltail_xseen K Htl) in Hx|].
+    iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE Hdl [Hdh Hgh] Hvf Hvl)
+      "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ H".
+    have Hu := pctx_ltail_uend K Htl.
+    have Hvt : pctx_vfat K = true by apply pctx_ltail_vfat.
+    set ys := pctx_get K x. set q := pctx_vpath K.
+    set X := SliceAtLty (pctx_plug Ke (OfTy ty)) px (pctx_plug Ke (ShrBlocked (OfTy ty) α)).
+    set X' := SliceLty (pctx_plug Ke (ShrBlocked (OfTy ty) α)).
+    set m := pctx_hmode K 0.
+    have Hm : m ≤ D by have := pctx_hmode_le K 0; lia.
+    have Hr : lty_rfn X' ys ζm q = lty_rfn X ys ζm q by apply lty_rfn_share_absorb.
+    cbv beta.
+    rewrite (pctx_kind_owned K) //. cbn [hole_bown hole_ok]. rewrite Hvt. rewrite Hvt in Hvf.
+    rewrite (Hvf I).
+    rewrite (ltype_bown_nonleaf false X) // (ltype_bown_nonleaf false X') //.
+    iDestruct (slice_share_absorb_split Ke ty α px false m ζm ys q tπh dh gh tid lh with "H")
+      as (ts) "[As Cl]"; [done|done|].
+    iAssert (G &&{↑NllftG}&&> @[α])%I as "#Gα".
+    { iApply (guards_transitive with "Gk"). iApply llftl_intersect_incl_r. }
+    (* The credits: [m] for the laters of the ghost ownership, a batch for the share. *)
+    iDestruct (lc_weaken m with "£") as "£m"; [lia|].
+    iDestruct (cumulative_time_receipt_mono 1 with "⧗") as "⧗"; [lia|].
+    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖D") as "[_ £a]"; [solve_ndisj|].
+    iDestruct (lc_weaken dh with "£a") as "£d"; [rewrite /advance_credits; nia|].
+    set f := λ (j: nat) (y: ~~𝔄), if decide (j = px_len px 0) then None else Some (j, y).
+    iAssert ([∗ list] w ∈ omap id (imap f ys), bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2 ∗
+      ▷^m ty.(ty_gho_own) (pctx_get Ke w.2) dh gh tid)%I with "[As]" as "As".
+    { iApply (big_sepL_omap_sel f (λ j y, if decide (j = px_len px 0) then emp else
+        bkfrz [] ty (ts !!! j).1 (pctx_get Ke y) (ts !!! j).2 ∗ ▷^m ty.(ty_gho_own) (pctx_get Ke y) dh gh tid)%I
+        (λ w, bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2 ∗
+          ▷^m ty.(ty_gho_own) (pctx_get Ke w.2) dh gh tid)%I); [|iExact "As"].
+      intros j y. rewrite /f. by case_decide. }
+    iMod (copy_share_list ty E α (omap id (imap f ys)) (λ w, pctx_get Ke w.2) (λ w, (ts !!! w.1).1)
+      (λ w, (ts !!! w.1).2) m dh gh tid G with "LFT Incl Gα G [£m £d] As")
+      as "[G Ss]"; [set_solver|exact sized| |].
+    { iApply lc_split. iFrame. }
+    iAssert ([∗ list] j ↦ y ∈ ys, if decide (j = px_len px 0) then emp else
+      shr_blocked_owned_bb [] m ty α (PlaceIn (pctx_get Ke y)) (λ _, (ts !!! j).2) dh gh tid (ts !!! j).1)%I
+      with "[Ss]" as "Ss".
+    { iApply (big_sepL_omap_sel f (λ j y, if decide (j = px_len px 0) then emp else
+        shr_blocked_owned_bb [] m ty α (PlaceIn (pctx_get Ke y)) (λ _, (ts !!! j).2) dh gh tid (ts !!! j).1)%I
+        (λ w, shr_blocked_owned_bb [] m ty α (PlaceIn (pctx_get Ke w.2)) (λ _, (ts !!! w.1).2) dh gh tid
+          (ts !!! w.1).1)%I); [|iExact "Ss"].
+      intros j y. rewrite /f. by case_decide. }
+    iDestruct ("Cl" with "Ss") as "N".
+    iModIntro. iSplit; [done|]. iExists (), [], 1%Qp, tπh. iSplit; [done|].
+    iSplitR; [iApply proph_obs_true=> π; by rewrite Hr|].
+    iSplit; [iPureIntro; intros ζl Hrs; by rewrite app_nil_r Hr|].
+    iSplit; [iPureIntro; rewrite Hr; split; [apply hole_cond_same|left; by apply pctx_ltail_uexcl]|].
+    iSplitR; [done|]. iIntros "_ !>". iFrame "G N". by iApply proph_obs_true.
+  Qed.
+
+  (** ** The rule *)
+
+  (** The share-absorb: the focused element [k] has a leaf shared at [κ] at the position [Ke];
+      the same leaf of every other element is shared at [κ] too, so the place becomes the uniform
+      slice place of the shared-blocked elements. The value, the refinement and the blocking map
+      do not change. At the whole referent of a unique borrow or at the end of the allocation (an
+      unsized hole is always at such a position); the leaf type is [Copy], included in [κ] (as for
+      the share of a leaf), and [κ] is alive. *)
+  Lemma ghost_vplace_slice_share_absorb {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) `{!Copy ty}
+      κ px :
+    let lt := pctx_plug Ke (OfTy ty) in
+    let lt' := pctx_plug Ke (ShrBlocked (OfTy ty) κ) in
+    pctx_fields Ke → lty_colok false lt = true → pctx_hnsl K →
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    elctx_sat E L (ty_outlives_E ty κ) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ →
+    vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[] 2
+      (λ post '-[a], post -[a]).
+  Proof.
+    intros lt lt' HK Hc Hh Hfat Out Alv Alvκ.
+    have Hc' : lty_colok false lt' = true by eapply lty_colok_plug_fields.
+    eapply vplace_ghost_tr; [|apply (vplace_ghost_change_genmWIP E L p K (SliceAtLty lt px lt')
+      (SliceLty lt') +[] +[] -[] (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
+      (λ _, True) (λ _ _ _, True) True 0 κ (κ ⊑ ty_lft ty)%I)].
+    - intros post [a []] mask π Hpost. split; [done|]. intros _ [] _ _. by destruct a.
+    - iIntros "L E". iDestruct (Out with "L E") as "#Out". iModIntro.
+      by iApply elctx_interp_ty_outlives_E.
+    - exact Alv.
+    - exact Alvκ.
+    - cbn [lty_fold]. f_equal. by apply lty_fold_plug_eq'.
+    - done.
+    - rewrite Nat.add_0_r. by apply lty_num_receipts_share_absorb.
+    - apply lty_blk_ok_absorb.
+    - done.
+    - intros _ _. apply lty_wf_to_all=> s. by apply lty_wfg_slice_absorb.
+    - done.
+    - by iIntros.
+    - destruct Hfat as [[κ0 Hu]|Ht].
+      + by apply (vplace_conv_slice_share_absorb_uniq K κ0).
+      + by apply vplace_conv_slice_share_absorb_own.
+    - by iIntros.
+  Qed.
+
+  Lemma type_vplace_slice_share_absorb_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L I p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) `{!Copy ty}
+      κ px :
+    let lt := pctx_plug Ke (OfTy ty) in
+    let lt' := pctx_plug Ke (ShrBlocked (OfTy ty) κ) in
+    pctx_fields Ke → lty_colok false lt = true → pctx_hnsl K →
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    elctx_sat E L (ty_outlives_E ty κ) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')] (Seq Skip Skip)
+      (const +[p ◁ₗ pctx_plug K (SliceLty lt')]) (λ post '-[a], post -[a]).
+  Proof. intros. apply typed_instr_of_ghost2. by apply ghost_vplace_slice_share_absorb. Qed.
+
+End share_absorb.
