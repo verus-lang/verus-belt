@@ -271,17 +271,15 @@ Section slice_unblock_place.
       shared in parallel; the prophecies of the values give guarded tokens of their dependencies,
       behind one guard, for a consumer that produces [Φ]; [β0] ends and the inheritance gives the
       ownership back. All within one batch of later credits, independent of the length. *)
-  Lemma share_guarded_list {𝔇 W} (ty: type 𝔇) E (ws: list W) (xv: W → ~~𝔇) d g tid G D (Φ: iProp Σ) :
-    ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → Timeless G → d ≤ D → g ≤ D →
-    llft_ctx -∗ (G &&{↑NllftG}&&> @[ty_lft ty]) -∗ G -∗ £ (advance_credits D) -∗
+  Lemma share_guarded_list_c {𝔇 W} (ty: type 𝔇) E (ws: list W) (xv: W → ~~𝔇) d g tid G (Φ: iProp Σ) :
+    ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → Timeless G →
+    llft_ctx -∗ (G &&{↑NllftG}&&> @[ty_lft ty]) -∗ G -∗ £ (d + d * (g + 2) + (0 + (d + 1) * (g + 1)) + 1 + 1) -∗
     ([∗ list] w ∈ ws, ty.(ty_gho_own) (xv w) d g tid) -∗
     (∀ G' n ζL, (G' &&{↑NllftG; n}&&> 1:+[ζL]) -∗ £ n -∗
       ([∗ list] w ∈ ws, ∃ wπ, ⌜wπ ./ ζL⌝ ∗ ⟨π, vπ (xv w) π = wπ π⟩) -∗ G' ={E}=∗ Φ ∗ G') -∗
     |={E}=> G ∗ Φ ∗ [∗ list] w ∈ ws, ty.(ty_gho_own) (xv w) d g tid.
   Proof.
-    iIntros (HE ? Hd Hg) "#LFT #Gt G £ Gho Use".
-    iDestruct (lc_weaken (d + d * (g + 2) + (0 + (d + 1) * (g + 1)) + 1 + 1) with "£") as "£";
-      [rewrite /advance_credits; nia|].
+    iIntros (HE ?) "#LFT #Gt G £ Gho Use".
     iDestruct (lc_split with "£") as "[£ £i]". iDestruct (lc_split with "£") as "[£ £e]".
     iDestruct (lc_split with "£") as "[£ £r]". iDestruct (lc_split with "£") as "[£s £p]".
     iMod (llftl_begin with "LFT") as (β0) "[β0 #End]"; [solve_ndisj|].
@@ -320,6 +318,18 @@ Section slice_unblock_place.
     iMod ("Inh" with "[†β0]") as "Gho"; [iApply llftl_end_inter; by iLeft|].
     iMod (lc_fupd_elim_later with "£i Gho") as "Gho". iMod "Cl" as "_".
     iModIntro. iFrame.
+  Qed.
+
+  Lemma share_guarded_list {𝔇 W} (ty: type 𝔇) E (ws: list W) (xv: W → ~~𝔇) d g tid G D (Φ: iProp Σ) :
+    ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ E → Timeless G → d ≤ D → g ≤ D →
+    llft_ctx -∗ (G &&{↑NllftG}&&> @[ty_lft ty]) -∗ G -∗ £ (advance_credits D) -∗
+    ([∗ list] w ∈ ws, ty.(ty_gho_own) (xv w) d g tid) -∗
+    (∀ G' n ζL, (G' &&{↑NllftG; n}&&> 1:+[ζL]) -∗ £ n -∗
+      ([∗ list] w ∈ ws, ∃ wπ, ⌜wπ ./ ζL⌝ ∗ ⟨π, vπ (xv w) π = wπ π⟩) -∗ G' ={E}=∗ Φ ∗ G') -∗
+    |={E}=> G ∗ Φ ∗ [∗ list] w ∈ ws, ty.(ty_gho_own) (xv w) d g tid.
+  Proof.
+    iIntros (HE ? Hd Hg) "#LFT #Gt G £". iApply (share_guarded_list_c with "LFT Gt G [£]"); try done.
+    iApply (lc_weaken with "£"). rewrite /advance_credits. nia.
   Qed.
 
   (** A list of equalizers as one equalizer of lists. *)

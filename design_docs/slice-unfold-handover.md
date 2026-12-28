@@ -14,7 +14,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 1 | D1 (a): `SliceLty (lt: lty 𝔄)`; every fixpoint and lemma case; `lty_colok`, `lty_ncol` | done (see "Stage 1: state") |
 | 2 | element-wise conversions; `ArrayLty n lt ⇄ SliceLty lt`; `AsSliceLty n ty (SliceLty lt)`; general split/join without `UniqBlocked` | done (see "Stage 2: state"); the optional split-part version of the element-wise rules is not done |
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
-| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode), the column unblock for leaf types of any kind, the D3 (b) absorb in `Owned` mode and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get`, `touch_fst` and `get_box` with `&mut u64` fields done; the byte agreement of the hole (`hole_breg`, toward the `Owned`-mode column unblock) done (clean `vos` + `vok`; see "Stage 4: state, fourteenth round"); next: see "Next" there |
+| 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode), the column unblock for leaf types of any kind, the D3 (b) absorb in `Owned` mode and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get`, `touch_fst` and `get_box` with `&mut u64` fields done; the byte agreement of the hole (`hole_breg`) and the column unblock in `Owned` mode at the whole pointee of a box (`unblock_tctx_vplace_slice_col_own`, example `touch_box`) done (clean `vos` + `vok`; see "Stage 4: state, fifteenth round"); next: see "Next" there |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | not started; before stage 5 |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | not started |
 | 6 | boxes in elements | not started |
@@ -167,6 +167,8 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `type_vplace_slice_absorb_dep_instr` (and `ghost_*`) | new rule: the D3 (b) absorb (other elements refined by fresh resolved, reserved variables), `Uniq` mode at the whole referent, `PctxNoShr K` (see "Stage 4: state, eleventh round") | new item |
 | `type_vplace_slice_absorb_dep_own_instr` (and `ghost_*`) | new rule: the D3 (b) absorb in `Owned` mode (`pctx_ltail K = true`), premise `lctx_lft_alive E L (ty_lft ty)` (see "Stage 4: state, thirteenth round") | new item |
 | `col_entries`, `col_entries_from` | new printed definitions (the entries of the D3 (b) absorb's variables) | new item |
+| `unblock_tctx_vplace_slice_col_own` | new rule: the column unblock in `Owned` mode at the whole pointee of a box (`pctx_box_whole K = true`), the recorded bytes written (see "Stage 4: state, fifteenth round") | new item |
+| `pctx_box_whole`, `vplace_col_finb` | new printed definitions (the premise and the written bytes of the `Owned`-mode column unblock) | new item |
 | `blk_split_rel` | new printed definition (the re-keying of the blocking map by the split and the join) | new item |
 | `type_vplace_slice_focus_blk_path_instr`, `type_vplace_slice_focus_blk_const_instr`, `type_vplace_slice_unfocus_blk_instr` (and `ghost_*`) | new rules: focus/unfocus of elements with blocked leaves or receipts, `PctxNoShr K`, instruction `skips (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip)` for the focus (decision (a)); the stage-3 focus rules keep their statements (see "Stage 4: state, seventh round") | new items |
 | examples | new | new items |
@@ -657,6 +659,70 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
 
+### Stage 4: state, fifteenth round (2026-12-28): the column unblock in `Owned` mode
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
+- `slice_unblock_own.v` (new, after `slice_absorb_dep_own.v`):
+  - new printed definitions `pctx_box_whole K` (the hole is the whole pointee of the nearest
+    pointer above it, a box; below any steps) and `vplace_col_finb K Ke x` (the bytes recorded for
+    the slice in the box, `pctx_bget`, with the final bytes of the blocked leaf of every element
+    written at its column: those of its borrow for a prophetic refinement, nothing for `PlaceIn`);
+    `pctx_box_whole_ltail`, `_bget` (the recorded bytes exist), `_bmk` (`pctx_bmk` is the
+    identity), `_region`;
+  - one element: `elem_col_unblock_own` (the leaf opened by `ltype_obown_gplug_open`, the
+    inheritance fired, the frame changed by `pctx_obgown_change` with `ob = Some fbs`, the leaf
+    closed at `PlaceIn x'`; it returns the old bytes `bπ` of the leaf, `bpin`, the self-insertion
+    of `bπ` in the old tree, the length of the element tree, the bytes `fbs` given back, the
+    equalizer of the pair (denotation, `bπ`) with (`x'`, `fbs`), and the new tree: the old one with
+    `fbs` at the offset of the leaf, marks `None` there); `pctx_fields_bset`;
+  - the list and the node (`elems_col_unblock_own`, `slice_col_unblock_own`): no receipt of the
+    old depth is needed (in `Owned` mode `m + S dh ≤ D` need not hold); they take a receipt `⧖R`
+    and return `⧖R'` with `R ≤ R'`, `d' ≤ d ∨ m + S d' ≤ R'` and `g' ≤ g max R'`;
+  - bytes: `cwrel` (the old bytes are the recorded ones overlaid with the mask and the marks agree
+    with them ⇒ the same for the new ones), `cwrel_app`, `cwrel_concat`, `cwrel_col`,
+    `bover_inserts_col`, `bmark_ok_inserts_col`, `inserts_self_none`, `concat_imap_chunks`,
+    `chunk_bover`, `length_list_slice_le`, `bt_bytes_elems_tree`, `bt_marks_elems_tree`, and
+    `col_unblock_bytes` (from `hole_breg` of the old slice: the new bytes are the new recorded
+    bytes overlaid with the new mask, also at the other, still blocked columns; the marks agree);
+    `elem_bmask_leaf` (the mask of an element: the leaf's mask at its offset);
+  - indexed equalizers: `proph_eqzs_list_i`, `proph_obs_dep_list_i`, `proph_eqzs_use_guarded_i`;
+  - the rule (new item) `unblock_tctx_vplace_slice_col_own`: as `unblock_tctx_vplace_slice_col`
+    with `pctx_box_whole K = true` instead of `is_Some (pctx_uend K)`; relation `x'.2 = x.2 ∧ ∃ xs,
+    length xs = length (pctx_get K x.1) ∧ x'.1 = pctx_set K (pctx_bset K x.1 0 (vplace_col_finb K
+    Ke x π)) (zip_with (pctx_set Ke) (pctx_get K x.1) xs) ∧ ∀ j y z, … vπ z π = place_rfn_den
+    (blk_rfn …) π`. Proof: `vroot_xbacc_gen` (credits of the access from one receipt of the batch
+    if there is a unique borrow above), the node unblocked, one receipt for the credits of the
+    laters (`m`), of the equalizers and of the share (`share_guarded_list_c`), the others for the
+    depth; the closer at `Some fb` with `hole_cond` from `col_unblock_bytes`.
+- `slice_unblock_place.v` (internal): `share_guarded_list_c` (the credits of the share given
+  exactly); `share_guarded_list` is its corollary (same statement).
+- `examples/slice_absorb_dep_own.v`: `touch_box` (`fn touch_box<'a>(b: &'a mut Box<[(&'a mut
+  u64, u64)]>, i: usize) -> &'a mut Box<[(&'a mut u64, u64)]> { 'β: { let r = &mut b[i].0;
+  drop(r); } b }`): the `Owned`-mode absorb at `β`, `r` resolved, the column unblocked in `Owned`
+  mode at the end of `β`, the elements folded, the box folded; specification: the elements of the
+  returned borrow have the denotations of the current ones, and the final value is that of `b`.
+  `!assumptions` line; manifest `@check unblock_tctx_vplace_slice_col_own`, `@print
+  pctx_box_whole`, `@print vplace_col_finb`.
+
+**Internal choices (recorded):**
+- **A separate rule**, not the `Uniq` rule generalized to `is_Some (pctx_uend K) ∨ …`: the
+  `Owned` relation writes the recorded bytes (`pctx_bset … (vplace_col_finb …)`); at the whole
+  referent `pctx_bset` is the identity (`pctx_bset_uend`), so a generalized relation would be
+  weaker in form only, but the examples of the `Uniq` rule would have to rewrite it. The `Uniq`
+  rule keeps its statement.
+- **`pctx_box_whole K` instead of `pctx_ltail K` (a gap, recorded, to do):** the closing with
+  written bytes needs the recorded bytes of the slice (`hole_breg` is vacuous when the hole's region
+  root is a unique borrow, and at a struct tail inside a box the recorded bytes are those of the
+  struct). Not covered yet: a slice that is the tail of a struct with an unsized tail (`struct S {
+  a: u64, t: [T] }`) behind `Box<S>` or `&mut S` (the absorb `_dep_own` covers them). Plan for
+  them: for a box root, the same proof with the hole offset of the tail in the recorded bytes; for a
+  unique-borrow root, a lemma that the bytes of an owned node at the positions where its mask is
+  `None` do not depend on `π` (then `fb` := those bytes). No program typed before is lost.
+
+**Next:** the column unblock at the hole of concatenation steps `Ks` (both modes), then items 2–5
+of the work list (`AsSliceLty` forms, column freeze E10, the remaining examples, `PEIndex` bounds
+check), then the `Owned` unblock at struct tails (above).
+
 ### Stage 4: state, fourteenth round (2026-12-28): byte agreement of the hole (toward the `Owned`-mode column unblock)
 
 **Done (clean `make -j16 vos && make -j16 vok`; no printed statement changed; internal):**
@@ -678,7 +744,7 @@ so `hole_cond None` (mask inclusion) fails, and `hole_ocond (Some fb)` needs the
 slice to be `fb` overlaid with the new mask, also at the positions of the other (still prophetic)
 columns. `hole_breg` gives exactly this for the old tree, with `fb` the recorded bytes of the slice.
 
-**Plan for the `Owned`-mode column unblock (next; not started):**
+**Plan for the `Owned`-mode column unblock (done in the fifteenth round, at `pctx_box_whole`):**
 1. An element lemma as `elem_col_unblock` that also returns the tree relation: the new element tree is
    the old one with the leaf at its field offset (`pctx_hole_offset Ke y`) replaced by `bt_leaf fbs_j`
    (the bytes from the inheritance, constant), marks unchanged (the old leaf is a `bleaf`, no marks), and

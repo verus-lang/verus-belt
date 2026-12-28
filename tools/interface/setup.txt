@@ -113,6 +113,7 @@
 !assumptions lrust.typing.examples.slice_absorb_dep.get_type -- `&mut a[i].0` returned from `a: &mut [(&mut u64, u64)]`: the field `.0` of the other elements blocked, refined by fresh variables resolved to their current values (shared at a fresh lifetime) and reserved by the borrow, the place given up
 !assumptions lrust.typing.examples.slice_absorb_dep.touch_fst_type -- `drop(&mut a[i].0)` at a local lifetime in `a: &mut [(&mut u64, u64)]`, then the column `.0` (of a leaf type with prophecies) unblocked at its end: every element at a value with the denotation of its current value
 !assumptions lrust.typing.examples.slice_absorb_dep_own.get_box_type -- `&mut b[i].0` returned from `b: &mut Box<[(&mut u64, u64)]>`: the absorb in `Owned` mode (the pointee of the box), the field `.0` of the other elements made prophetic leaves (their trees changed to their byte prophecies), refined by fresh variables resolved to their current values and reserved by the borrow of the box
+!assumptions lrust.typing.examples.slice_absorb_dep_own.touch_box_type -- `'β: { let r = &mut b[i].0; drop(r); } b` for `b: &mut Box<[(&mut u64, u64)]>`: the absorb in `Owned` mode at `β`, `r` resolved, at the end of `β` the column unblocked in `Owned` mode (the bytes recorded in the box written at the column)
 !assumptions lrust.typing.examples.slice.raw_len_type -- raw slice pointers
 !assumptions lrust.typing.examples.tstruct.get_type -- a struct with a slice tail behind `&S`
 !assumptions lrust.typing.examples.tstruct.bx_type -- a struct with a slice tail in a `Box<S>`
