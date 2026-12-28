@@ -424,7 +424,7 @@ Section absorb_dep.
   (** ** The conversion at the whole referent of a unique borrow *)
 
   Lemma vplace_conv_slice_absorb_dep_uniq {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} (K: pctx (sliceₛ 𝔄) 𝔅) κ
-      (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) α px :
+      (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) α px κx :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty α) in
     pctx_uend K = Some κ → pctx_fields Ke → lty_colok false lt' = true →
@@ -433,7 +433,7 @@ Section absorb_dep.
       (λ ξs ys _, length ξs = length ys)
       (λ ξs ys _ π, ∀ j y, j ≠ px_len px 0 → ys !! j = Some y →
         (π (uniq_prvar (pctx_get Ke y) (ξs !!! j))).1 = vπ (pctx_get Ke y) π)
-      (λ _: plist (~~) [], True) (λ _ _ _, True) True.
+      (λ _: plist (~~) [], True) (λ _ _ _, True) True κx.
   Proof.
     intros lt lt' Hu HK Hc. subst lt lt'.
     split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
@@ -450,7 +450,9 @@ Section absorb_dep.
     have Hc1 : lty_is_cpd X by done. have Hn1 : lty_fatb X = false by done.
     rewrite ltype_own_cp_uniq_cpd //. iDestruct "H" as "[[_ C] U]".
     iAssert (G &&{↑NllftG}&&> @[κ ⊓ ty_lft (lty_fold X)])%I as "#Gk'".
-    { iApply (guards_transitive with "Gk"). iApply llftl_incl_glb; [by iApply pctx_ulft_uend|by iApply pctx_ulft_uend_fold]. }
+    { iApply (guards_transitive with "Gk").
+      iApply llftl_incl_glb; (iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|]);
+        [by iApply pctx_ulft_uend|by iApply pctx_ulft_uend_fold]. }
     have ?: ↑NllftG ⊆ E. { trans lazyE; [apply lazyE_NllftG|set_solver]. }
     have ?: ↑Nllft ∪ ↑prophN ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|set_solver]. }
     iMod (fractional.frac_split_guard_in_half NllftG G G with "G []")
@@ -582,9 +584,10 @@ Section absorb_dep.
       (λ ξs ys _, length ξs = length ys)
       (λ ξs ys _ π, ∀ j y, j ≠ px_len px 0 → ys !! j = Some y →
         (π (uniq_prvar (pctx_get Ke y) (ξs !!! j))).1 = vπ (pctx_get Ke y) π)
-      (λ _, True) (λ _ _ _, True) True 0)].
+      (λ _, True) (λ _ _ _, True) True 0 static)].
     - intros post [a []] mask π Hpost. split; [done|]. intros _ ξs Hl Hπ. by apply Hpost.
     - exact Alv.
+    - apply lctx_lft_alive_static.
     - cbn [lty_fold]. f_equal. by apply lty_fold_plug_eq'.
     - done.
     - rewrite Nat.add_0_r. by apply lty_num_receipts_absorb.

@@ -121,16 +121,17 @@ Section uniq_slice.
       old one outside the paths below the hole. *)
   (** The same with an existential parameter [w] of the conversion (e.g. fresh prophecy variables):
       the new blocking map is [F w y ζm], the conversion gives the fact [S w y ζm] and, with the new
-      hole, the observation [Φ w y ζm]. *)
+      hole, the observation [Φ w y ζm]; the conversion also gets a token of a lifetime [κx] (e.g.
+      the lifetime of a type whose values it shares). *)
   Definition vplace_conv_genmW {𝔅 𝔄 ℭl W} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: W → ~~𝔅 → blk_map → blk_map)
       (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
-      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (κx: lft) : Prop :=
     hole_xok K lt lt' ∧ (lty_hok K lt' →
     ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
       Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
     ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ time_ctx -∗ bk_wf bkh -∗
-      (G &&{↑NllftG}&&> @[pctx_ulft K lt]) -∗ G -∗
+      (G &&{↑NllftG}&&> @[pctx_ulft K lt ⊓ κx]) -∗ G -∗
       ⧖D -∗ £(D + 1) -∗ ⧗(D + 2) -∗
       hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt (pctx_kind K (Owned 0) x) (lty_pat lt)
         (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) tπh dh gh tid lh ={E}=∗
@@ -150,22 +151,23 @@ Section uniq_slice.
       `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
       (F: W → ~~𝔅 → blk_map → blk_map)
       (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
-      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (c: nat) :
-    lctx_lft_alive E L (pctx_lft K) →
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (c: nat) (κx: lft) :
+    lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κx →
     lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt →
     lty_num_receipts lt' (pctx_vne K) (pctx_vnmm K) ≤ lty_num_receipts lt (pctx_vne K) (pctx_vnmm K) + c →
     lty_blk_ok E L K lt lt' →
     pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
     (∀ w y ζm t, (∀ s, t ≠ s ++ pctx_vpath K) → blk_lookup_opt (F w y ζm) t = blk_lookup_opt ζm t) →
     (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
-    vplace_conv_genmW K lt lt' F S Φ Q P R →
+    vplace_conv_genmW K lt lt' F S Φ Q P R κx →
     (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
     vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' (c + 2)
       (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) x.2 xl ∧
         (Q xl → ∀ w, S w (pctx_get K x.1) x.2 → Φ w (pctx_get K x.1) x.2 π →
           post ((x.1, F w (pctx_get K x.1) x.2) -:: f) mask π)).
   Proof.
-    intros Alv Hf Hsz Hnrc Hp Hh Hto HF HQ [Hxo Hconv] HT' tid post mask x xl D v Hpv.
+    intros Alv0 Alvx Hf Hsz Hnrc Hp Hh Hto HF HQ [Hxo Hconv] HT' tid post mask x xl D v Hpv.
+    have Alv := lctx_lft_alive_intersect _ _ _ _ Alv0 Alvx.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L ⧗ T TT #Obs".
     iDestruct (pkg_split c 2 with "⧗") as "[⧗c ⧗]".
     iDestruct (HQ with "TT") as %Hq. have {}Hto := Hto xl Hq.
@@ -181,7 +183,9 @@ Section uniq_slice.
     iAssert (pat_mix (pctx_ulfts K) (lty_pat lt) (lty_pat lt'))%I as "#Mix".
     { iApply (pat_mix_of_blk_ok with "L E"); [apply pctx_no_shr_holds|done]. }
     iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
-      "(H1 & H2 & #Ghalf & #Hu & #Halfback)"; [solve_ndisj|].
+      "(H1 & H2 & #Ghalf & #Hux & #Halfback)"; [solve_ndisj|].
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
+    { iApply (guards_transitive with "Hux"). iApply llftl_intersect_incl_l. }
     iDestruct (lc_weaken (pctx_vacc_cred K D + (D + 1)) with "£") as "[£a £c]";
       [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
     iMod (vroot_bacc_gen K lt with "LFT PROPH UNIQ Hu H1 £a Own")
@@ -190,8 +194,10 @@ Section uniq_slice.
     destruct Hdh as (Hdh & Hgh & Hin).
     iDestruct (cumulative_time_receipt_mono (D + 2) with "⧗") as "⧗"; [lia|].
     iDestruct (pctx_vbptrs_hvalid with "P") as %Hhv.
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_ulft K lt])%I as "#Hul".
-    { iApply (guards_transitive with "Hu"). by iApply pctx_ulft_uincl. }
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_ulft K lt ⊓ κx])%I as "#Hul".
+    { iApply (guards_transitive with "Hux"). iApply llftl_incl_glb.
+      - iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|by iApply pctx_ulft_uincl].
+      - iApply llftl_intersect_incl_r. }
     iMod (Hconv Hs xl x₀ ζm dh gh D tid _ tπh bkh (fractional.half γh) with "LFT PROPH UNIQ TIME Wf Hul H2 ⧖ £c ⧗ H")
       as "[%HR (%w & %ζl' & %q & %tπh' & %HS & #Hsm & %Hrsv & %Hhok & toks & VS)]"; [done|done|solve_ndisj|lia|lia|done|exact Hhv|].
     set ζm' := F w (pctx_get K x₀) ζm.
@@ -218,14 +224,16 @@ Section uniq_slice.
   (** A conversion with a new blocking map [F y ζm] is one with an existential parameter [w] (here
       [()]) and a trivial observation. *)
   Lemma vplace_conv_genmF_W {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: ~~𝔅 → blk_map → blk_map)
-      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) :
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) κx :
     vplace_conv_genmF K lt lt' F Q P R →
-    vplace_conv_genmW K lt lt' (λ _: unit, F) (λ _ _ _, True) (λ _ _ _ _, True) Q P R.
+    vplace_conv_genmW K lt lt' (λ _: unit, F) (λ _ _ _, True) (λ _ _ _ _, True) Q P R κx.
   Proof.
     intros [Hx Hc]. split; [done|].
     iIntros (Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ??? Hvl)
-      "LFT PROPH UNIQ TIME Wf Gk G ⧖ £ ⧗ H".
-    iMod (Hc Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP with "LFT PROPH UNIQ TIME Wf Gk G ⧖ £ ⧗ H")
+      "LFT PROPH UNIQ TIME Wf #Gk G ⧖ £ ⧗ H".
+    iAssert (G &&{↑NllftG}&&> @[pctx_ulft K lt])%I as "#Gk'".
+    { iApply (guards_transitive with "Gk"). iApply llftl_intersect_incl_l. }
+    iMod (Hc Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP with "LFT PROPH UNIQ TIME Wf Gk' G ⧖ £ ⧗ H")
       as "[$ (%ζl' & %q & %tπh' & Hsm & Hrsv & Hhok & toks & VS)]"; [done..|].
     iModIntro. iExists (), ζl', q, tπh'. iSplit; [done|]. iFrame. iIntros "toks".
     iMod ("VS" with "toks") as "[$ $]". iModIntro. by iApply proph_obs_true.
@@ -250,8 +258,8 @@ Section uniq_slice.
   Proof.
     intros Alv Hf Hsz Hnrc Hp Hh Hto HF HQ Hc HT'.
     eapply vplace_ghost_tr; [|exact (vplace_ghost_change_genmW E L p K lt lt' T T' f (λ _: unit, F)
-      (λ _ _ _, True) (λ _ _ _ _, True) Q P R c Alv Hf Hsz Hnrc Hp Hh Hto (λ _, HF) HQ
-      (vplace_conv_genmF_W K lt lt' F Q P R Hc) HT')].
+      (λ _ _ _, True) (λ _ _ _ _, True) Q P R c static Alv (lctx_lft_alive_static E L) Hf Hsz Hnrc Hp Hh Hto
+      (λ _, HF) HQ (vplace_conv_genmF_W K lt lt' F Q P R static Hc) HT')].
     intros post [[x₀ ζm] xl] mask π [HP Hpost]. split; [done|]. intros Hq w _ _. by apply Hpost.
   Qed.
 
