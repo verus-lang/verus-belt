@@ -688,6 +688,45 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   type_vplace_asslice_split_blk_path_instr` (with the joins and array rules in its text), `@check
   unblock_tctx_vplace_asslice_col`.
 
+**Done in the same round, second commit (clean `vos` + `vok`):**
+- `slice_split_place.v`: the rule (new item) `type_vplace_slice_join_blk_end_instr` (and `ghost_*`): the
+  join of a split at `EndLength k`, relation `blk_split_rel … (px_len (EndLength k) (length …)) ζm' a.2`.
+- `examples/slice_split.v`: `copy_last` (`let r = &mut a[i].0; let [.., (_, y)] = *a else {
+  unreachable!() }; *r = y; r`, the from-end pattern while the column is blocked: the split at
+  `EndLength 1`, the last part as an array of one element, read at `PEElem (PESubR (EndLength 1) …)`,
+  back, the `EndLength` join, `a` given up, `*r = y`; the length test of the pattern is not modelled;
+  RustHorn's specification: `r` starts at `a[len-1].1`, the final slice is the current one with `.0` of
+  the element `i` at the final value of `r`). `!assumptions` line; manifest text of `@check
+  type_vplace_slice_join_blk_path_instr`.
+- Specifications strengthened to RustHorn's form (as `get`): `get_arr` (the final array, by
+  `array_to_list`, is the current one with `.0` of the element `i` at the final value of the result) and
+  `nested_cols` (the final slice is the current one with `.0.0` of the element `i` at the final value of
+  `x`; `y` resolved). **`pick` keeps its weak specification** (index in bounds, any result): the result
+  depends on the join's two paths, and the continuation `k` is typed once at the common signature (both
+  columns blocked, `blk_col_filter` of the path that ran); a RustHorn specification needs the
+  continuation's precondition to carry the entries of either path (a disjunction over `c` in the
+  transformer of `k`). Possible, left for later.
+
+**Gaps of the nineteenth round (item 2 of the orchestrator's list), assessed, not closed in this round
+(not permanent exclusions; follow-ups):**
+- **Freeze of a column of prophecy-dependent leaves (D3 (b) form).** Needs a fresh, resolved, reserved
+  variable for every element (no focused one): a variant of `slice_absorb_dep_split` /
+  `vplace_conv_slice_absorb_dep_uniq` (and of the `Owned` `slice_absorb_dep_split_own` /
+  `vplace_conv_slice_absorb_dep_own`) over a `SliceLty` node, with `col_entries` for all `j` (no
+  exception `k`) and the share-based resolution of `share_resolve_list`; estimated 500–800 lines.
+  Meanwhile such joins are typed with P3 signatures (two signatures), so no program is excluded.
+- **Arrays that are struct fields** (`&mut s.a[i].0`, `struct S { a: [T; 4], b: u64 }`): the
+  conversion framework's `Owned` case only knows `bk = []` at fat positions (`pctx_vfat K → bk = []`
+  in `vhole_convm*`), and a `UniqBlocked` leaf has no backend form (`leaf_bownb`:
+  `uniq_blocked_owned_b` takes no `bk`), so the phantom introduction (`ofty_phantom_bown`) needs `bk =
+  []`. Plan: a fact of the accesses that the backend of a hole is `[]` when no union or cell region is
+  on its path (`pctx_xseen K = false` and the region facts), passed through `vplace_conv_gen_hole_rfnmF`
+  to the `Owned` case of the conversions (an extra hypothesis `(pctx_xseen K = false → bk = [])`), and
+  `hole_xok` with the exclusive bytes of the new blocked leaves (vacuous when `pctx_xseen K = false`).
+  Then the absorb/focus/unblock premises `is_Some (pctx_uend K) ∨ pctx_ltail K = true` can be weakened
+  to `pctx_xseen K = false` for the absorb and the `_blk` rules (the unblock also needs the recorded
+  bytes, `hole_breg`, at a field offset). Estimated 400–700 lines.
+
 **Still open (gap, recorded; no program typed before is lost):** the column unblock at the slice place
 of an array in `Owned` mode (`Box<[T; n]>`; the asslice absorb covers it). Plan: a copy of
 `unblock_tctx_vplace_slice_col_own` at `K: pctx (arrayₛ n 𝔄) 𝔅` with `pctx_box_tail K` and the node

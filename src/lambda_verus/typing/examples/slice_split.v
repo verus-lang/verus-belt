@@ -20,7 +20,12 @@ joins. Each split and the array conversion mint the receipts of the blocked colu
 [Skip]s, and the splits and joins re-key the blocking map ([blk_split_rel]): the entry of the
 borrow of [a[i].0] moves to the path of the element [i] in the parts and back. The place is then
 given up: the final value of the slice is its current value with the field [.0] of the element
-[i] at the final value of the result. *)
+[i] at the final value of the result.
+
+[copy_last] reads the field [.1] of the last element by a from-end pattern ([let [.., (_, y)] =
+*a], MIR's [ConstantIndex] from the end) while [a[i].0] is borrowed, and writes it to [*r]: the
+slice place is split at [EndLength 1] ([type_vplace_slice_split_blk_end_instr]), the last part
+seen as an array of one element, read, and joined back ([type_vplace_slice_join_blk_end_instr]). *)
 
 Section slice_split.
   Context `{!typeG Σ}.
@@ -177,5 +182,134 @@ Section slice_split.
       rewrite /= decide_True // decide_True //.
       destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. rewrite uniq_bor_future_eq.
       destruct x as [x0 [x1 []]]. simpl. by rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) x0 y1).
+  Qed.
+  (** ** A from-end pattern while a column is blocked: [copy_last] *)
+
+  (** The last element as the second part of the split at [EndLength 1]. *)
+  Notation Kend α := (PConcatR (SliceLty (S1 α)) PHole (EndLength 1)).
+  (** The field [.1] of the last element, in that part as an array of one element. *)
+  Notation Klast1 α := (PConcatR (SliceLty (S1 α))
+    (PElem (-[0%Z; 0%Z]: ~~ Pₛ) (PField PL +[UniqBlocked u64t α] PHole +[])) (EndLength 1)).
+  (** The place [( *a)[-1 of 1].1]. *)
+  Notation last1 a := ((PEElem (PESubR (EndLength 1) (syn_bsize Pₛ) ((PEVal a) .*{sliceₛ Pₛ})))
+    .[struct_offset PL Pl 1]).
+
+  Lemma Klast1_uniq_vexpr α (va: val) : pctx_vexpr (PUniq α (Klast1 α)) va = pe_addr (last1 va).
+  Proof. done. Qed.
+
+  (*
+  ```
+  fn copy_last<'a>(a: &'a mut [(u64, u64)], i: usize) -> &'a mut u64 {
+      let r = &mut a[i].0;
+      let [.., (_, y)] = *a else { unreachable!() };   // MIR: y = copy (( *a)[-1 of 1]).1
+      *r = y;
+      r
+  }
+  ```
+  (Rust accepts the pattern while [a[i].0] is borrowed: the column [.1] is not borrowed. The
+  length test of the pattern is not modelled: [a] is not empty, as [i < len].)
+  *)
+  Definition copy_last : expr := (
+    Skip;;                                                           (* a as a place *)
+    Seq Skip Skip;;                                                  (* the elements of *a unfolded *)
+    Seq Skip Skip;;                                                  (* focus on a[i] *)
+    let: "r" := &ᵘ (pe_ptr (fst "a" "i")) in                         (* &mut a[i].0 *)
+    Seq Skip Skip;;                                                  (* absorb *)
+    skips 2 (Seq Skip Skip);;                                        (* a[..len-1], a[len-1..] *)
+    skips 2 (Seq Skip Skip);;                                        (* a[len-1..] as an array *)
+    let: "y" := !ᶜ{MInt u64} (pe_addr (last1 "a")) in                (* y = a[len-1].1 *)
+    skips 2 (Seq Skip Skip);;                                        (* back to the sub-slice *)
+    Seq Skip Skip;;                                                  (* the join *)
+    Skip;;                                                           (* r as a place *)
+    pe_addr ((PEVal "r") .*{u64ₛ}) <-{MInt u64} "y";;                (* *r = y *)
+    jump: "return" ["r"])%E.
+
+  Definition copy_last_spec : predl_trans' [uniq_borₛ (sliceₛ Pₛ); intₛ usize] (uniq_borₛ u64ₛ) :=
+    λ post '-[a; i], λ mask π, (Z.to_nat i < length (uniq_bor_current a))%nat ∧
+      ∀ r: ~~ (uniq_borₛ u64ₛ),
+        uniq_bor_current r =
+          phd (ptl (nth (length (uniq_bor_current a) - 1) (uniq_bor_current a) -[0%Z; 0%Z])) →
+        uniq_bor_future a π = imap (λ j (x: ~~ Pₛ), if decide (j = Z.to_nat i)
+          then -[uniq_bor_future r π; phd (ptl x)] else x) (uniq_bor_current a) →
+        post r mask π.
+
+  Lemma copy_last_type ϝ α (kr va vi: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [kr ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} u64t] } ret_r]
+        +[va ◁ᵥ &uniq{α} (slice_ty Pt); vi ◁ᵥ int_ty usize]
+        (subst "return" kr (subst "a" va (subst "i" vi copy_last))) copy_last_spec.
+  Proof.
+    rewrite /copy_last. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      (* a as a place; the elements of its referent unfolded; its element i focused *)
+      tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ va α Pt). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
+          (+[u64t; u64t] : typel Pl)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P0 vi);
+          [done|done|by intros|done|done|solve_typing]).
+      cbn [pctx_plug].
+      (* &mut a[i].0, at α; the element i absorbed *)
+      tylet (rewrite -(Kel_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel vi)) α u64t);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vr); pe_simpl_subst.
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_absorb_instr _ _ _ va (PUniq α PHole) Kf0 u64t α (VariableLength vi));
+          [done|done|done|done|left; by eexists|solve_typing]).
+      (* a[..len-1], a[len-1..]; a[len-1..] as an array *)
+      tyseq (apply (type_vplace_slice_split_blk_end_instr _ _ _ va (PUniq α PHole) PHole (S1 α) 1);
+          [done|done|done|done|left; by eexists|solve_typing]).
+      tyseq (apply (type_vplace_slice_subslice_to_array_blk_instr _ _ _ va (PUniq α PHole) (Kend α) (S1 α) 1);
+          [done|done|done|left; by eexists|solve_typing]).
+      cbn [pctx_plug].
+      (* y = a[len-1].1 *)
+      tylet (rewrite -(Klast1_uniq_vexpr α); apply (type_read_place_instr _ _ _ va (PUniq α (Klast1 α)) (OfTy u64t) u64t static);
+        [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vy); pe_simpl_subst.
+      cbn [pctx_plug].
+      (* back to the sub-slice; the join *)
+      tyseq (apply (type_vplace_slice_array_to_subslice_blk_instr _ _ _ va (PUniq α PHole) (Kend α) (S1 α) 1);
+          [done|lia|done|done|left; by eexists|solve_typing]).
+      tyseq (apply (type_vplace_slice_join_blk_end_instr _ _ _ va (PUniq α PHole) PHole (S1 α) 1);
+          [done|done|left; by eexists|solve_typing]).
+      (* a given up; *r = y; r returned *)
+      cbn [happ].
+      tyapply typed_body_tctx_incl.
+      { apply (tctx_incl_frame_r +[_] +[] +[_; _]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr α u64t). }
+      { solve_typing. } { reflexivity. }
+      tyapply type_seq.
+      { eapply (type_write_place_instr _ _ _ vr vy (PUniq α PHole) (OfTy u64t) u64t);
+          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
+      { solve_typing. } { simpl. reflexivity. }
+      tyapply typed_body_tctx_incl. { apply tctx_vplace_to_uniq. }
+      ty_jump_ret.
+    }
+    intros post [a [i []]] mask π. simpl.
+    intros (Hi & Hspec). rewrite /trans_upper /trans_tail /ret_r /=.
+    set ii := match eval_path vi with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    set xs := uniq_bor_current a.
+    have Hn : (1 ≤ length xs)%nat := Nat.le_lt_trans _ _ _ (Nat.le_0_l _) Hi.
+    split; [exact Hi|]. intros Hii m1 Hm1. split; [exact Hn|]. intros ζm1 H1.
+    rewrite bool_decide_true; [|exact Hn].
+    have Hl1 : length (drop (length xs - 1) xs) = 1%nat by rewrite length_drop; lia.
+    split; [exact Hl1|]. split; [exact Hl1|]. intros ζm2 H2 Hfin _ fb _ d g idx.
+    destruct (lookup_lt_is_Some_2 xs (length xs - 1)) as [xl Hxl]; [lia|].
+    rewrite (drop_S _ _ _ Hxl) /=.
+    destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1].
+    apply Hspec; [by rewrite /= (nth_lookup_Some _ _ _ _ Hxl)|]. rewrite uniq_bor_future_eq /=. rewrite Hfin.
+    rewrite fmap_imap. apply imap_ext=> j x Hx.
+    have Hp : ∀ n, false :: false :: replicate n true ++ [] = [false] ++ fcode n ++ [] by done.
+    rewrite !Hp /blk_rfn.
+    (* the entries below the elements after the split and the join are those after the absorb *)
+    rewrite (blk_split_rel_roundtrip [] _ _ ζm1 ζm1 ζm2 [false] j H1 H2); [|done].
+    rewrite blk_lookup_opt_col_filter.
+    case_decide as Hc; rewrite col_path_elem in Hc.
+    - rewrite decide_False; [|intros ->; apply Hc; by rewrite Hii]. simpl.
+      destruct x as [x0 [x1 []]]. done.
+    - have -> : j = ii by destruct (decide (j = ii)); [|exfalso; apply Hc; congruence].
+      rewrite /= decide_True // decide_True //.
+      destruct x as [x0 [x1 []]]. simpl. by rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) x0 (phd (ptl xl))).
   Qed.
 End slice_split.
