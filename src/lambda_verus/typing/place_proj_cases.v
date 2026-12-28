@@ -189,23 +189,25 @@ Section proj_cases.
   Proof. intros Hr. apply vplace_conv_gen_hole_rfn. intros. apply rfn_conv_eq. eauto. Qed.
 
   (** The rule: a change of the place at the hole of [K], whose refinement can replace the old
-      one ([rfn_conv]), with a precondition that also sees the blocking map. *)
+      one ([rfn_conv]), with a precondition that also sees the blocking map; the new place may
+      have [c] more receipts, minted from [c] more packages. *)
   Lemma vplace_ghost_change_hole_rfnm {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
-      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) (c: nat) :
     lctx_lft_alive E L (pctx_lft K) →
-    lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
+    lty_fold lt' = lty_fold lt →
+    lty_num_receipts lt' (pctx_vne K) (pctx_vnmm K) ≤ lty_num_receipts lt (pctx_vne K) (pctx_vnmm K) + c →
     lty_blk_ok E L K lt lt' → pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
     (∀ xl y ζm q, Q xl → P y ζm q xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
     (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
     vhole_convm K lt lt' Q P R →
     (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
-    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' 2
+    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' (c + 2)
       (λ post '(x -:: xl), λ mask π,
         P (pctx_get K x.1) x.2 (pctx_vpath K) xl ∧ (Q xl → post (x -:: f) mask π)).
   Proof.
     intros Alv Hf Hnrc Hp Hh Hto Hr HQ Hc HT'.
-    apply (vplace_ghost_change_genm E L p K lt lt' T T' f Q (λ y ζm xl, P y ζm (pctx_vpath K) xl) R
+    apply (vplace_ghost_change_genm E L p K lt lt' T T' f Q (λ y ζm xl, P y ζm (pctx_vpath K) xl) R c
       Alv Hf eq_refl Hnrc Hp Hh Hto HQ (vplace_conv_gen_hole_rfnm K lt lt' Q P R Hr Hc) HT').
   Qed.
 

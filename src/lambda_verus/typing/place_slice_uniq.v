@@ -85,19 +85,21 @@ Section uniq_slice.
       produced. *)
   Lemma vplace_ghost_change_genm {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
-      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) :
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (c: nat) :
     lctx_lft_alive E L (pctx_lft K) →
-    lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
+    lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt →
+    lty_num_receipts lt' (pctx_vne K) (pctx_vnmm K) ≤ lty_num_receipts lt (pctx_vne K) (pctx_vnmm K) + c →
     lty_blk_ok E L K lt lt' →
     pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
     (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
     vplace_conv_genm K lt lt' Q P R →
     (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
-    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' 2
+    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' (c + 2)
       (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) x.2 xl ∧ (Q xl → post (x -:: f) mask π)).
   Proof.
     intros Alv Hf Hsz Hnrc Hp Hh Hto HQ [Hxo Hconv] HT' tid post mask x xl D v Hpv.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L ⧗ T TT #Obs".
+    iDestruct (pkg_split c 2 with "⧗") as "[⧗c ⧗]".
     iDestruct (HQ with "TT") as %Hq. have {}Hto := Hto xl Hq.
     iMod (proph_obs_sat with "PROPH Obs") as %[π0 [HP _]]; [solve_ndisj|].
     destruct x as [x₀ ζm]. simpl in HP.
@@ -135,8 +137,11 @@ Section uniq_slice.
     iModIntro. iExists (x₀, ζm), f. iFrame "L". iSplitR "Obs"; last first.
     { iSplitR; [by iApply HT'|]. iApply (proph_obs_impl with "Obs")=> π [_ Hπ]. by apply Hπ. }
     iApply vplace_at_plug. iSplit; [iPureIntro; by apply (lty_wf_plug_to K lt lt' Hto Hf Hwf)|].
-    iFrame "⧖ Own". iApply (cumulative_time_receipt_mono _ (lty_vnrc (pctx_plug K lt)) with "[$]").
-    by apply lty_vnrc_plug_le.
+    iFrame "⧖ Own".
+    (* The receipts of the new place: those of the old one and [c] minted from the packages. *)
+    iDestruct (cumulative_time_receipt_mono c with "⧗c") as "⧗c"; [nia|].
+    iDestruct (cumulative_time_receipt_sep with "[$⧗p $⧗c]") as "⧗n".
+    iApply (cumulative_time_receipt_mono with "⧗n"). rewrite !lty_vnrc_plug. lia.
   Qed.
 
   Lemma vplace_ghost_change_gen {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
@@ -151,7 +156,10 @@ Section uniq_slice.
     (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
     vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' 2
       (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) xl ∧ (Q xl → post (x -:: f) mask π)).
-  Proof. intros. by apply (vplace_ghost_change_genm E L p K lt lt' T T' f Q (λ y _ xl, P y xl) R). Qed.
+  Proof.
+    intros Alv Hf Hsz Hnrc. apply (vplace_ghost_change_genm E L p K lt lt' T T' f Q (λ y _ xl, P y xl) R 0);
+      [done|done|done|rewrite Nat.add_0_r; apply Hnrc].
+  Qed.
 
   Lemma type_change_vplace_gen_instr {𝔅 𝔄 ℭl ℭl'} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')

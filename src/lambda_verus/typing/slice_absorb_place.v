@@ -244,13 +244,13 @@ Section slice_absorb_place.
       +[] +[] +[] 0 2);
       [apply (vplace_ghost_blk_map _ _ _ _ _ (blk_col_filter rc (pctx_vpath K) (Some k)))|
        apply (vplace_ghost_change_hole_rfnm E L p K (SliceAtLty lt px lt') (SliceLty lt') +[] +[] -[]
-         (λ _, True) (λ _ ζm q _, ∀ p, col_path rc q (Some k) p → blk_lookup_opt ζm p = None) True)]].
+         (λ _, True) (λ _ ζm q _, ∀ p, col_path rc q (Some k) p → blk_lookup_opt ζm p = None) True 0)]].
     - intros post [a []] mask π Hpost. simpl. split; [|by intros _].
       intros p' Hp'. by apply blk_lookup_opt_col_filter_out.
     - intros y ζm. exact (lty_vrfn_absorb_filter K Ke ty κ px y ζm).
     - exact Alv.
     - cbn [lty_fold]. f_equal. by apply lty_fold_plug_eq'.
-    - intros e mm. by apply lty_num_receipts_absorb.
+    - rewrite Nat.add_0_r. by apply lty_num_receipts_absorb.
     - apply lty_blk_ok_absorb.
     - done.
     - intros _ _. apply lty_wf_to_all=> s. by apply lty_wfg_slice_absorb.

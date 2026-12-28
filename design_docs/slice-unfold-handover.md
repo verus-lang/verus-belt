@@ -726,9 +726,28 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
    first proof.
 3. The absorb in its other forms: at the hole of concatenation steps `Ks`, at the slice place of an
    array (`AsSliceLty`), and the D3 (b) form for prophecy-dependent leaf types (user decision 1).
-4. Focus with receipts (decision (a)): drop `∀ e mm, lty_ncol lte e mm = 0` and `pat_blk_lfts
-   (lty_pat lte) = []` from the focus/unfocus rules (the running example focuses on an element of
-   a slice with a blocked column), minting `lty_ncol lte` receipts with the `Skip`s.
+4. **Minting receipts (decision (a)), needed by the focus with blocked columns, the column freeze
+   and the split/slice→array rules.**
+   - Done: `vplace_ghost_change_genm` (place_slice_uniq.v) and `vplace_ghost_change_hole_rfnm`
+     (place_proj_cases.v) take `c: nat`: `c + 2` packages, the premise
+     `lty_num_receipts lt' (pctx_vne K) (pctx_vnmm K) ≤ lty_num_receipts lt (pctx_vne K)
+     (pctx_vnmm K) + c`; the `c` packages `⧗(c * S (S D))` give `⧗c`, added to the place's
+     receipts (`lty_vnrc_plug`). `vplace_ghost_change_gen` and the absorb use `c = 0`.
+   - Next: the instruction `skips c (Seq Skip Skip)` (`typed_instr_of_ghost_skips`, place_ghost.v)
+     with `c := lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)` for the focus (the copy of the
+     element's receipts; `c` computes to `0` for elements without blocked leaves, so the existing
+     examples keep `Seq Skip Skip`) and `S (pctx_vne K)` for the freeze of a `UniqBlocked` column.
+     Findings for the focus with blocked leaves: (1) the view dispatcher
+     (`type_change_vplace_view_ctx`, place_view.v) is stated for `Seq Skip Skip` (its view branch
+     uses `type_skip2_instr`; there is no typing lemma for `skips c` yet: add `type_skips_instr`
+     and generalize the dispatcher to `skips c (Seq Skip Skip)`); (2) `uniq_hole_conv_slice_rfn`
+     (slice_uniq_place.v) and `vhole_conv_concats(_rfn)` (place_proj_cases.v) require
+     `pat_blk_lfts (lty_pat X') = []` and `lty_excl X' = lty_excl X`: relax them to `pat_blk_lfts
+     (lty_pat X') ⊆ pat_blk_lfts (lty_pat X)` (used only for `pat_ok`) and to `hole_xok` (through
+     `vhole_convm`; `pctx_xseen K = false` at a slice-typed hole, as in the absorb), keeping the
+     concatenation steps `Ks`; or state the blocked focus at `Ks = PHole` with
+     `uniq_hole_conv_slice_rfnm`. `lty_blk_ok` as `lty_blk_ok_absorb`; `slice_focus_bconv` already
+     works for any element with `lty_colok`.
 5. `lty_excl (SliceAtLty …)` revisited (the absorb needs `pctx_xseen K = false` at the hole, which
    holds at every slice-typed hole), the column freeze (E10, `blk_col_filter … None`), examples
    (running example, nested `a[i].0.x`/`a[j].0.y`, j1, `get` with `&mut u64` elements, `f`),
