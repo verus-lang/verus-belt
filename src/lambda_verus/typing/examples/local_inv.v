@@ -23,7 +23,7 @@ Section local_inv_example.
 
   Local Definition ret_unit : predl_trans' [] unitₛ := λ post '-[], post ().
 
-  Lemma open_close_type {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop)
+  Lemma open_close_type {𝔄 ℭ} (ty: type 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop)
       ϝ κ (k p: val) :
     ⊢ typed_body [] [κ ⊑ₗ [ϝ]; ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
         [k ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed, λ v: vec val 0, +[] } ret_unit]
@@ -56,7 +56,7 @@ Section local_inv_example.
   (** [Send]: a local invariant can be passed to a spawned thread ([spawn_type] needs
       [Send] of the argument type, found by [local_inv_ty_send]). *)
   Local Lemma spawn_local_inv_type `{!lib.spawn.spawnG Σ} {𝔄 𝔅 ℭ 𝔇} (ty: type 𝔄)
-      (pred: abstracted_syn_type 𝔄 → ~~𝔇 → Prop) (retty: type 𝔅) `{!Send ty, !Send retty}
+      (pred: ~~𝔄 → ~~𝔇 → Prop) (retty: type 𝔅) `{!Send ty, !Send retty}
       (c: ~~ℭ) Φ call_once_val call_once_tr call_once :
     int_in_range isize (Z.of_nat (mty_align (syn_mty 𝔅) + mty_size (syn_mty 𝔅))) →
     typed_val call_once ((fn<()>(∅; local_inv_ty ty pred) → retty) call_once_tr)
@@ -64,8 +64,8 @@ Section local_inv_example.
     let E ϝ := ty_outlives_E (local_inv_ty ty pred) static ++ ty_outlives_E retty static in
     typed_val (spawn (syn_mty 𝔅) call_once)
       ((fn(E; local_inv_ty ty pred) → join_handle Φ retty)
-      (λ c, (λ post _ '-[a], λ Mask π, ∀ a', syn_abstract a = syn_abstract a' →
-         call_once_tr c (λ b Mask π, Φ c b Mask π) (λ _ _, False%type) -[a'] ⊤ π ∧
+      (λ c, (λ post _ '-[a], λ Mask π,
+         call_once_tr c (λ b Mask π, Φ c b Mask π) (λ _ _, False%type) -[a] ⊤ π ∧
          ∀ li, post (li, c) Mask π)))
       (spawn (syn_mty 𝔅) call_once, c).
   Proof. intros Hsz Hc. exact (spawn_type _ _ _ _ _ _ _ Hsz Hc). Qed.

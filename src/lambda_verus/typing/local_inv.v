@@ -20,21 +20,21 @@ Section local_invariants.
 
   The `K` here is given by `ℭ`, the V by `ty: type 𝔄`. The trait bound is given by the `pred`.
 
-  We use `abstracted_syn_type` for the predicate since it needs to be independent of the thread id.
+  The predicate is on the value of the contents (`~~𝔄`).
   *)
 
-  (** The contents of a local invariant: a value of [ty] (at some depth, with a time
-      receipt for it) whose abstraction satisfies [pred] at the constant [c]. *)
-  Definition local_inv_contents {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop)
+  (** The contents of a local invariant: a value [x'] of [ty] (at some depth, with a time
+      receipt for it) such that [pred x' c] holds at the constant [c]. *)
+  Definition local_inv_contents {𝔄 ℭ} (ty: type 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop)
       (c: ~~ℭ) (tid: thread_id) : iProp Σ :=
-    ∃ x' d' g', ⧖(S d' `max` g') ∗ ty.(ty_gho_own) x' d' g' tid ∗ ⌜pred (syn_abstract x') c⌝.
+    ∃ x' d' g', ⧖(S d' `max` g') ∗ ty.(ty_gho_own) x' d' g' tid ∗ ⌜pred x' c⌝.
 
   (** A local invariant owns its contents (so it is [Send] when [ty] is). Sharing it at [κ]
       (RustBelt's [na_bor]) puts the contents in an indexed borrow at a lifetime [κ0] that
       [κ] includes with [g] laters, and the index token of the borrow in a non-atomic
       invariant of the thread, whose active token is shared at [κ0]. Opening the shared
       invariant opens the non-atomic invariant and then the borrow. *)
-  Program Definition local_inv_ty {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop)
+  Program Definition local_inv_ty {𝔄 ℭ} (ty: type 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop)
       : type (local_invₛ ℭ) := ({|
     ty_lfts := [];
     ty_E := [];
@@ -91,13 +91,13 @@ Section local_invariants.
       tokens (an open issues two, [lctx_lft_alive_count]), and the closer of the
       non-atomic invariant. *)
   Definition local_closer_own {𝔄 ℭ} (κ: lft) (κl: list lkey) (ty: type 𝔄)
-      (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) (x: ~~(local_invₛ ℭ)) (tid: thread_id)
+      (pred: ~~𝔄 → ~~ℭ → Prop) (x: ~~(local_invₛ ℭ)) (tid: thread_id)
       : iProp Σ :=
     ∃ i, (▷ local_inv_contents ty pred x.2 tid ={↑Nllft}=∗ idx_bor_tok i ∗ open_toks κl)
       ∗ open_toks κl ∗ cna_closer κ tid x.1 (idx_bor_tok i).
 
   Program Definition local_closer_ty {𝔄 ℭ} (κ: lft) (κl: list lkey) (ty: type 𝔄)
-      (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) : type (local_invₛ ℭ) := ({|
+      (pred: ~~𝔄 → ~~ℭ → Prop) : type (local_invₛ ℭ) := ({|
     ty_lfts := [];
     ty_E := [];
     ty_gho_pers x d g tid := True%I;
@@ -117,7 +117,7 @@ Section local_invariants.
   Next Obligation. solve_ty_check_triv. Qed.
 
   (** A local invariant is [Send] if its contents are: its ownership is its contents. *)
-  Global Instance local_inv_ty_send {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) :
+  Global Instance local_inv_ty_send {𝔄 ℭ} (ty: type 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop) :
     Send ty → Send (local_inv_ty ty pred).
   Proof.
     move=> Hsend tid tid' x d g /=. rewrite /local_inv_contents.
@@ -126,7 +126,7 @@ Section local_invariants.
 
   (* no Sync instance *)
 
-  Lemma local_inv_ty_resolve E L {𝔄 ℭ} (ty: type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop)
+  Lemma local_inv_ty_resolve E L {𝔄 ℭ} (ty: type 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop)
       : resolve E L (local_inv_ty ty pred) (const (const True)).
   Proof. apply resolve_just. Qed.
 
@@ -140,12 +140,12 @@ Section local_invariants.
   (** The operations take and return ghost values as MiniRust values ([◁ᵥ]): the value
       [()] of a ghost operation ([GhostOp]). [open] returns two ghost values, the contents
       and the closer, both at its value [()]. *)
-  Lemma typed_local_inv_alloc {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) (tyCN : type (ℭ * namespaceₛ)) E L I :
+  Lemma typed_local_inv_alloc {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop) (tyCN : type (ℭ * namespaceₛ)) E L I :
     typed_inv_instr E L I
       +[p1 ◁ᵥ ghost_ty tyCN; p2 ◁ᵥ tracked_ty ty]
       GhostOp I
       (λ v, +[v ◁ᵥ local_inv_ty ty pred])
-      (λ post '-[(c, N); v], λ mask π, pred (syn_abstract v) c ∧ post -[(N, c)] mask π).
+      (λ post '-[(c, N); v], λ mask π, pred v c ∧ post -[(N, c)] mask π).
   Proof.
     apply typed_ctx_instr_ghost_op.
     iIntros (tid post mask iκs [[c ns] [x []]]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (_ & p2 & _) #Obs ⧗ _".
@@ -161,12 +161,12 @@ Section local_invariants.
     iApply (proph_obs_impl with "Obs"). intros π [_ Hpost]. apply Hpost.
   Qed.
 
-  Lemma typed_local_inv_destroy {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) E L I :
+  Lemma typed_local_inv_destroy {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop) E L I :
     typed_instr E L I
       +[p ◁ᵥ local_inv_ty ty pred]
       GhostOp
       (λ v, +[v ◁ᵥ tracked_ty ty])
-      (λ post '-[(N, c)], λ mask π, ∀ v, pred (syn_abstract v) c → post -[v] mask π).
+      (λ post '-[(N, c)], λ mask π, ∀ v, pred v c → post -[v] mask π).
   Proof.
     apply typed_instr_ghost_op.
     iIntros (tid post mask iκs [[ns c] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [p _] #Obs ⧗ ⧗1".
@@ -192,7 +192,7 @@ Section local_invariants.
 
   (** Open a shared local invariant. Open tokens [κl] keep [κ] alive while it is open (the
       counts of the elements of [κ] go up, [L ⇝ L']); the closer holds them. *)
-  Lemma typed_local_inv_open {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) E L L' Il ϝ 𝛼 κ κl :
+  Lemma typed_local_inv_open {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop) E L L' Il ϝ 𝛼 κ κl :
     lctx_lft_alive_count E L κ κl L' →
     typed_ctx_instr E L
       (InvCtx Il ϝ 𝛼)
@@ -201,7 +201,7 @@ Section local_invariants.
       L' (InvCtx (InvCtx_open κ :: Il) ϝ 𝛼)
       (λ v, +[v ◁ᵥ tracked_ty ty; v ◁ᵥ local_closer_ty κ κl ty pred])
       (λ post '-[(_, (N, c))], λ mask π, (↑N ⊆ mask) ∧
-         ∀ v, pred (syn_abstract v) c → post -[v; (N, c)] (mask ∖ ↑N) π).
+         ∀ v, pred v c → post -[v; (N, c)] (mask ∖ ↑N) π).
   Proof.
     intros Hcount. apply typed_ctx_instr_ghost_op.
     iIntros (tid post mask iκs [[l1 [ns c]] []]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I [p _] #Obs ⧗ _".
@@ -245,7 +245,7 @@ Section local_invariants.
   Qed.
 
   (** Close a local invariant: the open tokens go back to the context ([L ⇝ L']). *)
-  Lemma typed_local_inv_close {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: abstracted_syn_type 𝔄 → ~~ℭ → Prop) E L L' Il ϝ 𝛼 κ κl :
+  Lemma typed_local_inv_close {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop) E L L' Il ϝ 𝛼 κ κl :
     llctx_release L κl L' →
     typed_ctx_instr E L
       (InvCtx (InvCtx_open κ :: Il) ϝ 𝛼)
@@ -254,7 +254,7 @@ Section local_invariants.
       L' (InvCtx Il ϝ 𝛼)
       (λ _, +[])
       (λ post '-[v; (N, c)], λ mask π,
-        pred (syn_abstract v) c ∧ post -[] (mask ∪ ↑N) π
+        pred v c ∧ post -[] (mask ∪ ↑N) π
       ).
   Proof.
     intros Hrel. apply typed_ctx_instr_ghost_op.

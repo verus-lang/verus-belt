@@ -233,43 +233,6 @@ Fixpoint proph_interp_of_syn_type (𝔄: syn_type) : Type :=
   end.
 Coercion proph_interp_of_syn_type: syn_type >-> Sortclass.
 
-Fixpoint abstracted_syn_type (𝔄: syn_type) : Type :=
-  match 𝔄 with
-  | intₛ _ => Z | boolₛ => bool | unitₛ => () | Propₛ => Prop | positiveₛ => positive
-  | optionₛ 𝔄₀ => option (abstracted_syn_type 𝔄₀) | listₛ 𝔄₀ => list (abstracted_syn_type 𝔄₀)
-  | vecₛ 𝔄₀ n => vec (abstracted_syn_type 𝔄₀) n
-  | prodₛ 𝔄₀ 𝔄₁ => abstracted_syn_type 𝔄₀ * abstracted_syn_type 𝔄₁
-  | sumₛ 𝔄₀ 𝔄₁ => abstracted_syn_type 𝔄₀ + abstracted_syn_type 𝔄₁
-  | xprodₛ 𝔄l => plist abstracted_syn_type 𝔄l
-  | xsumₛ 𝔄l => psum abstracted_syn_type 𝔄l
-  | at_thin_ptrₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => thin_ptr * abstracted_syn_type 𝔄₀
-  | uniq_borₛ 𝔄₀  => thin_ptr * abstracted_syn_type 𝔄₀ * positive
-  | blockedₛ 𝔄₀ => ()
-  | ghostₛ 𝔄₀ => abstracted_syn_type 𝔄₀
-  | trackedₛ 𝔄₀ => abstracted_syn_type 𝔄₀
-  | storableₛ 𝔄₀ => abstracted_syn_type 𝔄₀ * (nat * nat) * lft
-  | invₛ 𝔄₀ => namespace * gname * abstracted_syn_type 𝔄₀
-  | local_invₛ 𝔄₀ => namespace * abstracted_syn_type 𝔄₀
-  | namespaceₛ => namespace
-  | uninit_lmₛ lm => ulm_car (lm_kind (`lm))
-  | pcellₛ _ => positive
-  | thin_ptrₛ => thin_ptr
-  | funₛ 𝔄₀ 𝔄₁ => (indep_interp_of_syn_type 𝔄₀ → indep_interp_of_syn_type 𝔄₁)
-  | exec_funₛ 𝔄₀ => val * abstracted_syn_type 𝔄₀
-  | join_handleₛ 𝔄₀ => abstracted_syn_type 𝔄₀
-  | maskₛ => Mask
-  | vtable_ptrₛ => thin_ptr * ()
-  | gstructₛ _ _ 𝔄l => plist abstracted_syn_type 𝔄l
-  | enumₛ _ 𝔄l => psum abstracted_syn_type 𝔄l
-  | sliceₛ 𝔄₀ => list (abstracted_syn_type 𝔄₀)
-  | rptrₛ _ => thin_ptr * ptr_meta
-  | unionₛ _ 𝔄l => list (list fbyte) * plist (λ 𝔄, option (abstracted_syn_type 𝔄)) 𝔄l
-  | boxₛ 𝔄₀ => (thin_ptr * list fbyte) * abstracted_syn_type 𝔄₀
-  | fbytesₛ => list fbyte
-  | dynₛ 𝔄₀ => (thin_ptr * mty) * FValue * (nat * nat) * abstracted_syn_type 𝔄₀
-  | proph_ghostₛ 𝔄₀ => abstracted_syn_type 𝔄₀ * positive
-  end.
-  
 (** Decidable Equality *)
 
 Fixpoint syn_type_beq 𝔄 𝔅 : bool :=
@@ -740,50 +703,6 @@ Proof. done. Qed.
 Lemma ξl_uniq_bor {𝔄} l (x₀: ~~𝔄) ξi d' g' idx :
   @ξl (uniq_borₛ 𝔄) (l, x₀, ξi, d', g', idx) = uniq_prvar x₀ ξi :: ξl x₀.
 Proof. done. Qed.
-
-Fixpoint syn_abstract {𝔄} : ~~𝔄 → abstracted_syn_type 𝔄 :=
-  match 𝔄 return ~~𝔄 → abstracted_syn_type 𝔄 with
-  | intₛ _ => λ x , x
-  | boolₛ => λ x , x
-  | unitₛ => λ x , x
-  | Propₛ => λ x , x
-  | positiveₛ => λ x , x
-  | thin_ptrₛ => λ x , x
-  | optionₛ 𝔄₀ => λ x , (match x with Some x0 => Some (@syn_abstract 𝔄₀ x0) | None => None end)
-  | listₛ 𝔄₀ => λ x , fmap (λ x0 , @syn_abstract 𝔄₀ x0) x
-  | vecₛ 𝔄₀ n => λ x , vmap (λ x0 , @syn_abstract 𝔄₀ x0) x
-  | prodₛ 𝔄₀ 𝔄₁ => λ x , (@syn_abstract 𝔄₀ (fst x), @syn_abstract 𝔄₁ (snd x))
-  | sumₛ 𝔄₀ 𝔄₁ => λ x , match x with inl x0 => inl (@syn_abstract 𝔄₀ x0) | inr x1 => inr (@syn_abstract 𝔄₁ x1) end
-  | xprodₛ 𝔄l => λ x , pmap (λ _ x0 , syn_abstract x0) x
-  | xsumₛ 𝔄l => λ x , psum_map1 (λ _ x0, syn_abstract x0) x
-  | at_thin_ptrₛ 𝔄₀ | uniq_dropₛ 𝔄₀ => λ x , (fst x, @syn_abstract 𝔄₀ (snd x))
-  | invₛ 𝔄₀  => λ x , (fst (fst x), snd (fst x), @syn_abstract 𝔄₀ (snd x))
-  | local_invₛ 𝔄₀  => λ x , (fst x, @syn_abstract 𝔄₀ (snd x))
-  | uniq_borₛ 𝔄₀  => λ x ,
-      (match x with (l, x₀, ξi, d', g', idx) => (l, @syn_abstract 𝔄₀ x₀, ξi) end)
-  | blockedₛ 𝔄₀ => λ '(x₀, ξi, ζi) , ()
-  | ghostₛ 𝔄₀ => λ x , @syn_abstract 𝔄₀ x
-  | trackedₛ 𝔄₀ => λ x , @syn_abstract 𝔄₀ x
-  | storableₛ 𝔄₀ => λ x , (@syn_abstract 𝔄₀ x.1.1, x.1.2, x.2)
-  | uninit_lmₛ _ => λ x , x
-  | pcellₛ _ => λ x , x
-  | funₛ 𝔄₀ 𝔄₁ => λ x , x
-  | join_handleₛ 𝔄₀  => λ x , @syn_abstract 𝔄₀ x
-  | exec_funₛ 𝔄₀  => λ x  , (fst x, @syn_abstract 𝔄₀ (snd x))
-  | maskₛ => λ x , x
-  | vtable_ptrₛ => λ x , x
-  | namespaceₛ => λ x , x
-  | gstructₛ _ _ 𝔄l => λ x , pmap (λ _ x0 , syn_abstract x0) x
-  | enumₛ _ 𝔄l => λ x , psum_map1 (λ _ x0, syn_abstract x0) x
-  | sliceₛ 𝔄₀ => λ x , fmap (λ x0 , @syn_abstract 𝔄₀ x0) x
-  | rptrₛ _ => λ x , x
-  | unionₛ _ 𝔄l => λ x ,
-      (x.1, pmap (λ _ o, match o with Some y => Some (syn_abstract y) | None => None end) x.2)
-  | boxₛ 𝔄₀ => λ x, (x.1, @syn_abstract 𝔄₀ x.2)
-  | fbytesₛ => λ x, x
-  | dynₛ 𝔄₀ => λ x, (x.1, @syn_abstract 𝔄₀ x.2)
-  | proph_ghostₛ 𝔄₀ => λ x, (@syn_abstract 𝔄₀ x.1, x.2)
-  end.
 
 (** ** Boxes
 
@@ -1713,21 +1632,6 @@ Lemma syn_vmty_align {𝔄} (x: ~~𝔄) :
   lm_hasdyn (syn_meta 𝔄) = false → mty_align (syn_vmty x) = syn_align 𝔄.
 Proof. intros Hd. by rewrite /syn_vmty lm_vmty_align // /syn_align /syn_mty lm_align_mty. Qed.
 
-(** The metadata of a pointer only depends on the abstracted value of its pointee. *)
-Lemma syn_abstract_pmeta {𝔄} (x x': ~~𝔄) : syn_abstract x = syn_abstract x' → syn_pmeta x = syn_pmeta x'.
-Proof.
-  move: 𝔄 x x'. fix FIX 1. intros 𝔄; destruct 𝔄; try (clear FIX; done); simpl;
-    try (clear FIX; by intros ?? ->).
-  - destruct b; [|clear FIX; done]. intros x x' H.
-    enough (fields_pmeta x = fields_pmeta x') as Heq.
-    { rewrite /fields_pmeta in Heq. by rewrite Heq. }
-    revert x x' H. induction l as [|𝔅 l IH]; [done|]. intros [y x] [y' x'] [= Hy Hx].
-    rewrite /fields_pmeta /=. f_equal; [exact (FIX _ y y' Hy)|exact (IH x x' Hx)].
-  - intros x x' H. f_equal.
-    by rewrite -(length_fmap syn_abstract x) -(length_fmap syn_abstract x') H.
-  - clear FIX. intros x x' [= Heq _]. by rewrite Heq.
-Qed.
-
 Lemma ptr_mty_wf k : mty_wf (ptr_mty k).
 Proof. constructor. Qed.
 
@@ -2376,105 +2280,6 @@ End decode_seq.
 Lemma decode_pad n al (bs : list (AbstractByte)) :
   decode_value (MTuple [] n al) bs = if decide (length bs = n) then Some (VTuple []) else None.
 Proof. rewrite decode_value_tuple. by case_decide. Qed.
-
-(** The MiniRust value only depends on the abstracted value. *)
-Lemma syn_abstract_val_eq 𝔄 x x' :
-  @syn_abstract 𝔄 x = @syn_abstract 𝔄 x' → (@syn_val 𝔄 x = @syn_val 𝔄 x').
-Proof.
-  move: 𝔄 x x'. fix FIX 1. move=> 𝔄 x x' Hab. destruct 𝔄;
-    try (clear FIX; done);
-    try (clear FIX; simpl in Hab; subst; done).
-  - inversion Hab as [[Ha Hb]]. simpl. rewrite Ha (syn_abstract_pmeta _ _ Hb). clear FIX. trivial.
-  - destruct x as [[[[[[? ?] ?] ?] ?] ?] ?].
-    destruct x' as [[[[[[? ?] ?] ?] ?] ?] ?].
-    simpl in Hab. injection Hab as <- <- Hx <-. clear FIX. simpl. by rewrite (syn_abstract_pmeta _ _ Hx).
-  - simpl. f_equal. f_equal. induction l; first by (clear FIX; destruct x, x'; trivial).
-    destruct x as [x xl]. destruct x' as [x' xl'].
-    simpl. inversion Hab. f_equal.
-      * apply FIX. clear FIX. trivial.
-      * apply IHl. clear FIX. trivial.
-  - assert (∀ (i: fin (length l)) (x1 x2 : ~~ (l !!ₗ i)),
-        syn_abstract x1 = syn_abstract x2 → syn_val x1 = syn_val x2
-    ) as Hall.
-    {
-       clear Hab. clear x. clear x'. induction l as [|𝔄0 𝔄l].
-        - clear FIX. intros i. inversion i.
-        - intros i. dependent destruction i. + apply FIX. + apply IH𝔄l.
-    }
-    clear FIX.
-    simpl. simpl in Hab. rename Hab into Ha.
-    replace x with (of_xsum (to_xsum x)) in Ha; last by rewrite semi_iso'.
-    replace x' with (of_xsum (to_xsum x')) in Ha; last by rewrite semi_iso'.
-    replace x with (of_xsum (to_xsum x)); last by rewrite semi_iso'.
-    replace x' with (of_xsum (to_xsum x')); last by rewrite semi_iso'.
-    destruct (to_xsum x). destruct (to_xsum x'). simpl in Ha.
-    do 2 (rewrite psum_map1_pinj in Ha).
-    destruct (pinj_inj _ _ _ _ Ha) as [Hb Hc]. subst i1.
-    have Hd := JMeq_eq Hc.
-    have He := Hall _ _ _ Hd.
-    simpl. do 2 (rewrite psum_map1_pinj). do 2 (rewrite to_xsum_pinj).
-    rewrite He. trivial.
-  - destruct x as [cs os], x' as [cs' os']. simpl in Hab |- *. injection Hab as <- Hos.
-    destruct (mapM _ cs) as [ds|]; simpl; [|done]. f_equal.
-    revert os os' Hos. induction l as [|𝔄0 l IH]; intros os os' Hos; [done|].
-    destruct os as [o os], os' as [o' os']. simpl in Hos |- *. injection Hos as Ho Hos.
-    f_equal; [|by apply IH].
-    destruct o as [y|], o' as [y'|]; try discriminate; [|done]. injection Ho as Ho.
-    by rewrite (FIX _ y y' Ho).
-  - clear FIX. destruct x as [[l bs] v], x' as [[l' bs'] v']. simpl in Hab |- *.
-    injection Hab as <- _ Hv. by rewrite (syn_abstract_pmeta _ _ Hv).
-  - inversion Hab as [[Ha Hb]]. simpl. rewrite Ha (syn_abstract_pmeta _ _ Hb). clear FIX. trivial.
-Qed.
-
-(** So does the fancy value. *)
-Lemma syn_abstract_fval_eq 𝔄 x x' :
-  @syn_abstract 𝔄 x = @syn_abstract 𝔄 x' → (@syn_fval 𝔄 x = @syn_fval 𝔄 x').
-Proof.
-  move: 𝔄 x x'. fix FIX 1. move=> 𝔄 x x' Hab. destruct 𝔄;
-    try (clear FIX; match goal with |- @syn_fval ?A _ = _ =>
-      change (fv_lift <$> @syn_val A x = fv_lift <$> @syn_val A x') end;
-      by rewrite (syn_abstract_val_eq _ _ _ Hab)).
-  - clear FIX. simpl in Hab. by subst.
-  - clear FIX. simpl in Hab. by subst.
-  - cbn [syn_fval]. rewrite (syn_abstract_pmeta _ _ Hab). f_equal. f_equal.
-    induction l; first by (clear FIX; destruct x, x'; trivial).
-    destruct x as [x xl]. destruct x' as [x' xl'].
-    simpl. inversion Hab. f_equal.
-      * apply FIX. clear FIX. trivial.
-      * apply IHl. clear FIX. trivial.
-  - assert (∀ (i: fin (length l)) (x1 x2 : ~~ (l !!ₗ i)),
-        syn_abstract x1 = syn_abstract x2 → syn_fval x1 = syn_fval x2
-    ) as Hall.
-    {
-       clear Hab. clear x. clear x'. induction l as [|𝔄0 𝔄l].
-        - clear FIX. intros i. inversion i.
-        - intros i. dependent destruction i. + apply FIX. + apply IH𝔄l.
-    }
-    clear FIX.
-    simpl. simpl in Hab. rename Hab into Ha.
-    replace x with (of_xsum (to_xsum x)) in Ha; last by rewrite semi_iso'.
-    replace x' with (of_xsum (to_xsum x')) in Ha; last by rewrite semi_iso'.
-    replace x with (of_xsum (to_xsum x)); last by rewrite semi_iso'.
-    replace x' with (of_xsum (to_xsum x')); last by rewrite semi_iso'.
-    destruct (to_xsum x). destruct (to_xsum x'). simpl in Ha.
-    do 2 (rewrite psum_map1_pinj in Ha).
-    destruct (pinj_inj _ _ _ _ Ha) as [Hb Hc]. subst i1.
-    have Hd := JMeq_eq Hc.
-    have He := Hall _ _ _ Hd.
-    simpl. do 2 (rewrite psum_map1_pinj). do 2 (rewrite to_xsum_pinj).
-    rewrite He. trivial.
-  - simpl. simpl in Hab. f_equal. revert x' Hab.
-    induction x as [|y x IH]; intros [|y' x'] Hab; try discriminate; [done|].
-    simpl in Hab. injection Hab as Hy Hx. simpl. rewrite (FIX _ y y' Hy).
-    destruct (syn_fval y'); [|done]. simpl. by rewrite (IH x' Hx).
-  - destruct x as [cs os], x' as [cs' os']. simpl in Hab |- *. injection Hab as <- Hos.
-    f_equal. revert os os' Hos. induction l as [|𝔄0 l IH]; intros os os' Hos; [done|].
-    destruct os as [o os], os' as [o' os']. simpl in Hos |- *. injection Hos as Ho Hos.
-    f_equal; [|by apply IH].
-    destruct o as [y|], o' as [y'|]; try discriminate; [|done]. injection Ho as Ho.
-    by rewrite (FIX _ y y' Ho).
-  - clear FIX. simpl in Hab. injection Hab as Heq _. simpl. by rewrite Heq.
-Qed.
 
 Record syn_type_morphism (𝔄 𝔅 : syn_type) := {
     syn_type_morphism_fn : ~~𝔄 → ~~𝔅;
