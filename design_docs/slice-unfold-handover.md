@@ -722,7 +722,15 @@ the element-level step is `elem_col_unblock_cpos_gen` at `Kc` inside the payload
 at variant `j`, with the enum node rebuilt around the new payload tree, `ltype_obown_sumany_pinj`,
 and the `Ke` part as in `elems_col_unblock_cpos` (`ltype_obown_gplug_open`/`_close`,
 `pctx_obgown_change` with the hole tree `bt_mid b1 tπ' b2`); the value of such an element becomes
-`pctx_set Ke y (pinj j (pctx_wset Kc a z.1 z.2))`); the share forms (a `ShrBlocked` component,
+`pctx_set Ke y (pinj j (pctx_wset Kc a z.1 z.2))`; a possibly shorter route: per element at
+variant `j`, `sumany_sum_obown` (ltype.v) turns the enum node into `SumLty EL tyl j (lts' +!! j)`
+at the pattern `PatSum (pat_nth _ j)`, so the element is the plug of `UniqBlocked ty κ` into the
+composite context `Ke`, `PSum`, `Kc`, and `elem_col_unblock_cpos_gen` applies if its uses of
+`pctx_cpos` (`pctx_cpos_noref`, `_swf_c`, `_frame_bk`, `_frame_xh`, `_uexcl`, `_in`, the mode
+and depth lemmas) are re-proved for an internal predicate that also admits one `PSum` step;
+`pctx_cpos` itself must not admit `PSum`: the siblings of a column at a `PSum` step can be at
+other variants; estimate 500–800 lines with the rule, whose proof follows
+`unblock_tctx_vplace_slice_col_cpos`); the share forms (a `ShrBlocked` component,
 E6 (a) does not restrict it). Then stages 8 (`&mut`, E3 (a)) and 9 (unions, E8 (a)), not
 started.
 
