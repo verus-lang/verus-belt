@@ -16,7 +16,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 3 | `SliceAtLty`, `PSliceAt`, `PEIndex`; focus, unfocus | done (see "Stage 3: state" and "Next steps") |
 | 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode), the column unblock for leaf types of any kind, the D3 (b) absorb in `Owned` mode and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get`, `touch_fst` and `get_box` with `&mut u64` fields done; the byte agreement of the hole (`hole_breg`) and the column unblock in `Owned` mode at the whole pointee of a box (`unblock_tctx_vplace_slice_col_own`, example `touch_box`), also at the tail of a struct and at a split part in a box (`pctx_box_tail`, example `touch_tail`), the `Uniq`-mode column unblock at the unsized tail of the referent of a unique borrow (`unblock_tctx_vplace_slice_col_tail`, example `touch_ref`), the column freeze with the framework for new blocked lifetimes (`type_vplace_slice_freeze_instr`, example `pick`), and the absorb and `_blk` focus/unfocus at the slice place of an array (examples `get_arr`, `nested_cols`), the split/join/array `_blk` rules and the column unblock (`Uniq` mode) at the slice place of an array, the `EndLength` join (examples `set_fst_arr`, `copy_last`) done (clean `vos` + `vok`; see "Stage 4: state, twentieth round"); open follow-ups and next: see "Next" there |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | done (clean `vos` + `vok`; see "PEIndex: bounds check", "Done") |
-| 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | begun: the design obstacle of the share-absorb found and resolved for `Copy` leaf types (see "Stage 5: state, first round"); the framework `vplace_conv_genmWIP` done (clean); the share-absorb file `slice_share_place.v` drafted on `slice-unfold-wip` (not in `_CoqProject`; one open proof step); `scunblk_slice`, the example `f` drafted/planned |
+| 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | begun: the design obstacle of the share-absorb found and resolved for `Copy` leaf types (see "Stage 5: state, first round"); the framework `vplace_conv_genmWIP`, the share-absorb (`slice_share_place.v`), `scunblk_slice` with `unblock_tctx_vplace_slice_comp`, the examples `f` and `get_set` done (see "Stage 5: state, first round", "second round"); the non-`Copy` shared column a follow-up (orchestrator decision 2026-12-29); the split/slice→array of slices with shared columns: the `_blk` rules of stage 4 count their receipts (`lty_ncol` includes `shr_num_receipts`), not yet tried in an example |
 | 6 | boxes in elements | not started |
 | 7 | enums in elements (`SumAnyLty`) | not started |
 | 8 | `&mut` in elements (`Uniq`-mode phantom) | not started |
@@ -170,6 +170,9 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `unblock_tctx_vplace_slice_col_own` | new rule: the column unblock in `Owned` mode at the whole pointee of a box, at the unsized tail of a struct there or at a split part there (`pctx_box_tail K = true`), the recorded bytes written (see "Stage 4: state, fifteenth round" and "sixteenth round") | new item |
 | `unblock_tctx_vplace_slice_col_tail` | new rule: the column unblock at a slice reached from the whole referent of a unique borrow by the tail fields of structs (`pctx_fat Kt true = true`, `is_Some (pctx_uend K)`; see "Stage 4: state, seventeenth round") | new item |
 | `type_vplace_slice_freeze_instr` (and `ghost_*`) | new rule: the column freeze (E10) at a slice-typed hole, `syn_pindep` leaves, `skips (S (pctx_vne K)) (Seq Skip Skip)`, premise `lctx_lft_incl E L κ (pctx_blft K)` (see "Stage 4: state, eighteenth round") | new item |
+| `type_vplace_slice_share_absorb_instr` (and `ghost_*`) | new rule: the share-absorb for `Copy` leaf types, `Seq Skip Skip`, value, refinement and blocking map unchanged, `PctxNoShr K` (see "Stage 5: state, first round") | new item |
+| `lty_cunblk` (printed) | the new constructor `scunblk_slice` of `slty_cunblk` (uniform slices) | new item (case of a new constructor of this branch's lty) |
+| `unblock_tctx_vplace_slice_comp` | new rule: the compound unblock at a slice-typed hole below a unique borrow (`slty_cunblk`) | new item |
 | `type_vplace_asslice_absorb_instr`, `type_vplace_asslice_focus_blk_path_instr`, `…_focus_blk_const_instr`, `type_vplace_asslice_unfocus_blk_instr` (and `ghost_*`) | new rules: the absorb and the `_blk` focus/unfocus at the slice place of an array (see "Stage 4: state, nineteenth round") | new items |
 | `pctx_box_tail`, `pctx_cfat`, `vplace_col_finb` | new printed definitions (the premise and the written bytes of the `Owned`-mode column unblock) | new item |
 | `blk_split_rel` | new printed definition (the re-keying of the blocking map by the split and the join) | new item |
@@ -714,6 +717,34 @@ takes the validity of the element's range and gives the leaf's (field offsets by
 𝔄)` (the conversions' `Hvl`) and returns, with each sibling's bytes, `⌜ptr_valid_range (ts !!! j).1
 (ty_bsize ty)⌝`, which `copy_share_list` passes into `bytes_xgrd`. The file is in `_CoqProject`
 (after `slice_unblock_own.v`); manifest `@check type_vplace_slice_share_absorb_instr`.
+
+**Done (second round, continued): `scunblk_slice` and the examples.**
+- `place_share_comp.v`: the constructor (printed `lty_cunblk`, a new case) `scunblk_slice (lt lt':
+  lty 𝔄) : lty_colok false lt = true → lty_colok false lt' = true → lty_cunblk α 𝔄 lt lt' →
+  slty_cunblk α _ (SliceLty lt) (SliceLty lt')`, with its cases in every `lty_cunblk_comb` induction
+  (the slice node's elements at `o = true` converted by `ltype_obownb_colok_o`, hence both `lty_colok`
+  premises); `cunblk_ncol_gen`, `cunblk_ncol_S_gen` (the receipts of the columns, used by the `SliceLty`
+  cases of `cunblk_nrc_gen`, `cunblk_nrc_S_gen`); `lty_xcunblk` (`lty_cunblk ∨ slty_cunblk`) and its
+  fact lemmas `xcunblk_*`; the internal `unblock_tctx_vplace_comp_deep` now takes `lty_xcunblk`; the
+  printed `unblock_tctx_vplace_comp` keeps its statement; new rule (new item)
+  `unblock_tctx_vplace_slice_comp`: the compound unblock at a slice-typed hole below a unique borrow
+  (`slty_cunblk`, `pctx_ulfts K ≠ []`, `pctx_hnsl K`, at least one receipt given back).
+  **Internal choice:** no `cunblk_slice` in `lty_cunblk` itself (the plan's first constructor): the
+  `Owned` branch of the printed `unblock_tctx_vplace_comp` (`pctx_owned K`) needs `PctxSwf K`, which a
+  slice-typed hole at a split part does not have (`pctx_sstep`), so a `SliceLty` case there would
+  need a new premise of an existing printed rule. The slice-typed hole is covered by the new rule in
+  `Uniq` mode (below a unique borrow); in `Owned` mode (`Box<[T]>`) a shared column at a local
+  lifetime is not unblocked by a compound rule yet (gap, recorded; the shared column can still be
+  given up with the box; follow-up: an `Owned` version with `pctx_hnsl K`).
+- `examples/slice_share.v` (new; `_CoqProject`, `!require-only`, `!assumptions`): `f` (decision 2's
+  example; the index `j` is evaluated once: the element `j` is focused once for `v[j].1 += 1`, `*x`
+  and the read of `v[j].1`, which keeps Rust's order of evaluation; RustHorn's specification, no
+  `Admitted`) and `get_set` (`let y = { let x = &v[i].0; *x }; v[j].0 = y; y`: the share at a local
+  lifetime `β`, the share-absorb, at the end of `β` the column unblocked by
+  `unblock_tctx_vplace_slice_comp`, then the stage-3 focus at `j` and the write; RustHorn's
+  specification). Manifest `@check unblock_tctx_vplace_slice_comp`, `@print lty_cunblk` text.
+- Pitfall: the focus at a path consumes the index (`p ◁ᵥ usize`); a second focus at the same index
+  needs a copy (`copy_val_tctx_incl`), or one focus for both accesses.
 
 **Drafted in the first round (`src/lambda_verus/typing/slice_share_place.v`):** the share-absorb,
 with all its pieces checked on /tmp copies but one (closed in the second round, above):
