@@ -154,7 +154,7 @@ Section whole_referent.
       { eapply (tctx_incl_frame_l _ _ +[_]).
         eapply (tctx_incl_ext _ _ (λ (post: predl []) '(-[x]: plist (~~) [vplaceₛ (uniq_borₛ i32ₛ)]), λ mask π,
           uniq_bor_future (𝔄:=i32ₛ) x.1 π =
-            (π (uniq_prvar (uniq_bor_current (𝔄:=i32ₛ) x.1) (blk_lookup x.2 []))).1 →
+            place_rfn_den (blk_rfn (uniq_bor_current (𝔄:=i32ₛ) x.1) x.2 []) π →
           post -[] mask π)); [apply tctx_drop_vplace_uniq; [solve_typing|done|done]|].
         intros post [x []] mask π. done. }
       (* drop r *)

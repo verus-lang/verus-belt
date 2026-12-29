@@ -10,7 +10,7 @@ Set Default Proof Using "Type".
 
 (** * Boxes of slices as places
 
-A box of a slice [b: Box<[i32]>] is the place [b ◁ₗown{0} SliceLty i32t] of its elements
+A box of a slice [b: Box<[i32]>] is the place [b ◁ₗown{0} SliceLty (OfTy i32t)] of its elements
 ([tctx_own_slice_to_oplace]); the slice place at its root is split at a runtime index [i]
 ([type_vplace_slice_split_path_instr] at [K := POwn 0 PHole]), its right part at [1]
 ([type_vplace_slice_split_const_instr]), and the left part of that is an array of one element
@@ -34,9 +34,9 @@ Section box_slice.
   Local Definition Sₛ := sliceₛ i32ₛ.
 
   (** The slice steps: [b[..i]] and [b[i..]]; in [b[i..]], [b[i..i+1]] and [b[i+1..]]. *)
-  Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
-  Notation Ks2 vi := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Ks1 vi := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 vi := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
   (** The element [b[i]]. *)
   Notation Kel vi := (oslice_elem_ctx 0 i32t (0%Z: ~~ i32ₛ) vi).
 
@@ -194,8 +194,8 @@ Section box_slice.
       tyapply (type_endlft _ _ _ _ β).
       { solve_typing. }
       { simpl. eapply unblock_tctx_impl; last first.
-        { apply (unblock_tctx_oplace _ 0 β (PConcatR (SliceLty i32t)
-            (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+        { apply (unblock_tctx_oplace _ 0 β (PConcatR (SliceLty (OfTy i32t))
+            (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
             (VariableLength (of_val vi))) i32t); [solve_typing|]. apply unblock_tctx_nil. }
         intros π xl xl' H. exact H. }
       (* fold back, return b *)
@@ -283,8 +283,8 @@ Section box_slice.
       tyapply (type_endlft _ _ _ _ γ).
       { solve_typing. }
       { apply unblock_tctx_cons_just.
-        apply (unblock_tctx_oplace_shr _ _ _ (PConcatR (SliceLty i32t)
-          (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+        apply (unblock_tctx_oplace_shr _ _ _ (PConcatR (SliceLty (OfTy i32t))
+          (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
           (VariableLength (of_val vi))) i32t).
         apply unblock_tctx_nil. }
       (* fold back; drop b *)

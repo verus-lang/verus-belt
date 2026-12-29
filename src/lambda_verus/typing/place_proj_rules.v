@@ -1037,11 +1037,11 @@ Section proj_whole.
   Proof.
     revert s.
     induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|
-      𝔄 lt κ IH| |𝔄 lt κ IH| | |𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
-      𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 lt κ IH| |𝔄 lt κ IH| |𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|𝔄l UL tyl lts IH|
+      𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros s Hv Hw x ζm q;
       try (cbn [lty_rfn]; rewrite ?prfn_wit_in; apply vmagree_refl); try (cbn [lty_rfn]; done).
-    - (* UniqBlocked *) cbn [lty_rfn]. rewrite prfn_wit_inl. apply vmagree_refl.
+    - (* UniqBlocked *) cbn [lty_rfn]. rewrite prfn_wit_inl blk_rfn_wit. apply vmagree_refl.
     - (* UniqLty *)
       destruct Hw as (_ & _ & _ & Hw). destruct x as [[[[[l x0] ξ] ?] ?] ?].
       cbn [lty_rfn prfn_wit vmagree]. eapply IH; [|exact Hw]. by rewrite /= Hv.
@@ -1061,9 +1061,10 @@ Section proj_whole.
       destruct Hw as (_ & _ & _ & Hw). destruct x as [[[[[l x0] ξ] ?] ?] ?].
       cbn [lty_rfn prfn_wit vmagree]. eapply IH; [|exact Hw]. by rewrite /= Hv.
     - (* SliceLty *)
-      cbn [lty_rfn prfn_wit vmagree]. rewrite -list_fmap_compose (list_fmap_ext _ id);
-        [rewrite list_fmap_id|intros ??; by rewrite /= prfn_wit_in].
-      apply (vmagree_refl (𝔄:=sliceₛ _)).
+      destruct Hw as (_ & _ & _ & _ & Hw & _). cbn [lty_rfn prfn_wit vmagree].
+      apply Forall2_lookup=> j. rewrite list_lookup_fmap list_lookup_imap.
+      destruct (x !! j) as [i|] eqn:Ej; rewrite Ej /=; constructor.
+      eapply IHe; [|exact Hw]. by rewrite /= Hv.
     - (* ArrayLty *)
       destruct Hw as (_ & _ & _ & _ & Hw). cbn [lty_rfn prfn_wit vmagree].
       rewrite fmap_app -{3}(take_drop n x). apply Forall2_app.
@@ -1103,6 +1104,11 @@ Section proj_whole.
       have W := IHa (wpos_child s (uk_in (wp_uk s))) ltac:(by rewrite /= Hv) Hw (parray_set ka wa x) ζm (fcode 0 ++ q).
       apply vmagree_struct in W as [_ W]. apply vmagrees_parray in W.
       rewrite parray_to_list_set in W; [|done]. by rewrite array_to_list_parray.
+    - (* SliceAtLty *)
+      destruct Hw as (_ & _ & _ & _ & HwS & _ & HwX). cbn [lty_rfn prfn_wit vmagree].
+      apply Forall2_lookup=> j. rewrite list_lookup_fmap list_lookup_imap.
+      destruct (x !! j) as [i|] eqn:Ej; rewrite Ej /=; constructor.
+      case_decide; [eapply IHX; [|exact HwX]|eapply IHS; [|exact HwS]]; by rewrite /= Hv.
   Qed.
 
   (** Values that agree along [K] ([pctx_agree]), with the same metadata at their structs

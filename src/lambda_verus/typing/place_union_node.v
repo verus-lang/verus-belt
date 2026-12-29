@@ -368,7 +368,7 @@ Section union_node.
       (union_offset UL 𝔄l) (λ j, syn_bsize (𝔄l !!ₗ j))); last first.
     { intros j _ _. have := union_offset_bound UL 𝔄l j. lia. }
     iDestruct "Sl" as "[Sl Toks]".
-    cbn [ltype_obownb]. rewrite /union_cnode.
+    cbn [ltype_obowncb]. rewrite /union_cnode.
     change (hmap _ (uofty os)) with (ults_bcs o false m (uofty os)).
     rewrite ults_bcs_vm hcmap_uofty -/vm.
     iModIntro. iSplit; [iPureIntro; by rewrite upat_p_uin|]. iSplit; [done|].
@@ -396,7 +396,7 @@ Section union_node.
     rewrite /uchild /ults_bcs hmap_hlookup uofty_hlookup uin_entries_lookup.
     have Hj := Hys j. move: Hj.
     destruct (os +!! j) as [ty|] eqn:Ej, (ys -!! j) as [yj|] eqn:Eyj; intros Hj.
-    - rewrite pat_nth_uofty. cbn [ltype_obownb leaf_bownb].
+    - rewrite pat_nth_uofty. cbn [ltype_obowncb leaf_bownb].
       iEval (rewrite uftys_hlookup Ej /=) in "F G".
       case_decide as Hd; [|exfalso; apply Hd; by eexists]. rewrite Eyj /=.
       iExists (λ _, fslice (union_offset UL 𝔄l j) (𝔄l !!ₗ j) fbs). iSplit; [done|].
@@ -434,14 +434,14 @@ Section union_node.
   Proof.
     iIntros (HE) "#BK N". destruct y as [rc ys].
     destruct (decide (upat_p ys = hcmap (λ _ o, bool_decide (is_Some o)) os)) as [Hp|Hn]; last first.
-    { rewrite lty_rfn_union hcmap_uofty decide_False //; cbn [ltype_obownb];
+    { rewrite lty_rfn_union hcmap_uofty decide_False //; cbn [ltype_obowncb];
         rewrite /union_cnode /prfn_dummy; by iDestruct "N" as "[]". }
     rewrite (lty_rfn_union_uofty _ _ (rc, ys)) //. cbn [fst snd] in Hp |- *.
     set vm := hcmap (λ _ o, bool_decide (is_Some o)) os in Hp |- *.
     have Hvm : ∀ j: fin (length 𝔄l), vm !! fin_to_nat j = Some true ↔ is_Some (os +!! j).
     { intros j. apply hcmap_is_Some_lookup. }
     have Hys : ∀ j, is_Some (ys -!! j) ↔ is_Some (os +!! j) by apply upat_p_eq.
-    cbn [ltype_obownb]. rewrite /union_cnode.
+    cbn [ltype_obowncb]. rewrite /union_cnode.
     change (hmap _ (uofty os)) with (ults_bcs o false m (uofty os)).
     rewrite ults_bcs_vm hcmap_uofty -/vm.
     iDestruct "N" as "(_ & %Hap & %γ & %fbs & %tπs & (%Hlen & %Hal & %Htp & %Hfr & %Hcp & _) &
@@ -463,7 +463,7 @@ Section union_node.
       rewrite /uchild /ults_bcs hmap_hlookup uofty_hlookup uin_entries_lookup /Φ uftys_hlookup.
       have Hj := Hys j. move: Hj.
       destruct (os +!! j) as [ty|] eqn:Ej, (ys -!! j) as [yj|] eqn:Eyj; intros Hj; try done.
-      - rewrite pat_nth_uofty. cbn [ltype_obownb leaf_bownb].
+      - rewrite pat_nth_uofty. cbn [ltype_obowncb leaf_bownb].
         iDestruct "C" as (bπ Ht x fb ->) "(%Hb & B & G)". iExists fb. simpl.
         rewrite bytes_frz_b_g. iDestruct "B" as "[B Fz]".
         iDestruct (bytes_frz_g_length with "Fz") as %Hl.

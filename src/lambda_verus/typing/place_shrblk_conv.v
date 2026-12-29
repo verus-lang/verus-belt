@@ -212,11 +212,11 @@ Section shrblk_conv.
   Qed.
 
   Lemma lty_num_receipts_shrblk_asslice {𝔄} n `{!ArrayLen n} (ty: type 𝔄) α :
-    lty_num_receipts (ShrBlocked (AsSliceLty n ty (SliceLty ty)) α) =
+    lty_num_receipts (ShrBlocked (AsSliceLty n ty (SliceLty (OfTy ty))) α) =
       lty_num_receipts (ShrBlocked (OfTy (array_ty n ty)) α).
   Proof.
     fun_ext=> e. fun_ext=> mm.
-    change (shr_num_receipts e + lty_num_receipts (AsSliceLty n ty (SliceLty ty)) e mm =
+    change (shr_num_receipts e + lty_num_receipts (AsSliceLty n ty (SliceLty (OfTy ty))) e mm =
       shr_num_receipts e + lty_num_receipts (OfTy (array_ty n ty)) e mm).
     by rewrite (lty_num_receipts_asslice_slice n ty).
   Qed.
@@ -300,7 +300,7 @@ Section shrblk_conv.
     pctx_uend K = None →
     lctx_lft_alive E L (pctx_lft K) →
     typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (array_ty n ty)) α)] (Seq Skip Skip)
-      L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty n ty (SliceLty ty)) α)])
+      L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty n ty (SliceLty (OfTy ty))) α)])
       (λ post '-[x], post -[x]).
   Proof.
     intros Hu Alv. have ? : Sized (arrayₛ n 𝔄) by apply _.
@@ -311,14 +311,14 @@ Section shrblk_conv.
     - done.
     - done.
     - apply lty_num_receipts_le_of_eq, lty_num_receipts_shrblk_asslice.
-    - rewrite /lty_blk_ok (_: pat_blk_lfts (lty_pat (ShrBlocked (AsSliceLty n ty (SliceLty ty)) α)) = [α]);
+    - rewrite /lty_blk_ok (_: pat_blk_lfts (lty_pat (ShrBlocked (AsSliceLty n ty (SliceLty (OfTy ty))) α)) = [α]);
         [constructor; [left; simpl; set_solver|constructor]|done].
     - by apply pctx_hnsl_nslice.
     - apply lty_wf_to_all=> s Hs. apply lty_wfg_shrblk_intro; [|done|done|done|].
       + cbn [lty_shrinb]. split_and!; done.
       + apply (lty_wfg_ofty_asslice s n ty (array_ty n ty)). by eapply lty_wfg_shrblk_ofty.
     - by intros ?? ->.
-    - apply (vplace_conv_shrblk_unfold K (AsSliceLty n ty (SliceLty ty)) α); [done|done|done| |].
+    - apply (vplace_conv_shrblk_unfold K (AsSliceLty n ty (SliceLty (OfTy ty))) α); [done|done|done| |].
       + intros. rewrite lty_rfn_asslice_slice. apply prfn_lconv_fields_in.
       + intros. rewrite lty_rfn_asslice_slice. apply ofty_array_frz_bown.
   Qed.
@@ -327,7 +327,7 @@ Section shrblk_conv.
       (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) α :
     pctx_uend K = None →
     lctx_lft_alive E L (pctx_lft K) →
-    typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty n ty (SliceLty ty)) α)]
+    typed_ctx_instr E L I +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty n ty (SliceLty (OfTy ty))) α)]
       (Seq Skip Skip) L I (const +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (array_ty n ty)) α)])
       (λ post '-[x], post -[x]).
   Proof.
@@ -342,10 +342,10 @@ Section shrblk_conv.
     - rewrite /lty_blk_ok /=. constructor; [left; set_solver|constructor].
     - by apply pctx_hnsl_nslice.
     - apply lty_wf_to_all=> s Hs. apply lty_wfg_ofty_shrblk.
-      have Hs' := lty_wfg_shrblk_elim s (AsSliceLty n ty (SliceLty ty)) α eq_refl Hs.
-      by apply (lty_wfg_fold_ofty s (AsSliceLty n ty (SliceLty ty))); [intros []| |].
+      have Hs' := lty_wfg_shrblk_elim s (AsSliceLty n ty (SliceLty (OfTy ty))) α eq_refl Hs.
+      by apply (lty_wfg_fold_ofty s (AsSliceLty n ty (SliceLty (OfTy ty)))); [intros []| |].
     - by intros ?? ->.
-    - apply (vplace_conv_shrblk_fold K (AsSliceLty n ty (SliceLty ty)) α); [done|done|done| |].
+    - apply (vplace_conv_shrblk_fold K (AsSliceLty n ty (SliceLty (OfTy ty))) α); [done|done|done| |].
       + intros. rewrite lty_rfn_asslice_slice. apply prfn_lconv_fields_in.
       + intros. rewrite lty_rfn_asslice_slice. apply asslice_bown_ofty_array_frz.
   Qed.

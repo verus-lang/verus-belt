@@ -36,7 +36,7 @@ Section box_free.
   (** ** [s: Box<S2>] with [s.b] a slice place *)
   Local Definition Sl : syn_typel := [i32ₛ; boxₛ Sₛ].
   Local Definition SL := c_layout [MInt i32; ptr_mty MKLen].
-  Local Definition lt_s2 nb := StructLty SL +[OfTy i32t; OwnPtrLty nb (SliceLty i32t)].
+  Local Definition lt_s2 nb := StructLty SL +[OfTy i32t; OwnPtrLty nb (SliceLty (OfTy i32t))].
 
   (** The resolution of the fields of [s]: the elements of [s.b]. *)
   Local Definition s2_rslv : plist (λ 𝔄, ~~𝔄 → proph_asn → Prop) Sl :=
@@ -79,15 +79,15 @@ Section box_free.
 
   Notation K5 := (PField SL +[OfTy i32t] PHole +[]).
   Notation K5s n0 nb := (POwn n0 (PField SL +[OfTy i32t] (POwn nb (PHole (𝔅:=S5ₛ))) +[])).
-  Notation K5s1 nm vi := (PConcatR (SliceLty (Bi nm)) PHole (VariableLength (of_val vi))).
-  Notation K5s2 nm vi := (PConcatR (SliceLty (Bi nm))
-    (PConcatL PHole (SliceLty (Bi nm)) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation K5e n0 nb nm vi := (POwn n0 (PField SL +[OfTy i32t] (POwn nb (PConcatR (SliceLty (Bi nm))
-    (PConcatL (PElem wB PHole) (SliceLty (Bi nm)) (ConstLength 1))
+  Notation K5s1 nm vi := (PConcatR (SliceLty (OfTy (Bi nm))) PHole (VariableLength (of_val vi))).
+  Notation K5s2 nm vi := (PConcatR (SliceLty (OfTy (Bi nm)))
+    (PConcatL PHole (SliceLty (OfTy (Bi nm))) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation K5e n0 nb nm vi := (POwn n0 (PField SL +[OfTy i32t] (POwn nb (PConcatR (SliceLty (OfTy (Bi nm)))
+    (PConcatL (PElem wB PHole) (SliceLty (OfTy (Bi nm))) (ConstLength 1))
     (VariableLength (of_val vi)))) +[])).
   (* The place of [s] after the move. *)
-  Notation lt5 nb nm vi := (StructLty SL +[OfTy i32t; OwnPtrLty nb (ConcatLty (SliceLty (Bi nm))
-    (ConcatLty (ArrayLty 1 (Moved (Bi nm))) (SliceLty (Bi nm)) (ConstLength 1))
+  Notation lt5 nb nm vi := (StructLty SL +[OfTy i32t; OwnPtrLty nb (ConcatLty (SliceLty (OfTy (Bi nm)))
+    (ConcatLty (ArrayLty 1 (Moved (Bi nm))) (SliceLty (OfTy (Bi nm))) (ConstLength 1))
     (VariableLength (of_val vi)))]).
 
   (** The place [( *s).b[i]]: the element at the index [i] of the referent of [s.b] (the first
@@ -185,10 +185,10 @@ Section box_free.
   (** ** [v: Box<[Box<S>]>] split, with [v[k]] unfolded and the tail of its pointee split *)
   Local Definition Tₛ := tstructₛ S_head ([intₛ usize] ++ [sliceₛ i32ₛ]).
   Local Definition Bs (nb: nat) := own_ty nb S_ty.
-  Local Definition lt_vk ns k := ConcatLty (SliceLty (Bs ns))
+  Local Definition lt_vk ns k := ConcatLty (SliceLty (OfTy (Bs ns)))
     (ConcatLty (ArrayLty 1 (OwnPtrLty ns (GStructLty S_head true
-      +[OfTy usizet; ConcatLty (SliceLty i32t) (SliceLty i32t) (ConstLength 2)])))
-      (SliceLty (Bs ns)) (ConstLength 1)) (ConstLength k).
+      +[OfTy usizet; ConcatLty (SliceLty (OfTy i32t)) (SliceLty (OfTy i32t)) (ConstLength 2)])))
+      (SliceLty (OfTy (Bs ns))) (ConstLength 1)) (ConstLength k).
 
   (** The resolution of [v]: of the elements, and of the fields of the pointee of [v[k]]. *)
   Local Definition vk_fl : plist (λ 𝔄, ~~𝔄 → proph_asn → Prop) [intₛ usize; sliceₛ i32ₛ] :=
@@ -231,8 +231,8 @@ Section box_free.
   Qed.
 
   (** ** [v: Box<[Box<i32>]>] with element [2] moved out *)
-  Local Definition lt_mv nm := ConcatLty (SliceLty (Bi nm))
-    (ConcatLty (ArrayLty 1 (Moved (Bi nm))) (SliceLty (Bi nm)) (ConstLength 1)) (ConstLength 2).
+  Local Definition lt_mv nm := ConcatLty (SliceLty (OfTy (Bi nm)))
+    (ConcatLty (ArrayLty 1 (Moved (Bi nm))) (SliceLty (OfTy (Bi nm))) (ConstLength 1)) (ConstLength 2).
 
   (** The program: no box to free in the slice place (the element boxes are leaked as folded
       leaves), then the block at the size of [2 + 1 + (n - 3)] pointers. *)
@@ -264,12 +264,12 @@ Section box_free.
   Qed.
   (** ** [v: Box<[i32]>] as a slice place (an unsized root), its elements resolved *)
   Lemma drop_slice_root E L I p n :
-    typed_instr E L I +[p ◁ₗown{n} SliceLty i32t]
-      (drop_boxes (SliceLty i32t) (shr_root_expr Sₛ p) (UnOp MetaOp p);;
+    typed_instr E L I +[p ◁ₗown{n} SliceLty (OfTy i32t)]
+      (drop_boxes (SliceLty (OfTy i32t)) (shr_root_expr Sₛ p) (UnOp MetaOp p);;
         delete [root_size_expr Sₛ p; root_align_expr Sₛ p; shr_root_expr Sₛ p])%E
       (λ _, +[]) (λ post '-[x], λ mask π, Forall (λ _, True) x.1.2 → post -[] mask π).
   Proof.
-    apply (type_drop_oplace_fat_instr _ _ _ p _ (SliceLty i32t)
+    apply (type_drop_oplace_fat_instr _ _ _ p _ (SliceLty (OfTy i32t))
       (λ xs π, Forall (λ y, const (const True) y π) xs)); [done|reflexivity|].
     apply (lty_resolve_slice _ _ i32t (const (const True))), resolve_just.
   Qed.

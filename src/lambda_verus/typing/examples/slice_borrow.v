@@ -30,11 +30,11 @@ Section slice_borrow.
   Notation i32ₛ := (intₛ i32).
 
   (** The slice steps: [s[..i]] and [s[i..]]; in [s[i..]], [s[i..i+1]] and [s[i+1..]]. *)
-  Notation Ks1 ty vi := (PConcatR (SliceLty ty) PHole (VariableLength (of_val vi))).
-  Notation Ks2 ty vi := (PConcatR (SliceLty ty)
-    (PConcatL PHole (SliceLty ty) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Kel κ ty w vi := (PUniq κ (PConcatR (SliceLty ty)
-    (PConcatL (PElem w PHole) (SliceLty ty) (ConstLength 1))
+  Notation Ks1 ty vi := (PConcatR (SliceLty (OfTy ty)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 ty vi := (PConcatR (SliceLty (OfTy ty))
+    (PConcatL PHole (SliceLty (OfTy ty)) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Kel κ ty w vi := (PUniq κ (PConcatR (SliceLty (OfTy ty))
+    (PConcatL (PElem w PHole) (SliceLty (OfTy ty)) (ConstLength 1))
     (VariableLength (of_val vi)))).
 
   (** The place [( *s)[i]] of a slice of elements of syn type [𝔄]. *)
@@ -109,7 +109,7 @@ Section slice_borrow.
     { rewrite Hm1. symmetry. by apply list_lookup_total_correct. }
     rewrite Hfin insert_take_drop //.
     destruct m1 as [[[[[l1 y1] ζ1] d1] g1] idx1]. simpl in Hm1. subst y1.
-    rewrite !fmap_app -!list_fmap_compose /= drop_0.
+    rewrite /= !(imap_place_in (𝔄:=i32ₛ)) !fmap_app -!list_fmap_compose /= drop_0.
     erewrite !(list_fmap_ext _ id); [rewrite !list_fmap_id|done..]. f_equal. f_equal.
     generalize (drop (S (Z.to_nat i)) xs). intros ys. induction ys as [|y ys IH]; [done|]. by rewrite /= IH.
   Qed.
@@ -375,8 +375,8 @@ Section slice_borrow.
       iIntros (ve). pe_simpl_subst.
       (* give up s with the element borrowed, in a step *)
       tyseq (apply (type_giveup_vplace_uniq_instr _ _ _ vs α
-          (ConcatLty (SliceLty (Mt α)) (ConcatLty (ArrayLty 1 (UniqBlocked (Mt α) α))
-            (SliceLty (Mt α)) (ConstLength 1)) (VariableLength (of_val vi))));
+          (ConcatLty (SliceLty (OfTy (Mt α))) (ConcatLty (ArrayLty 1 (UniqBlocked (Mt α) α))
+            (SliceLty (OfTy (Mt α))) (ConstLength 1)) (VariableLength (of_val vi))));
           [solve_typing|solve_typing|done]).
       ty_jump_ret.
     }
@@ -393,7 +393,7 @@ Section slice_borrow.
     rewrite Hfin.
     destruct m1 as [[[[[l1 y1] ζ1] d1] g1] idx1]. simpl in Hm1. subst y1.
     rewrite insert_take_drop; [|rewrite length_fmap; lia].
-    rewrite !fmap_app /= drop_0.
+    rewrite /= ?(imap_place_in (𝔄:=uniq_borₛ i32ₛ)) !fmap_app /= drop_0.
     rewrite -!fmap_take -!fmap_drop -!list_fmap_compose.
     apply (f_equal2 app); [|apply (f_equal2 cons)].
     - apply list_fmap_ext=> j y _. by destruct y as [[[[[??]?]?]?]?].

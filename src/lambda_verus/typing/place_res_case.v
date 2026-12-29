@@ -44,11 +44,11 @@ Section view_case.
 
   (** The view of an [OfTy] enum at a variant [j] is its shared view, and the view of the sum
       place at [j]. *)
-  Lemma view_ofty_sum {EL 𝔄l} κ m (tyl: typel 𝔄l) (j: fin (length 𝔄l)) a ζm q d g tid (l: thin_ptr) :
-    lty_view (OfTy (enum_ty EL tyl)) κ m (lty_pat (OfTy (enum_ty EL tyl)))
+  Lemma view_ofty_sum {EL 𝔄l} κ m segs (tyl: typel 𝔄l) (j: fin (length 𝔄l)) a ζm q d g tid (l: thin_ptr) :
+    lty_view (OfTy (enum_ty EL tyl)) κ m segs (lty_pat (OfTy (enum_ty EL tyl)))
       (lty_rfn (OfTy (enum_ty EL tyl)) (pinj j a) ζm q) d g tid l ⊢
     shr_view κ (enum_ty EL tyl) (pinj j a) d g tid l ∗
-    lty_view (SumLty EL tyl j (OfTy (tyl +!! j))) κ m (lty_pat (SumLty EL tyl j (OfTy (tyl +!! j))))
+    lty_view (SumLty EL tyl j (OfTy (tyl +!! j))) κ m segs (lty_pat (SumLty EL tyl j (OfTy (tyl +!! j))))
       (lty_rfn (SumLty EL tyl j (OfTy (tyl +!! j))) (pinj j a) ζm q) d g tid l.
   Proof.
     rewrite lty_rfn_sum_in. cbn [lty_view lty_pat lty_rfn].
@@ -66,12 +66,12 @@ Section view_case.
   (** The view of an enum at any variant, at the variant [j] of its value: the guard of the
       rest of the bytes of the variant, and the view of the sum place at [j] (at the same
       refinement). *)
-  Lemma view_sumany_sum {EL 𝔄l} κ m (lts: hlist lty 𝔄l) (j: fin (length 𝔄l)) a ζm q d g tid
+  Lemma view_sumany_sum {EL 𝔄l} κ m segs (lts: hlist lty 𝔄l) (j: fin (length 𝔄l)) a ζm q d g tid
       (l: thin_ptr) :
-    lty_view (SumAnyLty EL lts) κ m (lty_pat (SumAnyLty EL lts))
+    lty_view (SumAnyLty EL lts) κ m segs (lty_pat (SumAnyLty EL lts))
       (lty_rfn (SumAnyLty EL lts) (pinj j a) ζm q) d g tid l ⊢
     enum_rest_grd (@[κ]) (g+1) EL 𝔄l j l ∗
-    lty_view (SumLty EL (sumany_tyl lts) j (lts +!! j)) κ m
+    lty_view (SumLty EL (sumany_tyl lts) j (lts +!! j)) κ m segs
       (lty_pat (SumLty EL (sumany_tyl lts) j (lts +!! j)))
       (lty_rfn (SumLty EL (sumany_tyl lts) j (lts +!! j)) (pinj j a) ζm q) d g tid l.
   Proof.
@@ -124,18 +124,18 @@ Section view_case.
       from [e] (as in [wp_view_racc]), the discriminant [j] is read from the shared view of
       the hole, and the view is given back at the sum place at [j]. *)
   Lemma wp_view_case_ofty {EL 𝔄l 𝔅} E (K: pctx (enumₛ EL 𝔄l) 𝔅) `{!pctx_read K} `{!PctxSized K}
-      κ (tyl: typel 𝔄l) (j: fin (length 𝔄l)) a m z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ)
+      κ (tyl: typel 𝔄l) (j: fin (length 𝔄l)) a m segs z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ)
       (r: place_expr) (Φ: val → iProp Σ) :
     ↑NllftG ⊆ E → pe_nonval r → pctx_mok K false → Timeless G →
     d ≤ M → g ≤ M → pctx_get K z = pinj j a →
     (G &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗ G -∗ £(view_cred M) -∗
-    lty_view (pctx_plug K (OfTy (enum_ty EL tyl))) κ m (pctx_pat K (lty_pat (OfTy (enum_ty EL tyl))))
+    lty_view (pctx_plug K (OfTy (enum_ty EL tyl))) κ m segs (pctx_pat K (lty_pat (OfTy (enum_ty EL tyl))))
       (pctx_rfn K z ζm q (lty_rfn (OfTy (enum_ty EL tyl)) (pctx_get K z) ζm (pctx_path K q)))
       d g tid l -∗
     pe_wp false E r (λ l0 _, ⌜l0 = l⌝ ∗ R) -∗
     (∀ lh: thin_ptr, ⌜thin_ptr_aligned lh (syn_align (enumₛ EL 𝔄l))⌝ -∗ R -∗ G -∗
       vcase_read EL 𝔄l j lh G
-        (lty_view (pctx_plug K (SumLty EL tyl j (OfTy (tyl +!! j)))) κ m
+        (lty_view (pctx_plug K (SumLty EL tyl j (OfTy (tyl +!! j)))) κ m segs
           (pctx_pat K (lty_pat (SumLty EL tyl j (OfTy (tyl +!! j)))))
           (pctx_rfn K z ζm q (lty_rfn (SumLty EL tyl j (OfTy (tyl +!! j))) (pctx_get K z) ζm
             (pctx_path K q))) d g tid l) M -∗
@@ -151,8 +151,8 @@ Section view_case.
         (𝔅' & κ' & K1 & K2 & -> & HK1 & Hsw & Htm & _)]].
     - (* Below no shared reference: the hole is accessed in the view. *)
       have ? : PctxNoShr K := HK. have ? : PctxSwf K := conj Hsw Htm.
-      iDestruct (view_pctx_acc_gen K κ lt0 m (lty_pat lt0) _ z ζm q d g tid l G with "Gs V")
-        as (dh gh) "([%Hdh [%Hgh [%Hin %Hno]]] & Vh & #Gp & [Cl _])"; [solve_lshape|by apply lty_rfn_pmeta|].
+      iDestruct (view_pctx_acc_gen K κ lt0 m _ (lty_pat lt0) _ z ζm q d g tid l G with "Gs V")
+        as (dh gh segsh) "([%Hdh [%Hgh [%Hin [%Hno _]]]] & Vh & #Gp & [Cl _])"; [solve_lshape|by apply lty_rfn_pmeta|].
       iEval (rewrite Hz) in "Vh".
       iDestruct (view_ofty_sum with "Vh") as "[#Vs Vh]".
       iAssert (G &&{↑NllftG}&&> @[pctx_slft K κ])%I as "#Gsl".
@@ -187,8 +187,8 @@ Section view_case.
       rewrite (pctx_lft'_slft_noshr K1) //.
       set y := pctx_get K1 z. set κh := pctx_slft K1 κ.
       set sl0 := ShrLty (pctx_plug K2 lt0) κ'. set sl1 := ShrLty (pctx_plug K2 lt1) κ'.
-      iDestruct (view_pctx_acc K1 κ sl0 m PatLeaf (inl (PlaceIn y)) z ζm q d g tid l G with "[] V")
-        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|by rewrite prfn_pmeta_inl|..].
+      iDestruct (view_pctx_acc K1 κ sl0 m _ PatLeaf (inl (PlaceIn y)) z ζm q d g tid l G with "[] V")
+        as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gp & [Cl _])"; [solve_lshape|by rewrite prfn_pmeta_inl|..].
       { iApply (guards_transitive with "Gs"). rewrite (pctx_lft'_slft_noshr K1) //.
         iApply llftl_incl_trans; [by iApply pctx_lft'_incl|]. iApply llftl_intersect_incl_l. }
       set lh := pctx_thin_ptr K1 (lty_size sl0) z l.
@@ -246,8 +246,8 @@ Section view_case.
     - (* A resolved unique borrow in a view: its view is empty. *)
       have ? : PctxNoShr K1 := pctx_owned_noshr K1 HK1. have ? : PctxSwf K1 := conj Hsw Htm.
       rewrite pctx_plug_app pctx_pat_app pctx_rfn_app.
-      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 lt0) κ') m _ _ _ _ _ _ _ _ _ _ with "[] V")
-        as (dh gh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
+      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 lt0) κ') m _ _ _ _ _ _ _ _ _ _ _ with "[] V")
+        as (dh gh segsh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
       iApply guards_refl.
   Qed.
 
@@ -325,18 +325,18 @@ Section view_case.
       [j], and the discriminant is read from the guard of the rest of the bytes, and from the
       guards of the bytes of the view of the payload if a read overlaps it ([view_sum_rd]). *)
   Lemma wp_view_case_sumany {EL 𝔄l 𝔅} E (K: pctx (enumₛ EL 𝔄l) 𝔅) `{!PctxNoShr K} `{!PctxSwf K}
-      κ (lts: hlist lty 𝔄l) (j: fin (length 𝔄l)) a m z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ)
+      κ (lts: hlist lty 𝔄l) (j: fin (length 𝔄l)) a m segs z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ)
       (r: place_expr) (Φ: val → iProp Σ) :
     ↑NllftG ⊆ E → pe_nonval r → pctx_mok K false → Timeless G →
     discr_rest EL 𝔄l j ∨ lty_forget (lts +!! j) → d ≤ M → g ≤ M → pctx_get K z = pinj j a →
     (G &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗ G -∗ £(view_cred M) -∗
-    lty_view (pctx_plug K (SumAnyLty EL lts)) κ m (pctx_pat K (lty_pat (SumAnyLty EL lts)))
+    lty_view (pctx_plug K (SumAnyLty EL lts)) κ m segs (pctx_pat K (lty_pat (SumAnyLty EL lts)))
       (pctx_rfn K z ζm q (lty_rfn (SumAnyLty EL lts) (pctx_get K z) ζm (pctx_path K q)))
       d g tid l -∗
     pe_wp false E r (λ l0 _, ⌜l0 = l⌝ ∗ R) -∗
     (∀ lh: thin_ptr, ⌜thin_ptr_aligned lh (syn_align (enumₛ EL 𝔄l))⌝ -∗ R -∗ G -∗
       vcase_read EL 𝔄l j lh G
-        (lty_view (pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j))) κ m
+        (lty_view (pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j))) κ m segs
           (pctx_pat K (lty_pat (SumLty EL (sumany_tyl lts) j (lts +!! j))))
           (pctx_rfn K z ζm q (lty_rfn (SumLty EL (sumany_tyl lts) j (lts +!! j)) (pctx_get K z) ζm
             (pctx_path K q))) d g tid l) M -∗
@@ -348,8 +348,8 @@ Section view_case.
     set lt0 := SumAnyLty EL lts. set lt1 := SumLty EL (sumany_tyl lts) j (lts +!! j).
     have Hf1 : lty_fold lt1 = lty_fold lt0 by apply lty_fold_sumany_sum.
     iDestruct (view_pctx_no_opened K κ lt0 with "V") as "[V %Hno]"; [solve_lshape|by apply lty_rfn_pmeta|].
-    iDestruct (view_pctx_acc K κ lt0 m (lty_pat lt0) _ z ζm q d g tid l G with "Gs V")
-      as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|by apply lty_rfn_pmeta|].
+    iDestruct (view_pctx_acc K κ lt0 m _ (lty_pat lt0) _ z ζm q d g tid l G with "Gs V")
+      as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gp & [Cl _])"; [solve_lshape|by apply lty_rfn_pmeta|].
     iEval (rewrite Hz) in "Vh".
     iDestruct (view_sumany_sum with "Vh") as "[#Gr Vh]".
     iAssert (G &&{↑NllftG}&&> @[pctx_slft K κ])%I as "#Gsl".
@@ -464,16 +464,16 @@ Section rules.
   Definition view_case {EL 𝔄l 𝔅} (K: pctx (enumₛ EL 𝔄l) 𝔅) (lt0: lty (enumₛ EL 𝔄l))
       (lt1: fin (length 𝔄l) → lty (enumₛ EL 𝔄l)) : Prop :=
     pctx_read K → pctx_sized K → pctx_mok K false →
-    ∀ E κ (j: fin (length 𝔄l)) a m z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ) (r: place_expr)
+    ∀ E κ (j: fin (length 𝔄l)) a m segs z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ) (r: place_expr)
       (Φ: val → iProp Σ),
     ↑NllftG ⊆ E → pe_nonval r → Timeless G → d ≤ M → g ≤ M → pctx_get K z = pinj j a →
     (G &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗ G -∗ £(view_cred M) -∗
-    lty_view (pctx_plug K lt0) κ m (pctx_pat K (lty_pat lt0))
+    lty_view (pctx_plug K lt0) κ m segs (pctx_pat K (lty_pat lt0))
       (pctx_rfn K z ζm q (lty_rfn lt0 (pctx_get K z) ζm (pctx_path K q))) d g tid l -∗
     pe_wp false E r (λ l0 _, ⌜l0 = l⌝ ∗ R) -∗
     (∀ lh: thin_ptr, ⌜thin_ptr_aligned lh (syn_align (enumₛ EL 𝔄l))⌝ -∗ ⌜pctx_rext K⌝ -∗ R -∗ G -∗
       vcase_read EL 𝔄l j lh G
-        (lty_view (pctx_plug K (lt1 j)) κ m (pctx_pat K (lty_pat (lt1 j)))
+        (lty_view (pctx_plug K (lt1 j)) κ m segs (pctx_pat K (lty_pat (lt1 j)))
           (pctx_rfn K z ζm q (lty_rfn (lt1 j) (pctx_get K z) ζm (pctx_path K q))) d g tid l) M -∗
       Φ #lh) -∗
     WP pe_addr (pctx_place K r) @ E {{ Φ }}.
@@ -481,7 +481,7 @@ Section rules.
   Lemma view_case_ofty {EL 𝔄l 𝔅} (K: pctx (enumₛ EL 𝔄l) 𝔅) (tyl: typel 𝔄l) :
     view_case K (OfTy (enum_ty EL tyl)) (λ j, SumLty EL tyl j (OfTy (tyl +!! j))).
   Proof.
-    intros HK HS Hmk E κ j a m z ζm q d g tid l M G R r Φ ??????.
+    intros HK HS Hmk E κ j a m segs z ζm q d g tid l M G R r Φ ??????.
     iIntros "#Gs G £ V WPe HΦ".
     have ? : pctx_read K := HK. have ? : PctxSized K := HS.
     have Hx : pctx_rext K ∨ ∃ 𝔅' κ' (K1: pctx (uniq_borₛ 𝔅') 𝔅) (K2: pctx (enumₛ EL 𝔄l) 𝔅'),
@@ -496,8 +496,8 @@ Section rules.
       iIntros (lh Hal). by iApply "HΦ".
     - (* A resolved unique borrow in a view: its view is empty. *)
       rewrite pctx_plug_app pctx_pat_app pctx_rfn_app.
-      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 (OfTy (enum_ty EL tyl))) κ') m _ _ _ _ _ _ _ _ _ _ with "[] V")
-        as (dh gh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
+      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 (OfTy (enum_ty EL tyl))) κ') m _ _ _ _ _ _ _ _ _ _ _ with "[] V")
+        as (dh gh segsh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
       iApply guards_refl.
   Qed.
 
@@ -505,7 +505,7 @@ Section rules.
     sumany_discr EL lts →
     view_case K (SumAnyLty EL lts) (λ j, SumLty EL (sumany_tyl lts) j (lts +!! j)).
   Proof.
-    intros Hr HK HS Hmk E κ j a m z ζm q d g tid l M G R r Φ ??????.
+    intros Hr HK HS Hmk E κ j a m segs z ζm q d g tid l M G R r Φ ??????.
     iIntros "#Gs G £ V WPe HΦ".
     destruct (pctx_read_split K HK)
       as [(HK' & Hsw & Htm)|[(𝔅' & κ' & K1 & K2 & -> & HK1 & Hsw & Htm)|
@@ -517,8 +517,8 @@ Section rules.
     - (* A resolved unique borrow in a view: its view is empty. *)
       have ? : PctxNoShr K1 := pctx_owned_noshr K1 HK1. have ? : PctxSwf K1 := conj Hsw Htm.
       rewrite pctx_plug_app pctx_pat_app pctx_rfn_app.
-      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 (SumAnyLty EL lts)) κ') m _ _ _ _ _ _ _ _ _ _ with "[] V")
-        as (dh gh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
+      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 (SumAnyLty EL lts)) κ') m _ _ _ _ _ _ _ _ _ _ _ with "[] V")
+        as (dh gh segsh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
       iApply guards_refl.
   Qed.
 
@@ -562,7 +562,7 @@ Section rules.
       [solve_ndisj|].
     iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft' K2 κ])%I as "#Hs".
     { rewrite -(pctx_lft_res K2 κ). iApply (guards_transitive with "Ghalf Alv"). }
-    set Vn := lty_view (pctx_plug K2 (lt1 j)) κ 0 (pctx_pat K2 (lty_pat (lt1 j)))
+    set Vn := lty_view (pctx_plug K2 (lt1 j)) κ 0 [] (pctx_pat K2 (lty_pat (lt1 j)))
       (pctx_rfn K2 z ζm [] (lty_rfn (lt1 j) (pctx_get K2 z) ζm (pctx_path K2 []))) d' g' tid lx.
     (* After the address: the reads of the discriminator, the case and the branch. *)
     iAssert (∀ lh, ⌜pctx_rext K2⌝ -∗ fractional.half γh -∗
@@ -605,7 +605,7 @@ Section rules.
     iApply (wp_persistent_time_receipt with "TIME ⧖"); [solve_ndisj|].
     iIntros "£ _". iDestruct (lc_weaken (view_cred D) with "£") as "£";
       [rewrite /advance_credits /view_cred; nia|].
-    iApply (Hvc HR HS (pctx_mok_res_of_wf PHole κ K2 lt0 Hwf) (⊤∖↑advN) κ j a 0 z ζm [] d' g' tid lx D (fractional.half γh) True%I
+    iApply (Hvc HR HS (pctx_mok_res_of_wf PHole κ K2 lt0 Hwf) (⊤∖↑advN) κ j a 0 [] z ζm [] d' g' tid lx D (fractional.half γh) True%I
       (PEPtr 𝔅 (PEVal p)) _ ltac:(solve_ndisj) Logic.I _ ltac:(lia) ltac:(lia) Hy with "Hs H1 £ V [] [-]").
     { cbn [pe_wp]. iApply wp_wand; [by iApply wp_eval_path|]. iIntros (?) "->". iExists lx, PMThin.
       iSplit; [iPureIntro; split; [done|symmetry; apply syn_kind_sized, sized]|].
@@ -700,7 +700,7 @@ Section rules.
     have Hz : pctx_get K2 z = pinj j a.
     { move: Hy. rewrite -/y Hyy. done. }
     have ?: pctx_depth K1 d ≤ d by (rewrite pctx_depth_sub; lia).
-    iApply (Hvc HR HS (pctx_mok_res_of_wf (PLocal n K1) κ K2 lt0 Hwf1) (⊤∖↑advN) κ j a 0 z ζm
+    iApply (Hvc HR HS (pctx_mok_res_of_wf (PLocal n K1) κ K2 lt0 Hwf1) (⊤∖↑advN) κ j a 0 [] z ζm
       (false :: q0) d' g' tid ly D (fractional.half γh)
       (ptr_bcellb bkh lK ly PMThin tπh ∗ vroot_bframe K1 (lty_size lr)
         (prfn_pmeta (inr (ly, pctx_rfn K2 z ζm (false :: q0)

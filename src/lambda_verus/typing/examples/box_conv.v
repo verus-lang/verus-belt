@@ -31,14 +31,14 @@ Section box_conv.
   Notation usizet := (int_ty usize).
   Notation Sₛ := (sliceₛ i32ₛ).
 
-  Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
-  Notation Ks2 vi := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Ks1 vi := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 vi := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
 
   (** ** [( **x)[i]] for [x: &mut Box<[i32]>] *)
   Notation Kx κ nb := (PUniq κ (POwn nb (PHole (𝔅:=Sₛ)))).
-  Notation Kxe κ nb vi := (PUniq κ (POwn nb (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Kxe κ nb vi := (PUniq κ (POwn nb (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi))))).
 
   (** The element at the index [px] of a slice place [r] of elements of size [w] (the first
@@ -141,21 +141,21 @@ Section box_conv.
   Local Definition Bs (nb: nat) := own_ty nb S_ty.
   Local Definition BTₛ := boxₛ Tₛ.
   Notation wT := (((thin_ptr_dummy, []), -[0%Z; []]) : ~~ BTₛ).
-  Notation Kv1 nb vk := (PConcatR (SliceLty (Bs nb)) PHole (VariableLength (of_val vk))).
-  Notation Kv2 nb vk := (PConcatR (SliceLty (Bs nb))
-    (PConcatL PHole (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk))).
-  Notation Kvb κ nb vk := (PUniq κ (PConcatR (SliceLty (Bs nb)) (PConcatL (PElem wT PHole)
-    (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk)))).
-  Notation Kvp κ nb vk := (PUniq κ (PConcatR (SliceLty (Bs nb)) (PConcatL (PElem wT
-    (POwn nb (PHole (𝔅:=Tₛ)))) (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk)))).
-  Notation Kvd κ nb vk := (PUniq κ (PConcatR (SliceLty (Bs nb)) (PConcatL (PElem wT
+  Notation Kv1 nb vk := (PConcatR (SliceLty (OfTy (Bs nb))) PHole (VariableLength (of_val vk))).
+  Notation Kv2 nb vk := (PConcatR (SliceLty (OfTy (Bs nb)))
+    (PConcatL PHole (SliceLty (OfTy (Bs nb))) (ConstLength 1)) (VariableLength (of_val vk))).
+  Notation Kvb κ nb vk := (PUniq κ (PConcatR (SliceLty (OfTy (Bs nb))) (PConcatL (PElem wT PHole)
+    (SliceLty (OfTy (Bs nb))) (ConstLength 1)) (VariableLength (of_val vk)))).
+  Notation Kvp κ nb vk := (PUniq κ (PConcatR (SliceLty (OfTy (Bs nb))) (PConcatL (PElem wT
+    (POwn nb (PHole (𝔅:=Tₛ)))) (SliceLty (OfTy (Bs nb))) (ConstLength 1)) (VariableLength (of_val vk)))).
+  Notation Kvd κ nb vk := (PUniq κ (PConcatR (SliceLty (OfTy (Bs nb))) (PConcatL (PElem wT
     (POwn nb (GPField S_head true +[OfTy usizet] (PHole (𝔅:=sliceₛ i32ₛ)) +[])))
-    (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk)))).
-  Notation Kve κ nb vk vi := (PUniq κ (PConcatR (SliceLty (Bs nb)) (PConcatL (PElem wT
-    (POwn nb (GPField S_head true +[OfTy usizet] (PConcatR (SliceLty i32t)
-      (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+    (SliceLty (OfTy (Bs nb))) (ConstLength 1)) (VariableLength (of_val vk)))).
+  Notation Kve κ nb vk vi := (PUniq κ (PConcatR (SliceLty (OfTy (Bs nb))) (PConcatL (PElem wT
+    (POwn nb (GPField S_head true +[OfTy usizet] (PConcatR (SliceLty (OfTy i32t))
+      (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
       (VariableLength (of_val vi))) +[])))
-    (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk)))).
+    (SliceLty (OfTy (Bs nb))) (ConstLength 1)) (VariableLength (of_val vk)))).
 
   (** The place [( *v)[k].data[i]]. *)
   Notation velem v k i :=
@@ -278,8 +278,8 @@ Section box_conv.
 
   Notation Kb κ := (PUniq κ (PField SL +[OfTy i32t] PHole +[])).
   Notation Kbs κ nb := (PUniq κ (PField SL +[OfTy i32t] (POwn nb (PHole (𝔅:=Sₛ))) +[])).
-  Notation Kbe κ nb vi := (PUniq κ (PField SL +[OfTy i32t] (POwn nb (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Kbe κ nb vi := (PUniq κ (PField SL +[OfTy i32t] (POwn nb (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi)))) +[])).
 
   (** The place [( *s).b[i]]. *)
@@ -388,11 +388,11 @@ Section box_conv.
 
   Notation K5 := (PField SL +[OfTy i32t] PHole +[]).
   Notation K5s n0 nb := (POwn n0 (PField SL +[OfTy i32t] (POwn nb (PHole (𝔅:=S5ₛ))) +[])).
-  Notation K5s1 nm vi := (PConcatR (SliceLty (Bi nm)) PHole (VariableLength (of_val vi))).
-  Notation K5s2 nm vi := (PConcatR (SliceLty (Bi nm))
-    (PConcatL PHole (SliceLty (Bi nm)) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation K5e n0 nb nm vi := (POwn n0 (PField SL +[OfTy i32t] (POwn nb (PConcatR (SliceLty (Bi nm))
-    (PConcatL (PElem wB PHole) (SliceLty (Bi nm)) (ConstLength 1))
+  Notation K5s1 nm vi := (PConcatR (SliceLty (OfTy (Bi nm))) PHole (VariableLength (of_val vi))).
+  Notation K5s2 nm vi := (PConcatR (SliceLty (OfTy (Bi nm)))
+    (PConcatL PHole (SliceLty (OfTy (Bi nm))) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation K5e n0 nb nm vi := (POwn n0 (PField SL +[OfTy i32t] (POwn nb (PConcatR (SliceLty (OfTy (Bi nm)))
+    (PConcatL (PElem wB PHole) (SliceLty (OfTy (Bi nm))) (ConstLength 1))
     (VariableLength (of_val vi)))) +[])).
 
   (** The place [( *s).b[i]]. *)

@@ -37,11 +37,11 @@ Section box_fat_nodes.
 
   Notation Kb := (PField SL +[OfTy i32t] PHole +[]).
   Notation Kbs n0 nb := (POwn n0 (PField SL +[OfTy i32t] (POwn nb PHole) +[])).
-  Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
-  Notation Ks2 vi := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Kel n0 nb vi := (POwn n0 (PField SL +[OfTy i32t] (POwn nb (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Ks1 vi := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 vi := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Kel n0 nb vi := (POwn n0 (PField SL +[OfTy i32t] (POwn nb (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi)))) +[])).
 
   (** The places [ *s.b] (the pointee of the box [s.b], for [s: Box<S2>]) and [s.b[i]] (the
@@ -134,17 +134,17 @@ Section box_fat_nodes.
   Local Definition Bt (nb: nat) := own_ty nb (slice_ty i32t).
   Local Definition Bₛ := boxₛ Sₛ.
   Notation wB := (((thin_ptr_dummy, []), []) : ~~ Bₛ).
-  Notation Ko1 nb vi := (PConcatR (SliceLty (Bt nb)) PHole (VariableLength (of_val vi))).
-  Notation Ko2 nb vi := (PConcatR (SliceLty (Bt nb))
-    (PConcatL PHole (SliceLty (Bt nb)) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Ke nb vi := (PConcatR (SliceLty (Bt nb)) (PConcatL (PElem wB PHole)
-    (SliceLty (Bt nb)) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Kei n0 nb vi := (POwn n0 (PConcatR (SliceLty (Bt nb)) (PConcatL (PElem wB (POwn nb PHole))
-    (SliceLty (Bt nb)) (ConstLength 1)) (VariableLength (of_val vi)))).
-  Notation Kel2 n0 nb vi vj := (POwn n0 (PConcatR (SliceLty (Bt nb)) (PConcatL (PElem wB
-    (POwn nb (PConcatR (SliceLty i32t) (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t)
+  Notation Ko1 nb vi := (PConcatR (SliceLty (OfTy (Bt nb))) PHole (VariableLength (of_val vi))).
+  Notation Ko2 nb vi := (PConcatR (SliceLty (OfTy (Bt nb)))
+    (PConcatL PHole (SliceLty (OfTy (Bt nb))) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Ke nb vi := (PConcatR (SliceLty (OfTy (Bt nb))) (PConcatL (PElem wB PHole)
+    (SliceLty (OfTy (Bt nb))) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Kei n0 nb vi := (POwn n0 (PConcatR (SliceLty (OfTy (Bt nb))) (PConcatL (PElem wB (POwn nb PHole))
+    (SliceLty (OfTy (Bt nb))) (ConstLength 1)) (VariableLength (of_val vi)))).
+  Notation Kel2 n0 nb vi vj := (POwn n0 (PConcatR (SliceLty (OfTy (Bt nb))) (PConcatL (PElem wB
+    (POwn nb (PConcatR (SliceLty (OfTy i32t)) (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t))
       (ConstLength 1)) (VariableLength (of_val vj)))))
-    (SliceLty (Bt nb)) (ConstLength 1)) (VariableLength (of_val vi)))).
+    (SliceLty (OfTy (Bt nb))) (ConstLength 1)) (VariableLength (of_val vi)))).
 
   (** The place [x[i][j]]: the element [j] of the pointee of the box [x[i]]. *)
   Notation elem2 x i j := (PEElem (PESubL (ConstLength 1)
@@ -258,21 +258,21 @@ Section box_fat_nodes.
   Local Definition Bs (nb: nat) := own_ty nb S_ty.
   Local Definition BTₛ := boxₛ Tₛ.
   Notation wT := (((thin_ptr_dummy, []), -[0%Z; []]) : ~~ BTₛ).
-  Notation Kv1 nb vk := (PConcatR (SliceLty (Bs nb)) PHole (VariableLength (of_val vk))).
-  Notation Kv2 nb vk := (PConcatR (SliceLty (Bs nb))
-    (PConcatL PHole (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk))).
-  Notation Keb nb vk := (PConcatR (SliceLty (Bs nb)) (PConcatL (PElem wT PHole)
-    (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk))).
-  Notation Kt nb vk := (PConcatR (SliceLty (Bs nb)) (PConcatL (PElem wT (POwn nb PHole))
-    (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk))).
-  Notation Kdt n0 nb vk := (POwn n0 (PConcatR (SliceLty (Bs nb)) (PConcatL (PElem wT
+  Notation Kv1 nb vk := (PConcatR (SliceLty (OfTy (Bs nb))) PHole (VariableLength (of_val vk))).
+  Notation Kv2 nb vk := (PConcatR (SliceLty (OfTy (Bs nb)))
+    (PConcatL PHole (SliceLty (OfTy (Bs nb))) (ConstLength 1)) (VariableLength (of_val vk))).
+  Notation Keb nb vk := (PConcatR (SliceLty (OfTy (Bs nb))) (PConcatL (PElem wT PHole)
+    (SliceLty (OfTy (Bs nb))) (ConstLength 1)) (VariableLength (of_val vk))).
+  Notation Kt nb vk := (PConcatR (SliceLty (OfTy (Bs nb))) (PConcatL (PElem wT (POwn nb PHole))
+    (SliceLty (OfTy (Bs nb))) (ConstLength 1)) (VariableLength (of_val vk))).
+  Notation Kdt n0 nb vk := (POwn n0 (PConcatR (SliceLty (OfTy (Bs nb))) (PConcatL (PElem wT
     (POwn nb (GPField S_head true +[OfTy usizet] (PHole (𝔅:=sliceₛ i32ₛ)) +[])))
-    (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk)))).
-  Notation Kel3 n0 nb vk vi := (POwn n0 (PConcatR (SliceLty (Bs nb)) (PConcatL (PElem wT
-    (POwn nb (GPField S_head true +[OfTy usizet] (PConcatR (SliceLty i32t)
-      (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+    (SliceLty (OfTy (Bs nb))) (ConstLength 1)) (VariableLength (of_val vk)))).
+  Notation Kel3 n0 nb vk vi := (POwn n0 (PConcatR (SliceLty (OfTy (Bs nb))) (PConcatL (PElem wT
+    (POwn nb (GPField S_head true +[OfTy usizet] (PConcatR (SliceLty (OfTy i32t))
+      (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
       (VariableLength (of_val vi))) +[])))
-    (SliceLty (Bs nb)) (ConstLength 1)) (VariableLength (of_val vk)))).
+    (SliceLty (OfTy (Bs nb))) (ConstLength 1)) (VariableLength (of_val vk)))).
 
   (** The place [( *v)[k].data[i]]: the element [i] of the tail [data] of the pointee of the
       box [( *v)[k]]. *)

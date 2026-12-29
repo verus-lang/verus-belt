@@ -58,7 +58,7 @@ Section slice_patterns.
       before the last one. *)
   Notation Kfirst := (Kidx i32t (ConstLength 0) inhabitant PHole).
   Notation Klast := (Kidx i32t (EndLength 1) inhabitant PHole).
-  Notation Krest := (PConcatR (SliceLty i32t) (PConcatL PHole (SliceLty i32t) (EndLength 1))
+  Notation Krest := (PConcatR (SliceLty (OfTy i32t)) (PConcatL PHole (SliceLty (OfTy i32t)) (EndLength 1))
     (ConstLength 1)).
 
   Lemma read_shr_first ϝ β I (vs: val) :
@@ -249,16 +249,16 @@ Section slice_patterns.
       ([tctx_vplace_shr_split_const]): the left part, of type [[i32]], shared below the shared
       reference ([type_share_place_instr]; a left part at [ConstLength] on the parts of split
       slices, [pctx_rtail]). Its pointer is the address of the referent with the length [2]. *)
-  Notation Kleft := (PConcatL PHole (SliceLty i32t) (ConstLength 2)).
+  Notation Kleft := (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 2)).
 
   Lemma share_shr_left β I (vs: val) :
-    typed_instr [] [β ⊑ₗ []] I +[vs ◁ₗ pctx_plug (PShr β Kleft) (SliceLty i32t)]
-      (skips (lty_num_skips (SliceLty i32t)) (&ˢ (pctx_vptr (PShr β Kleft) vs)))%E
-      (λ v, +[v ◁ᵥ &shr{β} St; vs ◁ₗ pctx_plug (PShr β Kleft) (SliceLty i32t)])
-      (λ post '-[x], post -[(pctx_vloc (PShr β Kleft) (lty_size (SliceLty i32t)) x.1,
+    typed_instr [] [β ⊑ₗ []] I +[vs ◁ₗ pctx_plug (PShr β Kleft) (SliceLty (OfTy i32t))]
+      (skips (lty_num_skips (SliceLty (OfTy i32t))) (&ˢ (pctx_vptr (PShr β Kleft) vs)))%E
+      (λ v, +[v ◁ᵥ &shr{β} St; vs ◁ₗ pctx_plug (PShr β Kleft) (SliceLty (OfTy i32t))])
+      (λ post '-[x], post -[(pctx_vloc (PShr β Kleft) (lty_size (SliceLty (OfTy i32t))) x.1,
         pctx_get (PShr β Kleft) x.1); x]).
   Proof.
-    apply (type_share_place_instr _ _ _ vs (PShr β Kleft) β (SliceLty i32t) St (SliceLty i32t));
+    apply (type_share_place_instr _ _ _ vs (PShr β Kleft) β (SliceLty (OfTy i32t)) St (SliceLty (OfTy i32t)));
       [done|by split|simpl; solve_typing|simpl; solve_typing].
   Qed.
   (** [let x = ( *b)[i]] for [b: Box<[i32]>] (MIR: [x = copy ( *b)[i]]): a copy of an element of

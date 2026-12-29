@@ -12,7 +12,7 @@ Set Default Proof Using "Type".
 (** * Boxes of structs with a slice tail as places
 
 For [struct S { len: usize, data: [i32] }] ([S_ty] of [examples/tstruct.v]), a box
-[b: Box<S>] is the place [b ◁ₗown{0} GStructLty S_head true +[OfTy usize; SliceLty i32]] of its
+[b: Box<S>] is the place [b ◁ₗown{0} GStructLty S_head true +[OfTy usize; SliceLty (OfTy i32)]] of its
 head field and of the slice place of its tail ([tctx_own_to_oplace_gen], [tctx_unfold_oplace_tstruct],
 [tctx_oplace_tstruct_tail_to_slice]; [design_docs/layout-meta-and-slices.md] §13.4). The field [b.len] is the hole of [Klen ld]
 (the place [len_pl b]); the slice place of the tail is split at a runtime index [i]
@@ -46,19 +46,19 @@ Section tstruct_place_example.
       [lh]; the slice steps of the tail (at the hole of [Ktl]): [data[..i]] and [data[i..]]; in [data[i..]],
       [data[i..i+1]] and [data[i+1..]]. *)
   Notation Kd lh K := (GPField S_head true +[lh] K +[]).
-  Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
-  Notation Ks2 vi := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Ks1 vi := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 vi := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
   (** The tail [b.data] of the box. *)
   Notation Ktl := (POwn 0 (Kd (OfTy usizet) (PHole (𝔅:=sliceₛ i32ₛ)))).
   (** The element [b.data[i]], and the field [b.len] whose sibling (the tail) is [ld]. *)
-  Notation Kel lh vi := (POwn 0 (Kd lh (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Kel lh vi := (POwn 0 (Kd lh (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi))))).
   Notation Klen ld := (POwn 0 (GPField S_head true +[] (PHole (𝔅:=intₛ usize)) +[ld])).
   (** The tail split at [i] and [1]. *)
-  Notation Dsplit vi := (ConcatLty (SliceLty i32t)
-    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Dsplit vi := (ConcatLty (SliceLty (OfTy i32t))
+    (ConcatLty (ArrayLty 1 (OfTy i32t)) (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
 
   (** The places [b.len] and [b.data[px]] of the referent of the box [b]. *)
   Notation len_pl b := ((PEVal b) .*{Sₛ} .[S_len_offset]).
@@ -365,8 +365,8 @@ Section tstruct_place_example.
       tyapply (type_endlft _ _ _ _ γ).
       { solve_typing. }
       { apply unblock_tctx_cons_just.
-        apply (unblock_tctx_oplace_shr _ _ _ (Kd (OfTy usizet) (PConcatR (SliceLty i32t)
-          (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+        apply (unblock_tctx_oplace_shr _ _ _ (Kd (OfTy usizet) (PConcatR (SliceLty (OfTy i32t))
+          (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
           (VariableLength (of_val vi)))) i32t).
         apply unblock_tctx_cons_just. apply unblock_tctx_nil. }
       (* fold back; drop b *)

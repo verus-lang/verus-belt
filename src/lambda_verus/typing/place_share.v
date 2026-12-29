@@ -59,7 +59,6 @@ Section shrin.
   Fixpoint lty_shr_bor_ok (E: elctx) (L: llctx) (α: lft) {𝔄} (lt: lty 𝔄) : Prop :=
     match lt with
     | OfTy ty | OfRes ty => elctx_sat E L (ty_outlives_E ty α)
-    | SliceLty ty => elctx_sat E L (ty_outlives_E ty α)
     | ShrLty lt' κ => elctx_sat E L (ty_outlives_E (shr_ty κ (lty_fold lt')) α)
     | UniqLty lt' κ => elctx_sat E L (ty_outlives_E (uniq_ty κ (lty_fold lt')) α) ∧ lty_shr_bor_ok E L α lt'
     (* A compound referent is viewed at the lifetimes of its shared-blocked parts. *)
@@ -71,7 +70,8 @@ Section shrin.
         | +[] => True
         | lt' +:: lts' => lty_shr_bor_ok E L α lt' ∧ go lts'
         end) _ lts
-    | SumLty _ _ _ lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' | OwnPtrLty _ lt' => lty_shr_bor_ok E L α lt'
+    | SumLty _ _ _ lt' | SliceLty lt' | ArrayLty _ lt' | AsSliceLty _ _ lt' | OwnPtrLty _ lt' =>
+        lty_shr_bor_ok E L α lt'
     | UnionLty _ _ lts => foldr and True
         (hcmap (λ _ ol, match ol with Some lt' => lty_shr_bor_ok E L α lt' | None => True end) lts)
     | ConcatLty l r _ => lty_shr_bor_ok E L α l ∧ lty_shr_bor_ok E L α r
@@ -87,14 +87,14 @@ Section shrin.
   Fixpoint lty_cfacts (α: lft) {𝔄} (lt: lty 𝔄) : iProp Σ :=
     match lt with
     | OfTy ty | OfRes ty => α ⊑ ty_lft ty
-    | SliceLty ty => α ⊑ ty_lft ty
     | ShrLty lt' κ => α ⊑ ty_lft (shr_ty κ (lty_fold lt'))
     | UniqLty lt' κ => α ⊑ ty_lft (uniq_ty κ (lty_fold lt')) ∗ lty_cfacts α lt'
     | ResUniqLty lt' κ => α ⊑ ty_lft (uniq_ty κ (lty_fold lt')) ∗
         match lty_ruleaf lt' with Some false => α ⊑ lty_rlft lt' | _ => True end
     | ShrBlocked _ β => α ⊑ β
     | GStructLty _ _ lts => foldr bi_sep True (hcmap (λ _ lt, lty_cfacts α lt) lts)
-    | SumLty _ _ _ lt | ArrayLty _ lt | AsSliceLty _ _ lt | OwnPtrLty _ lt => lty_cfacts α lt
+    | SumLty _ _ _ lt | SliceLty lt | ArrayLty _ lt | AsSliceLty _ _ lt | OwnPtrLty _ lt =>
+        lty_cfacts α lt
     | UnionLty _ _ lts => foldr bi_sep True
         (hcmap (λ _ ol, match ol with Some lt => lty_cfacts α lt | None => True end) lts)
     | ConcatLty l r _ => lty_cfacts α l ∗ lty_cfacts α r
@@ -167,12 +167,13 @@ Section pctx_share.
       program [skips (lty_num_skips lt) _]): none for a leaf; for a compound place, one for each
       unblocked leaf, shared reference and unique borrow (each element of an array place [ArrayLty n _]
       counts) and resolved leaf, each struct, enum, union and box node, the slice place of an
-      array, and a slice of folded elements (its elements are shared in parallel, one credit pays
-      for the laters of their inheritances) (the time receipt and the later credit of each leaf,
+      array, and for a slice place the steps of one element (its elements are shared in
+      parallel, one credit pays for the laters of their inheritances) (the time receipt and the later credit of each leaf,
       padding and node it lends, [lty_num_receipts]). *)
   Fixpoint lty_scnt {𝔄} (lt: lty 𝔄) : nat :=
     match lt with
-    | OfTy _ | OfRes _ | ShrLty _ _ | UniqLty _ _ | SliceLty _ => 1
+    | OfTy _ | OfRes _ | ShrLty _ _ | UniqLty _ _ => 1
+    | SliceLty lt => lty_scnt lt
     | GStructLty _ _ lts => S (hsum (λ _ lt, lty_scnt lt) lts)
     | SumLty _ _ _ lt | OwnPtrLty _ lt => S (lty_scnt lt)
     | UnionLty _ _ lts => S (hsum (λ _ ol, match ol with Some lt => lty_scnt lt | None => 0 end) lts)
@@ -226,7 +227,8 @@ Section pctx_share.
     | PHole => λ lt ty, lty_sleaf E L α false lt ty lt
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PUniq _ K | POpened _ _ _ K =>
         pctx_vsleaf E L K α
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_vsleaf E L K α
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_vsleaf E L K α
     | PShr _ _ => λ lt ty, ty = lty_fold lt
     | PResUniq _ _ => λ _ _, False
     end.
@@ -259,7 +261,8 @@ Section pctx_share.
     | PHole => lty_sleaf E L α true
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PUniq _ K | POpened _ _ _ K =>
         pctx_sleaf E L K α
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_sleaf E L K α
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_sleaf E L K α
     | PShr _ _ => λ lt ty lt', ty = lty_fold lt ∧ lt' = lt
     | PResUniq _ K => λ lt ty lt', pctx_rsleaf E L K α lt ty ∧ lt' = lt
     end.
@@ -303,7 +306,8 @@ Section pctx_share.
     match K with
     | PHole => λ lt, lty_vslft κ lt
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | POpened _ _ _ K => pctx_vslft K κ
-    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_vslft K κ
+    | PConcatL K _ _ | PConcatR _ K _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K
+    | PSliceAt _ _ _ K => pctx_vslft K κ
     | PUniq κ' K | PResUniq κ' K => pctx_vslft K (κ ⊓ κ')
     | PShr κ' K => λ _, pctx_slft K κ'
     end.
@@ -958,10 +962,10 @@ Section share.
       rest of the context ([shr_pctx_view]). The base address [e] is evaluated first; [R] is
       what its evaluation keeps. The view is given back at once. *)
   Lemma wp_view_sacc {ℭ 𝔅} `{!Sized ℭ} E (K: pctx ℭ 𝔅) `{!PctxSized K} `{!pctx_read K} κ (lt: lty ℭ) (ty: type ℭ)
-      El Ll α m z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ) (r: place_expr) (t b: bool) (Φ: val → iProp Σ) :
+      El Ll α m segs z ζm q d g tid (l: thin_ptr) M (G R: iProp Σ) (r: place_expr) (t b: bool) (Φ: val → iProp Σ) :
     (syn_kind 𝔅 = MKThin → pe_kind r = MKThin) → ↑NllftG ⊆ E → pe_nonval r → pctx_mok K false → Timeless G → pctx_vsleaf El Ll K α lt ty ∨ pctx_vcsleaf El Ll K α lt ty →
     d ≤ M → g ≤ M → ptr_valid_range l (syn_vbsize z) → thin_ptr_aligned l (syn_align 𝔅) →
-    let V := lty_view (pctx_plug K lt) κ m (pctx_pat K (lty_pat lt))
+    let V := lty_view (pctx_plug K lt) κ m segs (pctx_pat K (lty_pat lt))
       (pctx_rfn K z ζm q (lty_rfn lt (pctx_get K z) ζm (pctx_path K q))) d g tid l in
     (G &&{↑NllftG}&&> @[pctx_lft' K κ]) -∗ G -∗ £(view_cred M) -∗ V -∗
     pe_wp false E r (λ l0 _, ⌜l0 = l⌝ ∗ R) -∗
@@ -992,10 +996,10 @@ Section share.
     2: { (* A compound place below no shared reference: shared from the views of its parts. *)
       have ? : PctxNoShr K := HK. have ? : PctxSwf K := conj Hsw Htm.
       rewrite pctx_vslft_noshr // /lty_vslft Hc.
-      iDestruct (view_pctx_valid K κ lt m (lty_pat lt) _ z ζm q d g tid l with "V")
+      iDestruct (view_pctx_valid K κ lt m _ (lty_pat lt) _ z ζm q d g tid l with "V")
         as "[V %Hval]"; [apply sized|solve_lshape|done|].
-      iDestruct (view_pctx_acc K κ lt m (lty_pat lt) _ z ζm q d g tid l G with "Gs V")
-        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
+      iDestruct (view_pctx_acc K κ lt m _ (lty_pat lt) _ z ζm q d g tid l G with "Gs V")
+        as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
       iDestruct (vcleaf_view_shared with "Vh") as "[Vh #Vs0]"; [done| |].
       { rewrite /lty_size. by apply Hval. }
       iAssert (shr_view (pctx_slft K κ ⊓ lty_rlft lt) (lty_fold lt) (pctx_get K z) dh M tid
@@ -1018,7 +1022,7 @@ Section share.
       rewrite pctx_vslft_noshr //.
       inversion Hl'; subst.
       + (* An unblocked leaf, shared at the lifetime of the view. *)
-        iDestruct (view_pctx_acc K κ (OfTy ty) m (lty_pat (OfTy ty)) _ z ζm q d g tid l G with "Gs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & #Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
+        iDestruct (view_pctx_acc K κ (OfTy ty) m _ (lty_pat (OfTy ty)) _ z ζm q d g tid l G with "Gs V") as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & #Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
         iEval (rewrite /= /view_leaf) in "Vh".
         iDestruct "Vh" as (z' ->) "(#Gpt & #Shr)".
         iAssert (shr_view (pctx_slft K κ) ty (pctx_get K z) dh M tid
@@ -1039,8 +1043,8 @@ Section share.
         rename select (lty_shrin _) into Hsh.
         destruct (lty_ofty_case lt0) as [[ty ->]|Hn]; last first.
         { (* A compound place: its view is its shared view. *)
-          iDestruct (view_pctx_acc K κ (ShrBlocked lt0 β) m (lty_pat (ShrBlocked lt0 β)) _ z ζm q
-            d g tid l G with "Gs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
+          iDestruct (view_pctx_acc K κ (ShrBlocked lt0 β) m _ (lty_pat (ShrBlocked lt0 β)) _ z ζm q
+            d g tid l G with "Gs V") as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
           iEval (cbn [lty_view]; rewrite Hn /=) in "Vh". iDestruct "Vh" as "#Vh".
           have Hz : syn_sized ℭ by rename select (Sized ℭ) into Hz'; exact Hz'.
           have He : ∀ 𝔇, ℭ = sliceₛ 𝔇 → syn_sized 𝔇 by intros ? ->; apply syn_sized_slice in Hz.
@@ -1061,8 +1065,8 @@ Section share.
             with "[//] [//] [%] [//] [%] [%] [%]");
             [by right|exact (lty_rfn_lshape _ _ _ _)|lia|right; apply hole_vsame_refl|].
           by rewrite /= Hn /=. }
-        iDestruct (view_pctx_acc K κ (ShrBlocked (OfTy ty) β) m (lty_pat (ShrBlocked (OfTy ty) β)) _ z ζm q
-          d g tid l G with "Gs V") as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
+        iDestruct (view_pctx_acc K κ (ShrBlocked (OfTy ty) β) m _ (lty_pat (ShrBlocked (OfTy ty) β)) _ z ζm q
+          d g tid l G with "Gs V") as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gp & [Cl _])"; [solve_lshape|apply prfn_pmeta_syn_sized, sized|..].
         iEval (rewrite /= /view_leaf) in "Vh".
         iDestruct "Vh" as (z' ->) "(#Gpt & #Shr)".
         iAssert (shr_view (pctx_slft K κ ⊓ β) ty (pctx_get K z) dh M tid
@@ -1087,9 +1091,9 @@ Section share.
       cbn [pctx_plug pctx_pat pctx_rfn pctx_get pctx_lft' pctx_slft pctx_vslft pctx_thin_ptr].
       iDestruct (view_pctx_shr_no_opened with "V") as "[V [%Hno1 %Hno2]]".
       rewrite (pctx_lft'_slft_noshr K1) //.
-      iDestruct (view_pctx_acc K1 κ (ShrLty (pctx_plug K2 lt) κ') m PatLeaf
+      iDestruct (view_pctx_acc K1 κ (ShrLty (pctx_plug K2 lt) κ') m _ PatLeaf
         (inl (PlaceIn (pctx_get K1 z))) z ζm q d g tid l G with "[] V")
-        as (dh gh) "([%Hdh [%Hgh %Hin]] & Vh & #Gp & [Cl _])"; [solve_lshape|by rewrite prfn_pmeta_inl|..].
+        as (dh gh segsh) "([%Hdh [%Hgh [%Hin _]]] & Vh & #Gp & [Cl _])"; [solve_lshape|by rewrite prfn_pmeta_inl|..].
       { iApply (guards_transitive with "Gs"). rewrite (pctx_lft'_slft_noshr K1) //.
         iApply llftl_incl_trans; [by iApply pctx_lft'_incl|]. iApply llftl_intersect_incl_l. }
       set y := pctx_get K1 z. set κh := pctx_slft K1 κ.
@@ -1131,8 +1135,8 @@ Section share.
     - (* A compound place below a nested resolved unique borrow: its view is empty. *)
       have ? : PctxNoShr K1 := pctx_owned_noshr K1 HK1. have ? : PctxSwf K1 := conj Hsw Htm.
       rewrite pctx_plug_app pctx_pat_app pctx_rfn_app.
-      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 lt) κ') m _ _ _ _ _ _ _ _ _ _ with "[] V")
-        as (dh gh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
+      iDestruct (view_pctx_acc K1 κ (ResUniqLty (pctx_plug K2 lt) κ') m _ _ _ _ _ _ _ _ _ _ _ with "[] V")
+        as (dh gh segsh) "(_ & [] & _)"; [solve_lshape|by apply prfn_pmeta_syn_sized|..].
       iApply guards_refl.
   Qed.
 
@@ -1187,7 +1191,7 @@ Section share.
     iMod (lc_fupd_elim_laterN with "£m N") as "(#Incl & #Up & %d' & %g' & %Hle' & V)".
     rewrite lty_pat_plug.
     have ?: pctx_depth K1 d ≤ d by (rewrite pctx_depth_sub; lia).
-    iApply (wp_view_sacc _ K2 κ lt ty E L α 0 z ζm (false :: q0) d' g' tid ly D (fractional.half γh)
+    iApply (wp_view_sacc _ K2 κ lt ty E L α 0 [] z ζm (false :: q0) d' g' tid ly D (fractional.half γh)
       (ptr_bcellb bkh lK ly (prfn_pmeta (pctx_rfn K2 z ζm (false :: q0)
          (lty_rfn lt (pctx_get K2 z) ζm (pctx_path K2 (false :: q0))))) tπh ∗
        vroot_bframe K1 (lty_size lt1) _ x₀ ζm _ tπh _ bkh bs0 d g tid l)%I
@@ -1265,7 +1269,7 @@ Section share.
     rewrite lty_pat_plug.
     iDestruct (lc_weaken (view_cred D) with "£") as "£";
       [rewrite /advance_credits /view_cred; nia|].
-    iApply (wp_view_sacc _ K2 κ lt ty E L α 0 z ζm [] d' g' tid lx D (fractional.half γh)
+    iApply (wp_view_sacc _ K2 κ lt ty E L α 0 [] z ζm [] d' g' tid lx D (fractional.half γh)
       True%I with "Hs H1 £ V [] [-]"); [done|solve_ndisj|done|by eapply (pctx_mok_res_of_wf PHole)|done|lia|lia| |exact Halx|..].
     { have ? : Sized 𝔅 by exact Hs𝔅. rewrite syn_vbsize_sized; [|exact Hs𝔅].
       by rewrite ty_vvalid_sized_syn in Hvrr. }

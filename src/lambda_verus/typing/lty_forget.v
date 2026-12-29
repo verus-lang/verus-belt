@@ -42,7 +42,7 @@ Section lty_forget.
   Proof.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
       𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|
-      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros Hf; try done.
     - apply lty_forget_struct in Hf as [_ Hf]. cbn [lty_pat]. apply pat_tok_struct.
       induction IH as [|𝔅 𝔅l lt lts IHh _ IH']; [constructor|].
@@ -466,23 +466,23 @@ Section lty_forget.
 
   Lemma ltype_obownb_nb {𝔄} (lt: lty 𝔄) : nb_stmt lt.
   Proof.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind';
       iIntros (E bk o iv m p r tπ d g tid l HE Hf Hnc Hp) "#BK H"; try done.
     - (* OfTy *)
-      cbn [ltype_obownb]. iDestruct "H" as (bπ Hb) "H". rewrite leaf_bownb_tok //.
+      cbn [ltype_obowncb]. iDestruct "H" as (bπ Hb) "H". rewrite leaf_bownb_tok //.
       destruct r as [lr|]; [|done]. iDestruct "H" as (x fbs) "(_ & _ & Fz & _)".
       iModIntro. by iApply (bkfrz_nb iv).
     - (* UniqLty *)
-      cbn [ltype_obownb]. destruct r as [?|[[l' r'] ξi]]; [done|].
+      cbn [ltype_obowncb]. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as (tπ') "(C & _)". iModIntro.
       iApply (ptr_bcell_nb iv (uniq_borₛ 𝔄) with "C"); [by right|apply syn_bsize_uniq_bor|apply syn_align_uniq_bor].
     - (* OwnPtrLty *)
-      cbn [ltype_obownb]. destruct r as [?|[[l' bs] r']]; [done|].
+      cbn [ltype_obowncb]. destruct r as [?|[[l' bs] r']]; [done|].
       iDestruct "H" as (tπ') "(C & _)". iModIntro.
       iApply (ptr_bcell_nb iv (boxₛ 𝔄) with "C"); [by left|apply syn_bsize_box|apply syn_align_box].
     - (* GStructLty *)
-      apply lty_forget_struct in Hf as [-> Hf]. cbn [ltype_obownb].
+      apply lty_forget_struct in Hf as [-> Hf]. cbn [ltype_obowncb].
       destruct r as [?|rs]; [done|]. iDestruct "H" as (tπs bs Htπ) "[N Pad]".
       rewrite (hmap_lastb_const (λ _ lt, ltype_obownb bk o false false iv lt m)).
       iMod (fields_nb with "BK N") as (bss Hbss) "Bs";
@@ -504,7 +504,7 @@ Section lty_forget.
       + by apply moved_rd_fill_fields.
       + done.
     - (* SumLty *)
-      destruct Hf as [_ Hf]. cbn [ltype_obownb]. destruct r as [?|s]; [done|].
+      destruct Hf as [_ Hf]. cbn [ltype_obowncb]. destruct r as [?|s]; [done|].
       rewrite /sum_bnodeb. destruct (psum_proj i s) as [r'|] eqn:Hs; [|done].
       iDestruct "H" as (b1 b2 tπ' Htπ) "[R C]".
       iMod (IH with "BK C") as (bp (Hbp & _)) "P";
@@ -514,18 +514,18 @@ Section lty_forget.
       iModIntro. iExists (b1 ++ bp ++ b2). rewrite !bkbytes_app H1 Hbp shift_thin_ptr_assoc_nat. iFrame.
       iPureIntro. rewrite !length_app syn_bsize_enum. split_and!; [lia|apply moved_rd_reads, pb_reads_ok_enum|done].
     - (* ShrLty *)
-      cbn [ltype_obownb]. iDestruct "H" as "[H _]". iDestruct "H" as (bπ Hb) "H".
+      cbn [ltype_obowncb]. iDestruct "H" as "[H _]". iDestruct "H" as (bπ Hb) "H".
       rewrite leaf_bownb_tok //. destruct r as [lr|]; [|done].
       iDestruct "H" as (x fbs) "(_ & _ & Fz & _)". iModIntro. by iApply (bkfrz_nb iv).
     - (* OfRes *)
-      cbn [ltype_obownb]. destruct r as [lr|]; [|done].
+      cbn [ltype_obowncb]. destruct r as [lr|]; [|done].
       iDestruct "H" as (x fbs) "(_ & _ & Fz & _)". iModIntro. by iApply (bkfrz_nb iv).
     - (* ResUniqLty *)
-      cbn [ltype_obownb]. rewrite /res_bnodeb. destruct r as [?|[[l' r'] ξi]]; [done|].
+      cbn [ltype_obowncb]. rewrite /res_bnodeb. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as "(C & _)". iModIntro.
       iApply (ptr_bcell_nb iv (uniq_borₛ 𝔄) with "C"); [by right|apply syn_bsize_uniq_bor|apply syn_align_uniq_bor].
     - (* Moved *)
-      cbn [ltype_obownb]. destruct r as [lr|]; [|done].
+      cbn [ltype_obowncb]. destruct r as [lr|]; [|done].
       iDestruct "H" as (bs fbs) "(_ & _ & [Pt %Hl] & %Hal & _ & %Hrd)". rewrite bkmt_b.
       iModIntro. iExists bs. iFrame. iPureIntro. split_and!; [by rewrite -(ty_bsize_eq ty)|done|].
       by rewrite -(ty_align_eq ty).
@@ -533,7 +533,7 @@ Section lty_forget.
       have Hf' := proj1 (lty_forget_union UL tyl ults) Hf.
       have Hx : union_excl UL 𝔄l (ults_excl ults) = [].
       { by rewrite -(lty_excl_union UL tyl) (lty_excl_forget _ Hf). }
-      cbn [ltype_obownb]. rewrite /union_cnode. destruct r as [?|[rc rs]]; [done|].
+      cbn [ltype_obowncb]. rewrite /union_cnode. destruct r as [?|[rc rs]]; [done|].
       change (hmap (G:=λ 𝔅, option (ucfun 𝔅)) (λ _ ol, match ol with
         | Some lt => Some (λ bk', ltype_obownb bk' o false false false lt m) | None => None end) ults)
         with (ults_bcs o false m ults).
@@ -567,10 +567,10 @@ Section lty_forget.
       iModIntro. iExists bs. iFrame "B". iPureIntro. split_and!; [|apply moved_rd_reads, pb_reads_ok_union|done].
       by rewrite length_fmap in Hlen; rewrite Hlen syn_bsize_union.
     - (* OpenedLty *)
-      cbn [ltype_obownb]. rewrite /opened_bnode. destruct p as [| | | | | | |κo' κl' p']; try done.
+      cbn [ltype_obowncb]. rewrite /opened_bnode. destruct p as [| | | | | | |κo' κl' p']; try done.
       iDestruct "H" as "[_ H]". by iMod (IHo with "BK H") as "$".
     - (* SumAnyLty *)
-      have {}Hf := proj1 (lty_forget_sumany ELs ltss) Hf. cbn [ltype_obownb]. rewrite /sum_any_bnodeb.
+      have {}Hf := proj1 (lty_forget_sumany ELs ltss) Hf. cbn [ltype_obowncb]. rewrite /sum_any_bnodeb.
       destruct r as [?|s]; [done|]. destruct (to_xsum s) as [j r'].
       iDestruct "H" as (b1 b2 tπ' Htπ) "(R & C)". rewrite hmap_hlookup.
       iDestruct "C" as "[_ C]". destruct (Hf j) as [_ Hfj].
@@ -582,7 +582,7 @@ Section lty_forget.
       iModIntro. iExists (b1 ++ bp ++ b2). rewrite !bkbytes_app H1 Hbp shift_thin_ptr_assoc_nat. iFrame.
       iPureIntro. rewrite !length_app syn_bsize_enum. split_and!; [lia|apply moved_rd_reads, pb_reads_ok_enum|done].
     - (* MaybeMoved *)
-      cbn [ltype_obownb]. iDestruct "H" as (b) "[_ H]". destruct b.
+      cbn [ltype_obowncb]. iDestruct "H" as (b) "[_ H]". destruct b.
       + iDestruct "H" as (bπ Hb) "H". rewrite leaf_bownb_tok //.
         destruct r as [lr|]; [|done]. iDestruct "H" as (x fbs) "(_ & _ & Fz & _)".
         iModIntro. by iApply (bkfrz_nb iv).
@@ -721,23 +721,23 @@ Section lty_forget.
     revert iv r l.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
       𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|
-      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros iv r l Hfg Hrok; cbn [lty_forget] in Hfg; try done.
     - (* OfTy *)
-      cbn [ltype_own_ogcp lty_pat]. rewrite /leaf_own /leaf_owned_s /leaf_owned.
+      cbn [ltype_own_cogcp lty_pat]. rewrite /leaf_own /leaf_owned_s /leaf_owned.
       destruct r as [lr|]; [|by iIntros "_ []"]. iIntros "O (%x & _ & B & _)".
       by iApply (cbytes_fg with "O B").
     - (* UniqLty *)
-      cbn [ltype_own_ogcp lty_pat]. rewrite /uniq_node.
+      cbn [ltype_own_cogcp lty_pat]. rewrite /uniq_node.
       destruct r as [|[[l' r'] ξi]]; [by iIntros "_ []"|]. iIntros "$ [Pt _] !>".
       by iApply (ptr_vcell_fg_uniq with "Pt").
     - (* OwnPtrLty *)
-      cbn [ltype_own_ogcp lty_pat]. rewrite /own_node.
+      cbn [ltype_own_cogcp lty_pat]. rewrite /own_node.
       destruct r as [|[[l' bs] r']]; [by iIntros "_ []"|]. iIntros "$ [Pt _] !>".
       by iApply (ptr_vcell_fg_box with "Pt").
     - (* GStructLty *)
       apply (lty_forget_struct Lay u lts) in Hfg as (-> & Hfg).
-      cbn [ltype_own_ogcp lty_pat pat_struct]. rewrite /struct_node.
+      cbn [ltype_own_cogcp lty_pat pat_struct]. rewrite /struct_node.
       destruct r as [|rs]; [by iIntros "_ []"|].
       apply lty_rok_struct in Hrok. cbn [pat_struct lty_pat] in Hrok.
       iIntros "O [F [Pad %Hal]]".
@@ -750,7 +750,7 @@ Section lty_forget.
         apply pbrel_struct_fill; [by apply (ltys_forget_sized lts)|done|apply Hys].
     - (* SumLty *)
       destruct Hfg as [Hs Hfg]. have ? : Sized (𝔄l !!ₗ i) := lty_sized_Sized lt Hs.
-      cbn [ltype_own_ogcp lty_pat pat_sum]. rewrite /sum_node.
+      cbn [ltype_own_cogcp lty_pat pat_sum]. rewrite /sum_node.
       destruct r as [|s]; [by iIntros "_ []"|]. cbn [lty_rok] in Hrok.
       destruct (psum_proj i s) as [r'|] eqn:Hps; [|by iIntros "_ []"].
       iIntros "O [Rest C]".
@@ -765,19 +765,19 @@ Section lty_forget.
         exists (pinj i y : ~~ (enumₛ EL 𝔄l)), ((inr <$> b1) ++ fp ++ (inr <$> b2)). intros π.
         rewrite /= psum_map1_pinj. by apply pbrel_enum_fill.
     - (* ShrLty *)
-      cbn [ltype_own_ogcp lty_pat]. rewrite /leaf_own /leaf_owned_s /leaf_owned.
+      cbn [ltype_own_cogcp lty_pat]. rewrite /leaf_own /leaf_owned_s /leaf_owned.
       destruct r as [lr|]; [|by iIntros "_ [[] _]"]. iIntros "O [(%x & _ & B & _) _]".
       by iApply (cbytes_fg with "O B").
     - (* OfRes *)
-      cbn [ltype_own_ogcp lty_pat]. rewrite /res_leaf.
+      cbn [ltype_own_cogcp lty_pat]. rewrite /res_leaf.
       destruct r as [lr|]; [|by iIntros "_ []"]. iIntros "O (%x & _ & B & _)".
       by iApply (cbytes_fg with "O B").
     - (* ResUniqLty *)
-      cbn [ltype_own_ogcp lty_pat]. rewrite /res_node.
+      cbn [ltype_own_cogcp lty_pat]. rewrite /res_node.
       destruct r as [|[[l' r'] ξi]]; [by iIntros "_ []"|]. iIntros "$ [Pt _] !>".
       by iApply (ptr_vcell_fg_uniq with "Pt").
     - (* Moved *)
-      cbn [ltype_own_ogcp lty_pat]. rewrite /moved_leaf.
+      cbn [ltype_own_cogcp lty_pat]. rewrite /moved_leaf.
       destruct Hrok as [x ->]. iIntros "$ ((%bs & Pt & %Hl & %Hrd) & %Hal & %Hs & %Hw) !>".
       destruct Hw as [fbs Hw]. iSplitL "Pt"; [iExists bs; iFrame; by rewrite -(ty_bsize_eq ty)|].
       iSplit; [by rewrite -(ty_align_eq ty)|]. iPureIntro. by exists x, fbs.
@@ -786,7 +786,7 @@ Section lty_forget.
       have Hf' := proj1 (lty_forget_union UL tyl ults) Hfg.
       have Hx : union_excl UL 𝔄l (ults_excl ults) = [].
       { by rewrite -(lty_excl_union UL tyl) (lty_excl_forget (UnionLty UL tyl ults) Hfg). }
-      cbn [ltype_own_ogcp]. rewrite /union_onode /union_cnode.
+      cbn [ltype_own_cogcp]. rewrite /union_onode /union_cnode.
       destruct r as [?|[rc rs]]; [by iIntros "_ (%tπ & [])"|].
       change (hmap (G:=λ 𝔅, option (ucfun 𝔅)) (λ _ ol, match ol with
         | Some lt => Some (λ bk', ltype_obownb bk' o false false false lt m) | None => None end) ults)
@@ -880,7 +880,7 @@ Section lty_forget.
         * done.
         * apply uentries_intro. intros j y. by rewrite /= plookup_pmap pnone_lookup.
     - (* OpenedLty *)
-      cbn [ltype_own_ogcp lty_pat]. rewrite /opened_node. cbn [lty_rok pat_opened] in Hrok.
+      cbn [ltype_own_cogcp lty_pat]. rewrite /opened_node. cbn [lty_rok pat_opened] in Hrok.
       iIntros "O [_ C]". by iApply (IHo with "O C").
     - (* SumAnyLty: the payload of the variant *)
       rewrite foldr_and_hcmap HForall_hlookup_iff in Hfg.
@@ -990,7 +990,7 @@ Section lty_forget.
   Proof.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
       𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|
-      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm] using lty_ind';
+      𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros bk o iv m r tπ d g tid l Hfg Hrok; cbn [lty_forget] in Hfg; try done.
     - (* OfTy *)
       destruct Hrok as [x0 ->]. iIntros "(%bπ & %Ht & H)".
@@ -1026,7 +1026,7 @@ Section lty_forget.
     - (* SumLty *)
       destruct Hfg as [Hs Hfg]. have ? : Sized (𝔄l !!ₗ i) := lty_sized_Sized lt Hs.
       destruct r as [|s]; [by iIntros "[]"|]. cbn [lty_rok] in Hrok.
-      iEval (cbn [ltype_obownb]; rewrite /sum_bnodeb).
+      iEval (cbn [ltype_obowncb]; rewrite /sum_bnodeb).
       destruct (psum_proj i s) as [r'|] eqn:Hps; [|by iIntros "[]"].
       iIntros "(%b1 & %b2 & %tπ' & %Htπ & R & C)". rewrite enum_rest_atb_eq.
       iDestruct "R" as "(_ & _ & %Hr & _)".
@@ -1060,7 +1060,7 @@ Section lty_forget.
       intros n π. by rewrite prfn_bmask_inl.
     - (* UnionLty: the bytes of the valid fields and the stored bytes elsewhere *)
       have Hf := proj1 (lty_forget_union UL tyl ults) Hfg.
-      cbn [ltype_obownb]. destruct r as [?|[rc rs]]; [by iIntros "[]"|]. rewrite /union_cnode.
+      cbn [ltype_obowncb]. destruct r as [?|[rc rs]]; [by iIntros "[]"|]. rewrite /union_cnode.
       change (hmap (G:=λ 𝔅, option (ucfun 𝔅)) (λ _ ol, match ol with
         | Some lt => Some (λ bk', ltype_obownb bk' o false false false lt m) | None => None end) ults)
         with (ults_bcs o false m ults).

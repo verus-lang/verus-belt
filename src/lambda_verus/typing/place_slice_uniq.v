@@ -2,7 +2,7 @@
 
 A unique borrow of an array [&uniq [T; n]] is indexed through the slice place of its
 referent: the referent [OfTy (array_ty n ty)] is unfolded into
-[AsSliceLty n ty (SliceLty ty)] below the borrow ([type_unfold_vplace_asslice_instr]; the
+[AsSliceLty n ty (SliceLty (OfTy ty))] below the borrow ([type_unfold_vplace_asslice_instr]; the
 body of the borrow is switched, [cpd_unfold_uniq], as for a struct), and the slice place is
 split and its parts converted as for owned places, below the borrow (the split/join/sub-array
 rules [type_vplace_asslice_*_instr] of [place_proj_cases.v], at the hole of any [K] whose
@@ -27,22 +27,22 @@ Section uniq_slice.
   (** ** Refinements *)
 
   Lemma lty_rfn_asslice_slice {𝔄} n `{!ArrayLen n} (ty: type 𝔄) (y: ~~(arrayₛ n 𝔄)) ζm q :
-    lty_rfn (AsSliceLty n ty (SliceLty ty)) y ζm q = prfn_fields_in (array_lay n 𝔄) y.
+    lty_rfn (AsSliceLty n ty (SliceLty (OfTy ty))) y ζm q = prfn_fields_in (array_lay n 𝔄) y.
   Proof.
-    rewrite /= /prfn_fields_in. f_equal.
+    rewrite /= ?imap_place_in /prfn_fields_in. f_equal.
     etrans; [|apply (parray_set_to_list n (pmap (λ _ x, inl (PlaceIn x)) y))].
     f_equal. by rewrite parray_to_list_pmap.
   Qed.
 
   (** The slice places of folded elements have the refinement of [SliceLty]. *)
   Lemma lty_rfn_concat_slice {𝔄} (ty: type 𝔄) px ys ζm q :
-    lty_rfn (ConcatLty (SliceLty ty) (SliceLty ty) px) ys ζm q = lty_rfn (SliceLty ty) ys ζm q.
-  Proof. rewrite /= -fmap_app take_drop //. Qed.
+    lty_rfn (ConcatLty (SliceLty (OfTy ty)) (SliceLty (OfTy ty)) px) ys ζm q = lty_rfn (SliceLty (OfTy ty)) ys ζm q.
+  Proof. rewrite /= !imap_place_in -fmap_app take_drop //. Qed.
 
   Lemma lty_rfn_array_ofty {𝔄} (ty: type 𝔄) k ys ζm q :
-    lty_rfn (ArrayLty k (OfTy ty)) ys ζm q = lty_rfn (SliceLty ty) ys ζm q.
+    lty_rfn (ArrayLty k (OfTy ty)) ys ζm q = lty_rfn (SliceLty (OfTy ty)) ys ζm q.
   Proof.
-    rewrite /= (imap_ext _ (const (λ x, inl (PlaceIn x)))) // imap_const -fmap_app take_drop //.
+    rewrite /= !imap_place_in -fmap_app take_drop //.
   Qed.
 
   Lemma pat_blk_array_ofty {𝔄} (ty: type 𝔄) k : pat_blk_lfts (lty_pat (ArrayLty k (OfTy ty))) = [].
@@ -52,12 +52,37 @@ Section uniq_slice.
 
   (** As [vplace_conv] (the value does not change; the hole at its backend [bkh]; a token for
       [pctx_ulft K lt] only), consuming the facts [Q] of a context [T], under the precondition
-      [P] (on the value of the hole and the context), and learning the fact [R]. *)
-  Definition vplace_conv_gen {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
-      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
+      [P] (on the value of the hole, the blocking map and the context), and learning the fact
+      [R]. *)
+  (** The same with a new blocking map [F y ζm] for the new place ([y] the value of the hole):
+      the new refinement of the hole is taken at it. *)
+  Definition vplace_conv_genmF {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: ~~𝔅 → blk_map → blk_map)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
     hole_xok K lt lt' ∧ (lty_hok K lt' →
-    ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) xl →
-      Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D → (pctx_vfat K → bkh = []) →
+    ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
+      Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
+      ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
+    ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ time_ctx -∗ bk_wf bkh -∗
+      (G &&{↑NllftG}&&> @[pctx_ulft K lt]) -∗ G -∗
+      ⧖D -∗ £(D + 1) -∗ ⧗(D + 2) -∗
+      hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt (pctx_kind K (Owned 0) x) (lty_pat lt)
+        (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) tπh dh gh tid lh ={E}=∗
+      ⌜R⌝ ∗ ∃ ζl' (q: Qp) tπh',
+        ⟨π, sem_pmeta (prfn_den (lty_rfn lt' (pctx_get K x) (F (pctx_get K x) ζm) (pctx_vpath K)) π) =
+          sem_pmeta (prfn_den (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) π)⟩ ∗
+        ⌜∀ ζl, prfn_rsv (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) ζl →
+          prfn_rsv (lty_rfn lt' (pctx_get K x) (F (pctx_get K x) ζm) (pctx_vpath K)) (ζl ++ ζl')⌝ ∗
+        ⌜hole_ok K (pctx_kind K (Owned 0) x) None (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K))
+          (lty_rfn lt' (pctx_get K x) (F (pctx_get K x) ζm) (pctx_vpath K)) tπh tπh'⌝ ∗
+        q:+[ζl'] ∗ (q:+[ζl'] ={E}=∗
+          hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt' (pctx_kind K (Owned 0) x) (lty_pat lt')
+            (lty_rfn lt' (pctx_get K x) (F (pctx_get K x) ζm) (pctx_vpath K)) tπh' dh gh tid lh ∗ G)).
+
+  Definition vplace_conv_genm {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
+    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
+      Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
     ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ time_ctx -∗ bk_wf bkh -∗
       (G &&{↑NllftG}&&> @[pctx_ulft K lt]) -∗ G -∗
@@ -75,8 +100,371 @@ Section uniq_slice.
           hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt' (pctx_kind K (Owned 0) x) (lty_pat lt')
             (lty_rfn lt' (pctx_get K x) ζm (pctx_vpath K)) tπh' dh gh tid lh ∗ G)).
 
+  (** The same with a precondition [P] on the value of the hole and the context. *)
+  Definition vplace_conv_gen {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
+    vplace_conv_genm K lt lt' Q (λ y _ xl, P y xl) R.
+
+  (** The refinement of a place does not depend on the entries of the blocking map at the
+      paths below the hole of [K]. *)
+  Lemma pctx_vrfn_blk_irrel {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} x ζm ζm' r :
+    (∀ t, (∀ s, t ≠ s ++ pctx_vpath K) → blk_lookup_opt ζm t = blk_lookup_opt ζm' t) →
+    pctx_vrfn K x ζm r = pctx_vrfn K x ζm' r.
+  Proof.
+    rename select (PctxVRoot K) into HK. intros Hm.
+    destruct K; try (exfalso; exact HK); simpl in Hm |- *; try done;
+      (rewrite (pctx_rfn_blk_irrel _ _ ζm ζm'); [done|]); intros t; rewrite app_nil_r; apply Hm.
+  Qed.
+
+  (** As [type_change_vplace_instr], with a context [T] consumed and a context [T']
+      produced, and a new blocking map [F y ζm] ([y] the value of the hole) that agrees with the
+      old one outside the paths below the hole. *)
+  (** The same with an existential parameter [w] of the conversion (e.g. fresh prophecy variables):
+      the new blocking map is [F w y ζm], the conversion gives the fact [S w y ζm] and, with the new
+      hole, the observation [Φ w y ζm]; the conversion also gets a token of a lifetime [κx] (e.g.
+      the lifetime of a type whose values it shares). *)
+  Definition vplace_conv_genmW {𝔅 𝔄 ℭl W} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: W → ~~𝔅 → blk_map → blk_map)
+      (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (κx: lft) : Prop :=
+    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
+      Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
+      ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
+    ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ time_ctx -∗ bk_wf bkh -∗
+      (G &&{↑NllftG}&&> @[pctx_ulft K lt ⊓ κx]) -∗ G -∗
+      ⧖D -∗ £(D + 1) -∗ ⧗(D + 2) -∗
+      hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt (pctx_kind K (Owned 0) x) (lty_pat lt)
+        (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) tπh dh gh tid lh ={E}=∗
+      ⌜R⌝ ∗ ∃ w ζl' (q: Qp) tπh', ⌜S w (pctx_get K x) ζm⌝ ∗
+        ⟨π, sem_pmeta (prfn_den (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) π) =
+          sem_pmeta (prfn_den (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) π)⟩ ∗
+        ⌜∀ ζl, prfn_rsv (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) ζl →
+          prfn_rsv (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) (ζl ++ ζl')⌝ ∗
+        ⌜hole_ok K (pctx_kind K (Owned 0) x) None (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K))
+          (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) tπh tπh'⌝ ∗
+        q:+[ζl'] ∗ (q:+[ζl'] ={E}=∗
+          hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt' (pctx_kind K (Owned 0) x) (lty_pat lt')
+            (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) tπh' dh gh tid lh ∗ G ∗ ⟨π, Φ w (pctx_get K x) ζm π⟩)).
+
+  (** The same, where the conversion also gets the relation of the blocked lifetimes of the new
+      place to those of the old one and to the enclosing unique borrows ([pat_mix], from
+      [lty_blk_ok]): a new place may block a new lifetime included in theirs. *)
+  Definition vplace_conv_genmWI {𝔅 𝔄 ℭl W} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: W → ~~𝔅 → blk_map → blk_map)
+      (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (κx: lft) : Prop :=
+    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
+      Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
+      ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
+    ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ pat_mix (pctx_ulfts K) (lty_pat lt) (lty_pat lt') -∗
+      time_ctx -∗ bk_wf bkh -∗
+      (G &&{↑NllftG}&&> @[pctx_ulft K lt ⊓ κx]) -∗ G -∗
+      ⧖D -∗ £(D + 1) -∗ ⧗(D + 2) -∗
+      hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt (pctx_kind K (Owned 0) x) (lty_pat lt)
+        (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) tπh dh gh tid lh ={E}=∗
+      ⌜R⌝ ∗ ∃ w ζl' (q: Qp) tπh', ⌜S w (pctx_get K x) ζm⌝ ∗
+        ⟨π, sem_pmeta (prfn_den (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) π) =
+          sem_pmeta (prfn_den (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) π)⟩ ∗
+        ⌜∀ ζl, prfn_rsv (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) ζl →
+          prfn_rsv (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) (ζl ++ ζl')⌝ ∗
+        ⌜hole_ok K (pctx_kind K (Owned 0) x) None (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K))
+          (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) tπh tπh'⌝ ∗
+        q:+[ζl'] ∗ (q:+[ζl'] ={E}=∗
+          hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt' (pctx_kind K (Owned 0) x) (lty_pat lt')
+            (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) tπh' dh gh tid lh ∗ G ∗ ⟨π, Φ w (pctx_get K x) ζm π⟩)).
+
+  Lemma vplace_conv_genmW_WI {𝔅 𝔄 ℭl W} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: W → ~~𝔅 → blk_map → blk_map)
+      (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (κx: lft) :
+    vplace_conv_genmW K lt lt' F S Φ Q P R κx → vplace_conv_genmWI K lt lt' F S Φ Q P R κx.
+  Proof.
+    intros [Hx Hc]. split; [done|].
+    iIntros (Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ??? Hvl) "LFT PROPH UNIQ _".
+    iApply (Hc Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP with "LFT PROPH UNIQ"); done.
+  Qed.
+
+  (** The same, where the conversion also gets a persistent fact [Pp] of the lifetime context
+      (e.g. the inclusion of a lifetime in the lifetime of a type, from [ty_outlives_E], for a
+      share inside the conversion). *)
+  Definition vplace_conv_genmWIP {𝔅 𝔄 ℭl W} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: W → ~~𝔅 → blk_map → blk_map)
+      (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (κx: lft)
+      (Pp: iProp Σ) : Prop :=
+    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
+      Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
+      ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
+    ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ pat_mix (pctx_ulfts K) (lty_pat lt) (lty_pat lt') -∗
+      □ Pp -∗ time_ctx -∗ bk_wf bkh -∗
+      (G &&{↑NllftG}&&> @[pctx_ulft K lt ⊓ κx]) -∗ G -∗
+      ⧖D -∗ £(D + 1) -∗ ⧗(D + 2) -∗
+      hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt (pctx_kind K (Owned 0) x) (lty_pat lt)
+        (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) tπh dh gh tid lh ={E}=∗
+      ⌜R⌝ ∗ ∃ w ζl' (q: Qp) tπh', ⌜S w (pctx_get K x) ζm⌝ ∗
+        ⟨π, sem_pmeta (prfn_den (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) π) =
+          sem_pmeta (prfn_den (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) π)⟩ ∗
+        ⌜∀ ζl, prfn_rsv (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) ζl →
+          prfn_rsv (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) (ζl ++ ζl')⌝ ∗
+        ⌜hole_ok K (pctx_kind K (Owned 0) x) None (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K))
+          (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) tπh tπh'⌝ ∗
+        q:+[ζl'] ∗ (q:+[ζl'] ={E}=∗
+          hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt' (pctx_kind K (Owned 0) x) (lty_pat lt')
+            (lty_rfn lt' (pctx_get K x) (F w (pctx_get K x) ζm) (pctx_vpath K)) tπh' dh gh tid lh ∗ G ∗ ⟨π, Φ w (pctx_get K x) ζm π⟩)).
+
+  Lemma vplace_conv_genmWI_WIP {𝔅 𝔄 ℭl W} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: W → ~~𝔅 → blk_map → blk_map)
+      (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (κx: lft) Pp :
+    vplace_conv_genmWI K lt lt' F S Φ Q P R κx → vplace_conv_genmWIP K lt lt' F S Φ Q P R κx Pp.
+  Proof.
+    intros [Hx Hc]. split; [done|].
+    iIntros (Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ??? Hvl) "LFT PROPH UNIQ Mix _".
+    iApply (Hc Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP with "LFT PROPH UNIQ Mix"); done.
+  Qed.
+
+  Lemma vplace_ghost_change_genmWIP {𝔅 𝔄 ℭl ℭl' W} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
+      `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
+      (F: W → ~~𝔅 → blk_map → blk_map)
+      (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (c: nat) (κx: lft)
+      (Pp: iProp Σ) :
+    (⊢ llctx_interp L -∗ elctx_interp E -∗ □ Pp) →
+    lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κx →
+    lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt →
+    lty_num_receipts lt' (pctx_vne K) (pctx_vnmm K) ≤ lty_num_receipts lt (pctx_vne K) (pctx_vnmm K) + c →
+    lty_blk_ok E L K lt lt' →
+    pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
+    (∀ w y ζm t, (∀ s, t ≠ s ++ pctx_vpath K) → blk_lookup_opt (F w y ζm) t = blk_lookup_opt ζm t) →
+    (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
+    vplace_conv_genmWIP K lt lt' F S Φ Q P R κx Pp →
+    (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
+    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' (c + 2)
+      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) x.2 xl ∧
+        (Q xl → ∀ w, S w (pctx_get K x.1) x.2 → Φ w (pctx_get K x.1) x.2 π →
+          post ((x.1, F w (pctx_get K x.1) x.2) -:: f) mask π)).
+  Proof.
+    intros HPp Alv0 Alvx Hf Hsz Hnrc Hp Hh Hto HF HQ [Hxo Hconv] HT' tid post mask x xl D v Hpv.
+    have Alv := lctx_lft_alive_intersect _ _ _ _ Alv0 Alvx.
+    iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L ⧗ T TT #Obs".
+    iDestruct (pkg_split c 2 with "⧗") as "[⧗c ⧗]".
+    iDestruct (HQ with "TT") as %Hq. have {}Hto := Hto xl Hq.
+    iMod (proph_obs_sat with "PROPH Obs") as %[π0 [HP _]]; [solve_ndisj|].
+    destruct x as [x₀ ζm]. simpl in HP.
+    iDestruct (vplace_at_plug with "T") as (Hwf) "(#⧖ & ⧗p & Own)". have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
+    have Hs : lty_hok K lt' by apply lty_hok_hole_of_wf, Hto, lty_wf_plug.
+    have Hok : lty_pmok lt by apply (lty_pmok_of_wf K lt Hwf).
+    have Hok' : lty_pmok lt' by apply (lty_pmok_of_wf_to K lt lt' Hwf Hto).
+    iDestruct (pkg_split 1 1 with "⧗") as "[⧗1 ⧗]". rewrite Nat.mul_1_l.
+    iMod (pkg_credits with "TIME ⧗1 ⧖") as "[£ _]"; [solve_ndisj|].
+    iDestruct (Alv with "LCNT L E") as "#Alv".
+    iDestruct (HPp with "L E") as "#Pp".
+    iAssert (pat_mix (pctx_ulfts K) (lty_pat lt) (lty_pat lt'))%I as "#Mix".
+    { iApply (pat_mix_of_blk_ok with "L E"); [apply pctx_no_shr_holds|done]. }
+    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
+      "(H1 & H2 & #Ghalf & #Hux & #Halfback)"; [solve_ndisj|].
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
+    { iApply (guards_transitive with "Hux"). iApply llftl_intersect_incl_l. }
+    iDestruct (lc_weaken (pctx_vacc_cred K D + (D + 1)) with "£") as "[£a £c]";
+      [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
+    iMod (vroot_bacc_gen K lt with "LFT PROPH UNIQ Hu H1 £a Own")
+      as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & (%Hvf & _ & #Wf) & H & P & #UI & Cl)";
+      [solve_hnsl|done|solve_ndisj|by apply lty_rfn_pmeta|solve_lshape|].
+    destruct Hdh as (Hdh & Hgh & Hin).
+    iDestruct (cumulative_time_receipt_mono (D + 2) with "⧗") as "⧗"; [lia|].
+    iDestruct (pctx_vbptrs_hvalid with "P") as %Hhv.
+    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_ulft K lt ⊓ κx])%I as "#Hul".
+    { iApply (guards_transitive with "Hux"). iApply llftl_incl_glb.
+      - iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|by iApply pctx_ulft_uincl].
+      - iApply llftl_intersect_incl_r. }
+    iMod (Hconv Hs xl x₀ ζm dh gh D tid _ tπh bkh (fractional.half γh) with "LFT PROPH UNIQ Mix Pp TIME Wf Hul H2 ⧖ £c ⧗ H")
+      as "[%HR (%w & %ζl' & %q & %tπh' & %HS & #Hsm & %Hrsv & %Hhok & toks & VS)]"; [done|done|solve_ndisj|lia|lia|done|exact Hhv|].
+    set ζm' := F w (pctx_get K x₀) ζm.
+    iMod ("Cl" $! lt' (lty_rfn lt' (pctx_get K x₀) ζm' (pctx_vpath K)) dh gh D ζl' q
+      (fractional.half γh ∗ ⟨π, Φ w (pctx_get K x₀) ζm π⟩)%I None tπh' with "[//] [//] [//] [//] [%] [%] [//] [%] [//] [//] Hsm [] ⧖ G' P toks VS")
+      as "(Own & H1 & H2 & #ObΦ)".
+    { by rewrite !lty_rfn_pmeta. }
+    { apply lty_rok_rfn. }
+    { lia. }
+    { by iRight. }
+    iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
+    iModIntro. iExists (x₀, ζm'), f. iFrame "L". iSplitR "Obs"; last first.
+    { iSplitR; [by iApply HT'|]. iCombine "Obs ObΦ" as "O". iApply (proph_obs_impl with "O")=> π [[_ Hπ] HΦ].
+      by apply Hπ. }
+    iApply vplace_at_plug. iSplit; [iPureIntro; by apply (lty_wf_plug_to K lt lt' Hto Hf Hwf)|].
+    iFrame "⧖". iSplitR "Own"; last first.
+    { rewrite (pctx_vrfn_blk_irrel K x₀ ζm' ζm); [iExact "Own"|]. intros t Ht. by apply HF. }
+    (* The receipts of the new place: those of the old one and [c] minted from the packages. *)
+    iDestruct (cumulative_time_receipt_mono c with "⧗c") as "⧗c"; [nia|].
+    iDestruct (cumulative_time_receipt_sep with "[$⧗p $⧗c]") as "⧗n".
+    iApply (cumulative_time_receipt_mono with "⧗n"). rewrite !lty_vnrc_plug. lia.
+  Qed.
+
+  Lemma vplace_ghost_change_genmWI {𝔅 𝔄 ℭl ℭl' W} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
+      `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
+      (F: W → ~~𝔅 → blk_map → blk_map)
+      (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (c: nat) (κx: lft) :
+    lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κx →
+    lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt →
+    lty_num_receipts lt' (pctx_vne K) (pctx_vnmm K) ≤ lty_num_receipts lt (pctx_vne K) (pctx_vnmm K) + c →
+    lty_blk_ok E L K lt lt' →
+    pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
+    (∀ w y ζm t, (∀ s, t ≠ s ++ pctx_vpath K) → blk_lookup_opt (F w y ζm) t = blk_lookup_opt ζm t) →
+    (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
+    vplace_conv_genmWI K lt lt' F S Φ Q P R κx →
+    (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
+    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' (c + 2)
+      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) x.2 xl ∧
+        (Q xl → ∀ w, S w (pctx_get K x.1) x.2 → Φ w (pctx_get K x.1) x.2 π →
+          post ((x.1, F w (pctx_get K x.1) x.2) -:: f) mask π)).
+  Proof.
+    intros Alv0 Alvx Hf Hsz Hnrc Hp Hh Hto HF HQ Hc HT'.
+    apply (vplace_ghost_change_genmWIP E L p K lt lt' T T' f F S Φ Q P R c κx True%I); try done.
+    - by iIntros "_ _ !>".
+    - by apply vplace_conv_genmWI_WIP.
+  Qed.
+
+  Lemma vplace_ghost_change_genmW {𝔅 𝔄 ℭl ℭl' W} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
+      `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
+      (F: W → ~~𝔅 → blk_map → blk_map)
+      (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (c: nat) (κx: lft) :
+    lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κx →
+    lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt →
+    lty_num_receipts lt' (pctx_vne K) (pctx_vnmm K) ≤ lty_num_receipts lt (pctx_vne K) (pctx_vnmm K) + c →
+    lty_blk_ok E L K lt lt' →
+    pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
+    (∀ w y ζm t, (∀ s, t ≠ s ++ pctx_vpath K) → blk_lookup_opt (F w y ζm) t = blk_lookup_opt ζm t) →
+    (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
+    vplace_conv_genmW K lt lt' F S Φ Q P R κx →
+    (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
+    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' (c + 2)
+      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) x.2 xl ∧
+        (Q xl → ∀ w, S w (pctx_get K x.1) x.2 → Φ w (pctx_get K x.1) x.2 π →
+          post ((x.1, F w (pctx_get K x.1) x.2) -:: f) mask π)).
+  Proof.
+    intros Alv0 Alvx Hf Hsz Hnrc Hp Hh Hto HF HQ Hc HT'.
+    exact (vplace_ghost_change_genmWI E L p K lt lt' T T' f F S Φ Q P R c κx Alv0 Alvx Hf Hsz Hnrc Hp Hh
+      Hto HF HQ (vplace_conv_genmW_WI K lt lt' F S Φ Q P R κx Hc) HT').
+  Qed.
+
+  (** The same as [vplace_conv_genmF], where the conversion also gets the relation of the
+      blocked lifetimes ([pat_mix]), as in [vplace_conv_genmWI]. *)
+  Definition vplace_conv_genmFI {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: ~~𝔅 → blk_map → blk_map)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
+    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
+      Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
+      ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
+    ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ pat_mix (pctx_ulfts K) (lty_pat lt) (lty_pat lt') -∗
+      time_ctx -∗ bk_wf bkh -∗
+      (G &&{↑NllftG}&&> @[pctx_ulft K lt]) -∗ G -∗
+      ⧖D -∗ £(D + 1) -∗ ⧗(D + 2) -∗
+      hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt (pctx_kind K (Owned 0) x) (lty_pat lt)
+        (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) tπh dh gh tid lh ={E}=∗
+      ⌜R⌝ ∗ ∃ ζl' (q: Qp) tπh',
+        ⟨π, sem_pmeta (prfn_den (lty_rfn lt' (pctx_get K x) (F (pctx_get K x) ζm) (pctx_vpath K)) π) =
+          sem_pmeta (prfn_den (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) π)⟩ ∗
+        ⌜∀ ζl, prfn_rsv (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K)) ζl →
+          prfn_rsv (lty_rfn lt' (pctx_get K x) (F (pctx_get K x) ζm) (pctx_vpath K)) (ζl ++ ζl')⌝ ∗
+        ⌜hole_ok K (pctx_kind K (Owned 0) x) None (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K))
+          (lty_rfn lt' (pctx_get K x) (F (pctx_get K x) ζm) (pctx_vpath K)) tπh tπh'⌝ ∗
+        q:+[ζl'] ∗ (q:+[ζl'] ={E}=∗
+          hole_bown bkh false (pctx_vfat K) (pctx_hinv K false) lt' (pctx_kind K (Owned 0) x) (lty_pat lt')
+            (lty_rfn lt' (pctx_get K x) (F (pctx_get K x) ζm) (pctx_vpath K)) tπh' dh gh tid lh ∗ G)).
+
+  Lemma vplace_conv_genmF_FI {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: ~~𝔅 → blk_map → blk_map)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) :
+    vplace_conv_genmF K lt lt' F Q P R → vplace_conv_genmFI K lt lt' F Q P R.
+  Proof.
+    intros [Hx Hc]. split; [done|].
+    iIntros (Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ??? Hvl) "LFT PROPH UNIQ _".
+    iApply (Hc Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP with "LFT PROPH UNIQ"); done.
+  Qed.
+
+  Lemma vplace_conv_genmFI_WI {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: ~~𝔅 → blk_map → blk_map)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) κx :
+    vplace_conv_genmFI K lt lt' F Q P R →
+    vplace_conv_genmWI K lt lt' (λ _: unit, F) (λ _ _ _, True) (λ _ _ _ _, True) Q P R κx.
+  Proof.
+    intros [Hx Hc]. split; [done|].
+    iIntros (Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ??? Hvl)
+      "LFT PROPH UNIQ Mix TIME Wf #Gk G ⧖ £ ⧗ H".
+    iAssert (G &&{↑NllftG}&&> @[pctx_ulft K lt])%I as "#Gk'".
+    { iApply (guards_transitive with "Gk"). iApply llftl_intersect_incl_l. }
+    iMod (Hc Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP with "LFT PROPH UNIQ Mix TIME Wf Gk' G ⧖ £ ⧗ H")
+      as "[$ (%ζl' & %q & %tπh' & Hsm & Hrsv & Hhok & toks & VS)]"; [done..|].
+    iModIntro. iExists (), ζl', q, tπh'. iSplit; [done|]. iFrame. iIntros "toks".
+    iMod ("VS" with "toks") as "[$ $]". iModIntro. by iApply proph_obs_true.
+  Qed.
+
+  Lemma vplace_ghost_change_genmFI {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
+      `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
+      (F: ~~𝔅 → blk_map → blk_map)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (c: nat) :
+    lctx_lft_alive E L (pctx_lft K) →
+    lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt →
+    lty_num_receipts lt' (pctx_vne K) (pctx_vnmm K) ≤ lty_num_receipts lt (pctx_vne K) (pctx_vnmm K) + c →
+    lty_blk_ok E L K lt lt' →
+    pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
+    (∀ y ζm t, (∀ s, t ≠ s ++ pctx_vpath K) → blk_lookup_opt (F y ζm) t = blk_lookup_opt ζm t) →
+    (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
+    vplace_conv_genmFI K lt lt' F Q P R →
+    (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
+    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' (c + 2)
+      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) x.2 xl ∧
+        (Q xl → post ((x.1, F (pctx_get K x.1) x.2) -:: f) mask π)).
+  Proof.
+    intros Alv Hf Hsz Hnrc Hp Hh Hto HF HQ Hc HT'.
+    eapply vplace_ghost_tr; [|exact (vplace_ghost_change_genmWI E L p K lt lt' T T' f (λ _: unit, F)
+      (λ _ _ _, True) (λ _ _ _ _, True) Q P R c static Alv (lctx_lft_alive_static E L) Hf Hsz Hnrc Hp Hh Hto
+      (λ _, HF) HQ (vplace_conv_genmFI_WI K lt lt' F Q P R static Hc) HT')].
+    intros post [[x₀ ζm] xl] mask π [HP Hpost]. split; [done|]. intros Hq w _ _. by apply Hpost.
+  Qed.
+
+  Lemma vplace_ghost_change_genmF {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
+      `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
+      (F: ~~𝔅 → blk_map → blk_map)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (c: nat) :
+    lctx_lft_alive E L (pctx_lft K) →
+    lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt →
+    lty_num_receipts lt' (pctx_vne K) (pctx_vnmm K) ≤ lty_num_receipts lt (pctx_vne K) (pctx_vnmm K) + c →
+    lty_blk_ok E L K lt lt' →
+    pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
+    (∀ y ζm t, (∀ s, t ≠ s ++ pctx_vpath K) → blk_lookup_opt (F y ζm) t = blk_lookup_opt ζm t) →
+    (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
+    vplace_conv_genmF K lt lt' F Q P R →
+    (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
+    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' (c + 2)
+      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) x.2 xl ∧
+        (Q xl → post ((x.1, F (pctx_get K x.1) x.2) -:: f) mask π)).
+  Proof.
+    intros Alv Hf Hsz Hnrc Hp Hh Hto HF HQ Hc HT'.
+    exact (vplace_ghost_change_genmFI E L p K lt lt' T T' f F Q P R c Alv Hf Hsz Hnrc Hp Hh Hto HF HQ
+      (vplace_conv_genmF_FI K lt lt' F Q P R Hc) HT').
+  Qed.
+
   (** As [type_change_vplace_instr], with a context [T] consumed and a context [T']
       produced. *)
+  Lemma vplace_ghost_change_genm {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
+      `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (c: nat) :
+    lctx_lft_alive E L (pctx_lft K) →
+    lty_fold lt' = lty_fold lt → lty_size lt' = lty_size lt →
+    lty_num_receipts lt' (pctx_vne K) (pctx_vnmm K) ≤ lty_num_receipts lt (pctx_vne K) (pctx_vnmm K) + c →
+    lty_blk_ok E L K lt lt' →
+    pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
+    (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
+    vplace_conv_genm K lt lt' Q P R →
+    (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
+    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' (c + 2)
+      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) x.2 xl ∧ (Q xl → post (x -:: f) mask π)).
+  Proof.
+    intros Alv Hf Hsz Hnrc Hp Hh Hto HQ Hc HT'.
+    eapply vplace_ghost_tr; [|exact (vplace_ghost_change_genmF E L p K lt lt' T T' f (λ _ ζm, ζm) Q P R c
+      Alv Hf Hsz Hnrc Hp Hh Hto (λ _ _ _ _, eq_refl) HQ Hc HT')].
+    intros post [[x₀ ζm] xl] mask π [HP Hpost]. split; [done|]. intros Hq. by apply Hpost.
+  Qed.
+
   Lemma vplace_ghost_change_gen {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
@@ -90,47 +478,8 @@ Section uniq_slice.
     vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' 2
       (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) xl ∧ (Q xl → post (x -:: f) mask π)).
   Proof.
-    intros Alv Hf Hsz Hnrc Hp Hh Hto HQ [Hxo Hconv] HT' tid post mask x xl D v Hpv.
-    iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L ⧗ T TT #Obs".
-    iDestruct (HQ with "TT") as %Hq. have {}Hto := Hto xl Hq.
-    iMod (proph_obs_sat with "PROPH Obs") as %[π0 [HP _]]; [solve_ndisj|].
-    destruct x as [x₀ ζm]. simpl in HP.
-    iDestruct (vplace_at_plug with "T") as (Hwf) "(#⧖ & ⧗p & Own)". have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
-    have Hs : lty_hok K lt' by apply lty_hok_hole_of_wf, Hto, lty_wf_plug.
-    have Hok : lty_pmok lt by apply (lty_pmok_of_wf K lt Hwf).
-    have Hok' : lty_pmok lt' by apply (lty_pmok_of_wf_to K lt lt' Hwf Hto).
-    iDestruct (pkg_split 1 1 with "⧗") as "[⧗1 ⧗]". rewrite Nat.mul_1_l.
-    iMod (pkg_credits with "TIME ⧗1 ⧖") as "[£ _]"; [solve_ndisj|].
-    iDestruct (Alv with "LCNT L E") as "#Alv".
-    iAssert (pat_mix (pctx_ulfts K) (lty_pat lt) (lty_pat lt'))%I as "#Mix".
-    { iApply (pat_mix_of_blk_ok with "L E"); [apply pctx_no_shr_holds|done]. }
-    iMod (llctx_interp_make_guarded_lft with "Alv L") as (γh)
-      "(H1 & H2 & #Ghalf & #Hu & #Halfback)"; [solve_ndisj|].
-    iDestruct (lc_weaken (pctx_vacc_cred K D + (D + 1)) with "£") as "[£a £c]";
-      [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
-    iMod (vroot_bacc_gen K lt with "LFT PROPH UNIQ Hu H1 £a Own")
-      as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & (%Hvf & _ & #Wf) & H & P & #UI & Cl)";
-      [solve_hnsl|done|solve_ndisj|by apply lty_rfn_pmeta|solve_lshape|].
-    destruct Hdh as (Hdh & Hgh & Hin).
-    iDestruct (cumulative_time_receipt_mono (D + 2) with "⧗") as "⧗"; [lia|].
-    iDestruct (pctx_vbptrs_hvalid with "P") as %Hhv.
-    iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_ulft K lt])%I as "#Hul".
-    { iApply (guards_transitive with "Hu"). by iApply pctx_ulft_uincl. }
-    iMod (Hconv Hs xl x₀ ζm dh gh D tid _ tπh bkh (fractional.half γh) with "LFT PROPH UNIQ TIME Wf Hul H2 ⧖ £c ⧗ H")
-      as "[%HR (%ζl' & %q & %tπh' & #Hsm & %Hrsv & %Hhok & toks & VS)]"; [done|done|solve_ndisj|lia|lia|done|exact Hhv|].
-    iMod ("Cl" $! lt' (lty_rfn lt' (pctx_get K x₀) ζm (pctx_vpath K)) dh gh D ζl' q
-      (fractional.half γh) None tπh' with "[//] [//] [//] [//] [%] [%] [//] [%] [//] [//] Hsm [] ⧖ G' P toks VS")
-      as "(Own & H1 & H2)".
-    { by rewrite !lty_rfn_pmeta. }
-    { apply lty_rok_rfn. }
-    { lia. }
-    { by iRight. }
-    iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
-    iModIntro. iExists (x₀, ζm), f. iFrame "L". iSplitR "Obs"; last first.
-    { iSplitR; [by iApply HT'|]. iApply (proph_obs_impl with "Obs")=> π [_ Hπ]. by apply Hπ. }
-    iApply vplace_at_plug. iSplit; [iPureIntro; by apply (lty_wf_plug_to K lt lt' Hto Hf Hwf)|].
-    iFrame "⧖ Own". iApply (cumulative_time_receipt_mono _ (lty_vnrc (pctx_plug K lt)) with "[$]").
-    by apply lty_vnrc_plug_le.
+    intros Alv Hf Hsz Hnrc. apply (vplace_ghost_change_genm E L p K lt lt' T T' f Q (λ y _ xl, P y xl) R 0);
+      [done|done|done|rewrite Nat.add_0_r; apply Hnrc].
   Qed.
 
   Lemma type_change_vplace_gen_instr {𝔅 𝔄 ℭl ℭl'} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
@@ -211,8 +560,8 @@ Section uniq_slice.
       laters. *)
   Lemma ofty_array_frz_bown {iv: bool} {o bk} m {𝔄} n `{!ArrayLen n} (ty: type 𝔄) y fbs d g tid l :
     bkfrz bk (array_ty n ty) l y fbs ∗ ▷^m ty_gho_own (array_ty n ty) y d g tid ⊢
-    ltype_obownb bk o false false iv (AsSliceLty n ty (SliceLty ty)) m
-      (lty_pat (AsSliceLty n ty (SliceLty ty))) (prfn_fields_in (array_lay n 𝔄) y)
+    ltype_obownb bk o false false iv (AsSliceLty n ty (SliceLty (OfTy ty))) m
+      (lty_pat (AsSliceLty n ty (SliceLty (OfTy ty)))) (prfn_fields_in (array_lay n 𝔄) y)
       (λ _, bt_leaf fbs) d g tid l.
   Proof.
     rewrite bkfrz_array_elems array_ty_own_slice. iIntros "[(%fbss & -> & B & Pad) Gho]".
@@ -229,8 +578,8 @@ Section uniq_slice.
   Qed.
 
   Lemma asslice_bown_ofty_array_frz {iv: bool} {o bk} m {𝔄} n `{!ArrayLen n} (ty: type 𝔄) y tπ d g tid l :
-    ltype_obownb bk o false false iv (AsSliceLty n ty (SliceLty ty)) m
-      (lty_pat (AsSliceLty n ty (SliceLty ty))) (prfn_fields_in (array_lay n 𝔄) y) tπ d g tid l ⊢
+    ltype_obownb bk o false false iv (AsSliceLty n ty (SliceLty (OfTy ty))) m
+      (lty_pat (AsSliceLty n ty (SliceLty (OfTy ty)))) (prfn_fields_in (array_lay n 𝔄) y) tπ d g tid l ⊢
     ∃ fbs, ⌜∀ π, tπ π = bt_leaf fbs⌝ ∗ bkfrz bk (array_ty n ty) l y fbs ∗
       ▷^m ty_gho_own (array_ty n ty) y d g tid.
   Proof.
@@ -254,7 +603,7 @@ Section uniq_slice.
   Qed.
 
   Lemma vplace_conv_asslice_unfold {𝔄 𝔅} n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅) κx (ty: type 𝔄) :
-    vplace_conv K κx (OfTy (array_ty n ty)) (AsSliceLty n ty (SliceLty ty)) (=).
+    vplace_conv K κx (OfTy (array_ty n ty)) (AsSliceLty n ty (SliceLty (OfTy ty))) (=).
   Proof.
     destruct (pctx_uend K) as [κ|] eqn:Hu.
     - apply vplace_conv_of_uniq; [by eexists|].
@@ -263,13 +612,13 @@ Section uniq_slice.
       { iPureIntro. intros ??. rewrite lty_rfn_asslice_slice. apply prfn_rsv_fields_in. }
       iSplitR; [done|]. iIntros "_".
       rewrite (pctx_kind_uniq K κ) //.
-      iApply (cpd_unfold_uniq (AsSliceLty n ty (SliceLty ty)) with "LFT PROPH UNIQ [] G H");
+      iApply (cpd_unfold_uniq (AsSliceLty n ty (SliceLty (OfTy ty))) with "LFT PROPH UNIQ [] G H");
         [done|done|done|by eexists| | | |done|done| | |].
       + rewrite lty_rfn_asslice_slice. apply prfn_rsv_fields_in.
       + intros. rewrite lty_rfn_asslice_slice. apply prfn_bpins_t_fields_in.
       + intros π. by rewrite lty_rfn_asslice_slice prfn_den_fields_in.
       + iIntros (d g fbs) "[Gho B] !>". rewrite lty_rfn_asslice_slice vbytes_frz_sized.
-        rewrite (ltype_bown_nonleaf false (AsSliceLty n ty (SliceLty ty))) //.
+        rewrite (ltype_bown_nonleaf false (AsSliceLty n ty (SliceLty (OfTy ty)))) //.
         iExists _. iSplit; [iPureIntro; apply bt_agree_refl|].
         iApply (ofty_array_frz_bown 0). by iFrame.
       + trans lazyE; [|set_solver]. rewrite /lazyE. solve_ndisj.
@@ -289,7 +638,7 @@ Section uniq_slice.
   Qed.
 
   Lemma vplace_conv_asslice_fold {𝔄 𝔅} n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅) κx (ty: type 𝔄) :
-    vplace_conv K κx (AsSliceLty n ty (SliceLty ty)) (OfTy (array_ty n ty)) (=).
+    vplace_conv K κx (AsSliceLty n ty (SliceLty (OfTy ty))) (OfTy (array_ty n ty)) (=).
   Proof.
     destruct (pctx_uend K) as [κ|] eqn:Hu.
     - apply vplace_conv_of_uniq; [by eexists|].
@@ -300,10 +649,10 @@ Section uniq_slice.
       iSplitR; [done|]. iIntros "_".
       rewrite (pctx_kind_uniq K κ) //.
       iEval (rewrite lty_rfn_asslice_slice) in "H".
-      iApply (cpd_fold_uniq (AsSliceLty n ty (SliceLty ty)) with "LFT PROPH UNIQ [] [] G £ H");
+      iApply (cpd_fold_uniq (AsSliceLty n ty (SliceLty (OfTy ty))) with "LFT PROPH UNIQ [] [] G £ H");
         [done|done| |trans lazyE; [|set_solver]; done| |].
       + iIntros (x₀ bπ d g _) "H !>". setoid_rewrite vbytes_frz_sized.
-        iEval (rewrite (ltype_bown_nonleaf false (AsSliceLty n ty (SliceLty ty))) //) in "H".
+        iEval (rewrite (ltype_bown_nonleaf false (AsSliceLty n ty (SliceLty (OfTy ty)))) //) in "H".
         iDestruct (asslice_bown_ofty_array_frz 0 with "H") as (fbs _) "[B G]". iExists fbs. iFrame.
       + iApply (guards_transitive with "Gk"). iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
         by iApply pctx_ulft_uend.
@@ -321,13 +670,13 @@ Section uniq_slice.
   Qed.
 
   Lemma lty_num_receipts_asslice_slice {𝔄} n `{!ArrayLen n} (ty: type 𝔄) :
-    lty_num_receipts (AsSliceLty n ty (SliceLty ty)) = lty_num_receipts (OfTy (array_ty n ty)).
+    lty_num_receipts (AsSliceLty n ty (SliceLty (OfTy ty))) = lty_num_receipts (OfTy (array_ty n ty)).
   Proof. fun_ext=> e. by fun_ext=> mm. Qed.
 
   Lemma ghost_unfold_vplace_asslice {𝔄 𝔅} `{!Sized 𝔄} E L p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
     lctx_lft_alive E L (pctx_lft K) →
-    vplace_ghost E L p (pctx_plug K (OfTy (array_ty n ty))) +[] (pctx_plug K (AsSliceLty n ty (SliceLty ty))) +[] 2
+    vplace_ghost E L p (pctx_plug K (OfTy (array_ty n ty))) +[] (pctx_plug K (AsSliceLty n ty (SliceLty (OfTy ty)))) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
     intros Alv. eapply vplace_ghost_tr;
@@ -342,7 +691,7 @@ Section uniq_slice.
   Lemma ghost_fold_vplace_asslice {𝔄 𝔅} E L p n `{!ArrayLen n} (K: pctx (arrayₛ n 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (ty: type 𝔄) :
     lctx_lft_alive E L (pctx_lft K) →
-    vplace_ghost E L p (pctx_plug K (AsSliceLty n ty (SliceLty ty))) +[] (pctx_plug K (OfTy (array_ty n ty))) +[] 2
+    vplace_ghost E L p (pctx_plug K (AsSliceLty n ty (SliceLty (OfTy ty)))) +[] (pctx_plug K (OfTy (array_ty n ty))) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
     intros Alv. eapply vplace_ghost_tr;

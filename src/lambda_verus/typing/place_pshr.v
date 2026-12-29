@@ -342,6 +342,9 @@ Section pctx_vin.
         pctx_vin K (parray_set k w ys)
     (* (No opened node in a view.) *)
     | POpened _ _ _ _ => λ _, False
+    | PSliceAt lt px w K => λ ys, px_ok px ∧ px_len px 0 < length ys ∧
+        (∀ j x, j ≠ px_len px 0 → ys !! j = Some x → lty_vin lt x) ∧
+        pctx_vin K (nth (px_len px 0) ys w)
     end.
 
   (** No opened node in a view. *)
@@ -381,6 +384,7 @@ Section pctx_vin.
     - done.
     - destruct Hin as (_ & _ & Hl & Hin).
       rewrite IHK // array_to_list_parray parray_to_list_set // -Hl take_drop //.
+    - destruct Hin as (_ & Hk & _ & Hin). rewrite IHK //. by apply list_insert_nth_id.
   Qed.
 
   (** The equations of the folded types of the slice steps of [K] (part of [lty_vin], see
@@ -394,6 +398,7 @@ Section pctx_vin.
     | PConcatR l K _ => λ lt, lty_fold l = lty_fold (pctx_plug K lt) ∧ pctx_feq K lt
     | PAsSlice _ ty K => λ lt, lty_fold (pctx_plug K lt) = slice_ty ty ∧ pctx_feq K lt
     | PAsArray k ty _ K => λ lt, lty_fold (pctx_plug K lt) = array_ty k ty ∧ pctx_feq K lt
+    | PSliceAt lt0 _ _ K => λ lt, lty_fold (pctx_plug K lt) = lty_fold lt0 ∧ pctx_feq K lt
     end.
 
   Lemma pctx_feq_fold {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt lt' :
@@ -428,6 +433,14 @@ Section pctx_vin.
         * rewrite hlookup_hlist_set_ne // in Hj. by apply Hs.
     - naive_solver.
     - rewrite IHK. naive_solver.
+    - split.
+      + intros (Hok & Hk & Hfx & H). have Hn := nth_lookup_lt y (px_len px 0) w Hk.
+        have := H _ _ Hn. destruct (decide (px_len px 0 = px_len px 0)) as [_|]; [|done].
+        rewrite IHK. intros (? & ? & ?). split_and!; try done.
+        intros j x Hj Hx. have := H j x Hx. by destruct (decide (j = px_len px 0)).
+      + intros [(Hok & Hk & Hs & Hin) [Hv [Hfx Hf]]]. split_and!; [done|done|done|].
+        intros j x Hx. destruct (decide (j = px_len px 0)) as [->|Hj]; [|by apply (Hs j)].
+        rewrite (nth_lookup_Some _ _ _ _ Hx) in Hin Hv. apply IHK. done.
   Qed.
 
   (** Changing the hole for one of the same folded type, of its variants. *)
@@ -653,6 +666,8 @@ Section pctx_shr.
     | PAsSlice _ _ K => λ ys l, pctx_sguards K n k G (array_to_list ys) l
     | PAsArray m _ w K => λ ys l, ⌜length ys = m⌝ ∗ pctx_sguards K n k G (parray_set m w ys) l
     | POpened _ _ _ K => pctx_sguards K n k G
+    | @PSliceAt _ _ _ 𝔄' _ px w K => λ ys l, ⌜px_ok px ∧ px_len px 0 < length ys⌝ ∗
+        pctx_sguards K n k G (nth (px_len px 0) ys w) (l +ₗ (px_len px 0 * syn_bsize 𝔄')%nat)
     end%I.
 
   Global Instance pctx_sguards_persistent {𝔅 𝔄} (K: pctx 𝔅 𝔄) n k G y l :
@@ -669,7 +684,7 @@ Section pctx_shr.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r px|𝔅 𝔄s l' K IH px|𝔅 𝔄s w K IH
-      |𝔅 𝔄s n' Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      |𝔅 𝔄s n' Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH]
       in y, l |- *; simpl; intros HS.
     - iIntros "_". by iPureIntro.
     - iIntros "S". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro. intros Hl Hal.
@@ -721,6 +736,12 @@ Section pctx_shr.
       + rewrite (_: ∀ y: ~~(arrayₛ ka Aa), syn_vbsize y = syn_bsize (arrayₛ ka Aa)) //.
         rewrite syn_bsize_array -Hk. exact Hl.
       + by rewrite syn_align_array -syn_align_slice.
+    - destruct HS as [Hs HS]. have ? : Sized 𝔄s := Hs.
+      iIntros "([_ %Hk] & S)". iDestruct (IH _ _ HS with "S") as %IH'. iPureIntro.
+      intros Hl Hal. apply IH'.
+      + rewrite syn_vbsize_sized; [|exact Hs]. eapply ptr_valid_range_shift; [exact Hl|]. simpl.
+        rewrite -Nat.mul_succ_l. apply Nat.mul_le_mono_r. exact Hk.
+      + rewrite -syn_align_slice. by apply thin_ptr_aligned_slice_shift.
   Qed.
 
   (** The evaluation of the place of the hole of [K] (at flag [false], for its address), from
@@ -738,7 +759,7 @@ Section pctx_shr.
     intros HE.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH
       |𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄' K IH r' px|𝔅 𝔄' l' K IH px|𝔅 𝔄' w K IH
-      |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH] in y, l, r, c |- *;
+      |𝔅 𝔄' n' ? ty K IH|𝔅 𝔄l UL tyl os i w K IH|𝔅 𝔄' ty κo κl K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in y, l, r, c |- *;
       intros Hr Hmok; cbn [pctx_sguards pctx_place pctx_thin_ptr pctx_mflag pctx_mokb pctx_fat pctx_dlev andb] in *.
     - (* PHole *)
       iIntros "H". iApply (pe_wp_flag_eq (false && c)); [done|].
@@ -891,6 +912,16 @@ Section pctx_shr.
       iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> _] [_ ([_ Gs] & R)]]".
       iFrame "Gs R". first [iSplit; [iPureIntro; split; [done|by intros []]|iApply tail_vfacts_false]
         |iPureIntro; split; [done|by intros []]].
+    - (* PSliceAt *)
+      destruct Hmok as (Hc0 & He & Hcl & Hmok). subst c.
+      iIntros "H". iApply (IH _ _ _ false); [done|done|]. cbn [pe_wp].
+      iSplitR; [by iPureIntro|].
+      iDestruct (pe_wp_flag_eq _ true with "H") as "H"; [by rewrite He|].
+      iApply (pe_wp_mono with "[] H"). iIntros (lr pmr) "[[-> %Hc] [_ ([[%Hok %Hk] Gs] & R)]]".
+      destruct (Hc I) as [-> _].
+      iSplit; [done|]. iSplit; [iPureIntro; by exists (length y)|]. iFrame "Gs R".
+      first [iSplit; [iPureIntro; split; [done|by intros []]|iApply tail_vfacts_false]
+        |iPureIntro; split; [done|by intros []]].
   Qed.
 
   (** An evaluated root ([PELocal]) at the pair of the pointer [ptr_value l pm] (for [m]) or of
@@ -971,7 +1002,7 @@ Section pctx_shr.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la Lay u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|
       𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH|𝔅 𝔄' κ' K IH|𝔅 𝔄s K IH r px|𝔅 𝔄s l' K IH px|
-      𝔅 𝔄s w K IH|𝔅 𝔄s n' Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in κ, y, d, l, lt |- *; simpl;
+      𝔅 𝔄s w K IH|𝔅 𝔄s n' Hn ty K IH|𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in κ, y, d, l, lt |- *; simpl;
       intros Hin Hf HS Hal.
     - iIntros "_ _ #V !>". iSplit; [done|]. iSplit; [done|]. iExists d. iFrame "V". iPureIntro. lia.
     - destruct Hin as (_ & Hin & _).
@@ -1160,6 +1191,15 @@ Section pctx_shr.
         [done|done|done|apply pctx_ralign_intro; by rewrite syn_align_array -syn_align_slice| |].
       { rewrite Hfa node_view_sized. iApply shr_view_array_of_elems; [done|done|].
         rewrite array_to_list_parray parray_to_list_set //. by iApply "V". }
+      iModIntro. by iFrame "Gs2 R".
+    - (* The focused element of a slice: the view of that element. *)
+      destruct HS as [Hs HS]. have ? : Sized 𝔄s := Hs. destruct Hin as (Hok & Hk & _ & Hin).
+      destruct Hf as [Hfx Hf].
+      iIntros "#Gs £ #V".
+      iDestruct ("V" $! (lty_fold (pctx_plug K lt)) with "[%] [//]") as "V'"; [by rewrite Hfx|].
+      iMod (IH with "Gs £ []") as "[Gs2 R]";
+        [done|done|done|apply pctx_ralign_intro; rewrite -syn_align_slice; by apply thin_ptr_aligned_slice_shift| |].
+      { rewrite node_view_sized /slice_view. iApply (big_sepL_lookup with "V'"). by apply nth_lookup_lt. }
       iModIntro. by iFrame "Gs2 R".
   Qed.
 End pctx_shr.

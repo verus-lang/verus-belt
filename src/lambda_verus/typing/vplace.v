@@ -97,19 +97,30 @@ Section vplace.
       ⌜lty_wf lt⌝ ∗ ∃ D, ⧖D ∗ ⧗(lty_vnrc lt) ∗ vroot_own lt (lty_vrfn lt x.1 x.2) D tid v.
   Proof. by rewrite vplace_own_unfold vplace_own0_eq. Qed.
 
-  (** The final value of the borrow of the blocked leaf at the hole of [K]. *)
-  Definition vplace_blk_fin {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~ (vplaceₛ 𝔄)) : proph 𝔅 := λ π,
-    (π (uniq_prvar (pctx_get K x.1) (blk_lookup x.2 (pctx_vpath K)))).1.
+  (** The final value of the blocked leaf at the hole of [K]: the denotation of its refinement
+      ([blk_rfn]), the final value of its borrow, or its current value if nothing was lent from
+      it. *)
+  Definition vplace_blk_fin {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~ (vplaceₛ 𝔄)) : proph 𝔅 :=
+    place_rfn_den (blk_rfn (pctx_get K x.1) x.2 (pctx_vpath K)).
 
-  Definition oplace_blk_fin {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~ (oplaceₛ 𝔄)) : proph 𝔅 := λ π,
-    (π (uniq_prvar (pctx_get K x.1.2) (blk_lookup x.2 (pctx_path K [])))).1.
+  Definition oplace_blk_fin {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~ (oplaceₛ 𝔄)) : proph 𝔅 :=
+    place_rfn_den (blk_rfn (pctx_get K x.1.2) x.2 (pctx_path K [])).
 
-  (** The final bytes of the borrow of the blocked leaf at the hole of [K]. *)
+  (** The final bytes of the blocked leaf at the hole of [K]: those of its borrow, or, if
+      nothing was lent from it, the bytes recorded above the hole ([pctx_bget]; none if nothing
+      is recorded), which do not change. For an owned root, the bytes recorded at the root (the
+      size of the box does not matter to [pctx_bget]). *)
   Definition vplace_blk_finb {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~ (vplaceₛ 𝔄)) : proph (list fbyte) :=
-    PlaceGhostB (pctx_get K x.1) (blk_lookup x.2 (pctx_vpath K)).
+    match blk_rfn (pctx_get K x.1) x.2 (pctx_vpath K) with
+    | PlaceIn y => λ _, default [] (pctx_bget K (syn_vbsize y) x.1)
+    | PlaceProph _ _ fb => fb
+    end.
 
   Definition oplace_blk_finb {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~ (oplaceₛ 𝔄)) : proph (list fbyte) :=
-    PlaceGhostB (pctx_get K x.1.2) (blk_lookup x.2 (pctx_path K [])).
+    match blk_rfn (pctx_get K x.1.2) x.2 (pctx_path K []) with
+    | PlaceIn y => λ _, default [] (pctx_bget (GPOwn false 0 K) (syn_vbsize y) x.1)
+    | PlaceProph _ _ fb => fb
+    end.
 
   (** A place [p ◁ₗ pctx_plug K lt] whose root is the first step of [K]. *)
   Lemma vplace_own_open {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} (lt: lty 𝔅) x ζm tid v :
@@ -479,19 +490,28 @@ End util.
 Section asarray.
   Context `{!typeG Σ}.
 
+  (** The part is nonempty. *)
+  Lemma ltype_obownb_asarray_pos {iv: bool} {o 𝔄} bk c v k `{!ArrayLen k} (ty: type 𝔄) w
+      (lt: lty (arrayₛ k 𝔄)) m p r tπ d g tid l :
+    ltype_obownb bk o c v iv (AsArrayLty k ty w lt) m p r tπ d g tid l ⊢ ⌜0 < k⌝.
+  Proof.
+    cbn [ltype_obowncb]. rewrite /asarray_bnode. destruct r; [by iIntros "[]"|]. by iIntros "[[% _] _]".
+  Qed.
+
   Lemma ltype_obownb_asarray {iv: bool} {o 𝔄} bk c v k `{!ArrayLen k} (ty: type 𝔄) w
       (lt: lty (arrayₛ k 𝔄)) m p (ys: list (~~𝔄)) ζm q tπ d g tid l :
+    0 < k →
     ltype_obownb bk o c v iv (AsArrayLty k ty w lt) m (PatStruct [p])
       (lty_rfn (AsArrayLty k ty w lt) ys ζm q) tπ d g tid l ⊣⊢
     ⌜length ys = k⌝ ∗ ltype_obownb bk o c false iv lt m p
       (lty_rfn lt (parray_set k w ys) ζm (fcode 0 ++ q)) tπ d g tid l.
   Proof.
-    cbn [ltype_obownb lty_rfn]. rewrite /asarray_bnode /pat_nth /=.
+    intros Hk. cbn [ltype_obowncb lty_rfn]. rewrite /asarray_bnode /pat_nth /=.
     destruct (decide (length ys = k)) as [Hl|Hl].
-    - rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|apply lty_rfn_lshape].
-      rewrite !(bi.pure_True (_ = _)) //.
+    - rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by intros|apply lty_rfn_lshape].
+      rewrite !(bi.pure_True (_ ∧ _)) // !(bi.pure_True (_ = _)) //.
     - rewrite /arr_rfn decide_False // (bi.pure_False (length ys = k)) // left_absorb.
-      iSplit; [|by iIntros "[]"]. iIntros "[%H _]". exfalso. apply Hl.
+      iSplit; [|by iIntros "[]"]. iIntros "[[_ %H] _]". exfalso. apply Hl.
       rewrite -(length_fmap (λ x, inl (PlaceIn x) : prfn 𝔄) ys) -H. apply length_arr_split.
   Qed.
 End asarray.
@@ -504,7 +524,10 @@ End asarray.
 
 Ltac solve_lshape_core :=
   solve [apply lty_rfn_lshape|exact (lty_rfn_lshape _ _ _ _)
+    |exact (lty_rfn_lshape (UniqBlocked _ _) _ _ _)
     |rewrite /prfn_lshape /=; first [done|by eexists
-      |eexists _, _, _; split; [done|]; intros ?; apply length_place_ghostb_v]].
+      |eexists _, _, _; split; [done|]; intros ?; apply length_place_ghostb_v
+      |by left; eexists
+      |right; eexists _, _, _; split; [done|]; intros ?; apply length_place_ghostb_v]].
 Ltac solve_lshape := first [solve_lshape_core|done].
 Global Hint Extern 0 (prfn_lshape _ _) => solve_lshape_core : core.

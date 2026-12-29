@@ -25,14 +25,14 @@ Section uniq_giveup.
   Local Definition Sₛ := sliceₛ i32ₛ.
 
   Notation Kw α β := (PUniq α (PUniq β PHole)).
-  Notation Ks1 vi := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vi))).
-  Notation Ks2 vi := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Kel α β vi := (PUniq α (PUniq β (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Ks1 vi := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vi))).
+  Notation Ks2 vi := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Kel α β vi := (PUniq α (PUniq β (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (0%Z: ~~ i32ₛ) PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi))))).
-  Notation Dsplit lel vi := (ConcatLty (SliceLty i32t)
-    (ConcatLty (ArrayLty 1 lel) (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Dsplit lel vi := (ConcatLty (SliceLty (OfTy i32t))
+    (ConcatLty (ArrayLty 1 lel) (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vi))).
 
   Definition ret_none : predl_trans' [] (Π! []) := λ post '-[], post -[].
 

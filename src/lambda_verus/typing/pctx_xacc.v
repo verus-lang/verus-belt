@@ -356,7 +356,7 @@ Section xconv.
     have IH' : ∀ j lt, lts +!! j = Some lt → lty_xr_stmt lt ∧ lty_forget lt.
     { intros j lt Hj. split; [|by apply (proj1 (lty_forget_union _ _ _) Hf j lt Hj)].
       have := HForall_hlookup _ _ j IH. rewrite Hj. by intros H; apply H. }
-    cbn [ltype_obownb]. rewrite /union_cnode. destruct r as [?|[rc rs]]; [done|].
+    cbn [ltype_obowncb]. rewrite /union_cnode. destruct r as [?|[rc rs]]; [done|].
     change (hmap (G:=λ 𝔅, option (ucfun 𝔅)) (λ _ ol, match ol with
       | Some lt => Some (λ bk', ltype_obownb bk' o false false false lt m) | None => None end) lts)
       with (ults_bcs o false m lts).
@@ -412,21 +412,21 @@ Section xconv.
     lty_xr_stmt lt.
   Proof.
     intros HU.
-    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind'; try (by apply HU);
       iIntros (E bk o iv m p r tπ d g tid l HE Hf Hp) "#BK H"; try done.
     - (* OfTy *)
-      cbn [ltype_obownb]. iModIntro. by iApply bleaf_leaf_xr.
+      cbn [ltype_obowncb]. iModIntro. by iApply bleaf_leaf_xr.
     - (* UniqLty *)
-      cbn [ltype_obownb]. destruct r as [?|[[l' r'] ξi]]; [done|].
+      cbn [ltype_obowncb]. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as (tπ') "(C & H)". iModIntro. iApply ptr_xr; [by rewrite syn_bsize_uniq_bor|]. iFrame "C".
       iIntros (bk') "C". iExists tπ'. iFrame.
     - (* OwnPtrLty *)
-      cbn [ltype_obownb]. destruct r as [?|[[l' bs] r']]; [done|].
+      cbn [ltype_obowncb]. destruct r as [?|[[l' bs] r']]; [done|].
       iDestruct "H" as (tπ') "(C & H)". iModIntro. iApply ptr_xr; [by rewrite syn_bsize_box|]. iFrame "C".
       iIntros (bk') "C". iExists tπ'. iFrame.
     - (* GStructLty *)
-      apply lty_forget_struct in Hf as [-> Hf]. cbn [ltype_obownb].
+      apply lty_forget_struct in Hf as [-> Hf]. cbn [ltype_obowncb].
       destruct r as [?|rs]; [done|]. iDestruct "H" as (tπs bs Htπ) "[N Pad]".
       rewrite (hmap_lastb_const (λ _ lt, ltype_obownb bk o false false iv lt m)).
       iMod (fields_xr with "BK N") as (fbss Hfbss) "[Bs W]";
@@ -440,7 +440,7 @@ Section xconv.
       rewrite (hmap_lastb_const (λ _ lt, ltype_obownb bk' o false false iv lt m)). iFrame "N".
       rewrite struct_vpad_atb_eq. by iFrame.
     - (* SumLty *)
-      destruct Hf as [_ Hf]. cbn [ltype_obownb]. destruct r as [?|s]; [done|].
+      destruct Hf as [_ Hf]. cbn [ltype_obowncb]. destruct r as [?|s]; [done|].
       rewrite /sum_bnodeb. destruct (psum_proj i s) as [r'|] eqn:Hs; [|done].
       iDestruct "H" as (b1 b2 tπ' Htπ) "[R C]".
       iMod (IH with "BK C") as (fp Hfp) "[P W]"; [done|done|by apply pat_tok_sum|].
@@ -449,23 +449,23 @@ Section xconv.
       iIntros (bk') "#BK' B". iDestruct ("W'" with "B") as "[R P]".
       iMod ("W" with "BK' P") as "C". iModIntro. iExists b1, b2, tπ'. by iFrame.
     - (* ShrLty *)
-      cbn [ltype_obownb]. iDestruct "H" as "[H %Hv]". iModIntro.
+      cbn [ltype_obowncb]. iDestruct "H" as "[H %Hv]". iModIntro.
       iDestruct (bleaf_leaf_xr E with "H") as "H"; [done|].
       iApply (bk_xr_mono with "[] H"). iIntros (bk') "H !>". by iFrame.
     - (* OfRes *)
-      cbn [ltype_obownb]. iModIntro. by iApply res_xr.
+      cbn [ltype_obowncb]. iModIntro. by iApply res_xr.
     - (* ResUniqLty *)
-      cbn [ltype_obownb]. rewrite /res_bnodeb. destruct r as [?|[[l' r'] ξi]]; [done|].
+      cbn [ltype_obowncb]. rewrite /res_bnodeb. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as "(C & H)". iModIntro. iApply ptr_xr; [by rewrite ?syn_bsize_uniq_bor ?syn_bsize_box|]. iFrame "C".
       iIntros (bk') "C". iFrame.
     - (* Moved *)
-      cbn [ltype_obownb]. iModIntro. by iApply moved_xr.
+      cbn [ltype_obowncb]. iModIntro. by iApply moved_xr.
     - (* OpenedLty *)
-      cbn [ltype_obownb]. rewrite /opened_bnode. destruct p as [| | | | | | |κo' κl' p']; try done.
+      cbn [ltype_obowncb]. rewrite /opened_bnode. destruct p as [| | | | | | |κo' κl' p']; try done.
       iDestruct "H" as "[O H]". iMod (IHo with "BK H") as "H"; [done|done|done|]. iModIntro.
       iApply (bk_xr_mono with "[O] H"). iIntros (bk') "H !>". by iFrame.
     - (* SumAnyLty *)
-      have {}Hf := proj1 (lty_forget_sumany ELs ltss) Hf. cbn [ltype_obownb]. rewrite /sum_any_bnodeb.
+      have {}Hf := proj1 (lty_forget_sumany ELs ltss) Hf. cbn [ltype_obowncb]. rewrite /sum_any_bnodeb.
       destruct r as [?|s]; [done|]. destruct (to_xsum s) as [j r'].
       iDestruct "H" as (b1 b2 tπ' Htπ) "(R & C)". rewrite hmap_hlookup.
       iDestruct "C" as "[%Hot C]". destruct (Hf j) as [_ Hfj].
@@ -477,7 +477,7 @@ Section xconv.
       iMod ("W" with "BK' P") as "C". iModIntro. iExists b1, b2, tπ'. iFrame "R".
       iSplit; [done|]. rewrite hmap_hlookup. by iFrame.
     - (* MaybeMoved *)
-      cbn [ltype_obownb]. iDestruct "H" as (b) "[T H]". iModIntro. destruct b.
+      cbn [ltype_obowncb]. iDestruct "H" as (b) "[T H]". iModIntro. destruct b.
       + iDestruct (bleaf_leaf_xr E with "H") as "H"; [done|].
         iApply (bk_xr_mono with "[T] H"). iIntros (bk') "H !>". iExists true. by iFrame.
       + iDestruct (moved_xr E with "H") as "H".
@@ -535,6 +535,7 @@ Section xframe.
     | @PUnionF _ _ _ 𝔄l UL _ _ i _ K => union_offset UL 𝔄l i + pctx_hoffset K
     | POpened _ _ _ K | PConcatL K _ _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_hoffset K
     | @PConcatR _ _ _ 𝔄' _ K px => px_len px 0 * syn_bsize 𝔄' + pctx_hoffset K
+    | @PSliceAt _ _ _ 𝔄' _ px _ K => px_len px 0 * syn_bsize 𝔄' + pctx_hoffset K
     end%nat.
 
   Lemma pctx_hole_offset_hoffset {𝔅 𝔄} (K: pctx 𝔅 𝔄) x :
@@ -559,7 +560,7 @@ Section xframe.
         (∀ j, j < n → (pctx_hoffset K + j)%nat ∉ pctx_excl K []) ∧ pctx_xfree K n
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
     | GPField _ _ _ K _ | PSum _ _ _ _ K | POpened _ _ _ K | PConcatL K _ _ | PConcatR _ K _
-    | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_xfree K n
+    | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_xfree K n
     end.
 
   (** The fits of [pctx_xfree]. *)
@@ -569,7 +570,7 @@ Section xframe.
     | @PUnionF _ _ _ 𝔄l UL _ _ i _ K => (pctx_hoffset K + n ≤ syn_bsize (𝔄l !!ₗ i))%nat ∧ pctx_ufit K n
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
     | GPField _ _ _ K _ | PSum _ _ _ _ K | POpened _ _ _ K | PConcatL K _ _ | PConcatR _ K _
-    | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_ufit K n
+    | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K | PSliceAt _ _ _ K => pctx_ufit K n
     end.
 
   Lemma pctx_xfree_ufit {𝔅 𝔄} (K: pctx 𝔅 𝔄) n : pctx_xfree K n → pctx_ufit K n.
@@ -692,7 +693,7 @@ Section xframe.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH];
       intros Hreg Hfit HX k; cbn [pctx_excl pctx_hoffset pctx_in_region pctx_ufit] in *; try done.
     - split; [intros Hk; right; by exists k|]. intros [Hk|(j & Hj & ->)]; [set_solver|done].
     - rewrite (elem_of_concat_zip_mid _ _ _ _ (pctx_excl K []) _
@@ -727,6 +728,8 @@ Section xframe.
         split; [by exists j|]. split; [lia|lia].
     - by apply IH.
     - by apply IH.
+    - rewrite (elem_of_fmap_add _ _ (pctx_excl K []) _ (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat));
+        [|by apply IH]. rewrite ex_regroup. fin_ex.
   Qed.
 
   Local Lemma imap_insert' {A B} (f: nat → A → B) (L: list A) i x :
@@ -785,7 +788,7 @@ Section xframe.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH];
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH];
       intros Hreg Hfit HX; cbn [pctx_excl pctx_hoffset pctx_in_region pctx_ufit] in *; try done.
     - by rewrite fmap_add_0.
     - eapply concat_zip_mid_perm.
@@ -809,6 +812,7 @@ Section xframe.
         have := HX j Hj. lia.
     - by apply IH.
     - by apply IH.
+    - by rewrite (IH Hreg Hfit HX) fmap_app fmap_add_add.
   Qed.
 
   (** The exclusive bytes of such a context have no repetitions iff those at no exclusive bytes
@@ -895,7 +899,7 @@ Section xframe.
   Proof.
     intros HE. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
       intros Hreg HK Htm Hpg Hlh; iIntros "#BK Fr B"; cbn [pctx_in_region pctx_tpmok] in Hreg, Htm; try done;
       try (have HK' : PctxUExcl K by revert HK; uexcl_step);
@@ -994,6 +998,8 @@ Section xframe.
       iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro. iFrame.
     - iDestruct "Fr" as "(H & Fr)".
       iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro. iFrame.
+    - iDestruct "Fr" as "(H & %tπs & %tπk & H1 & H2 & H3 & Sibs & Fr)".
+      iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro. by iFrame.
   Qed.
 
   Local Lemma lookup_splice {A} (xs ys: list A) (o k: nat) :
@@ -1057,7 +1063,7 @@ Section xframe.
   Proof.
     intros HE. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
       intros Hreg HK Htm Hxf Hpg; iIntros "#BK Fr B";
       cbn [pctx_in_region pctx_xfree pctx_tpmok] in Hreg, Hxf, Htm; try done;
@@ -1151,6 +1157,8 @@ Section xframe.
       iMod (IH with "BK Fr B") as "(Fr & $)"; [done..|]. iModIntro. iFrame.
     - iDestruct "Fr" as "(H & Fr)".
       iMod (IH with "BK Fr B") as "(Fr & $)"; [done..|]. iModIntro. iFrame.
+    - iDestruct "Fr" as "(H & %tπs & %tπk & H1 & H2 & H3 & Sibs & Fr)".
+      iMod (IH with "BK Fr B") as "(Fr & $)"; [done..|]. iModIntro. by iFrame.
   Qed.
 
   (** A frame in a region whose hole has the whole range of its [n0] bytes as exclusive bytes:
@@ -1165,7 +1173,7 @@ Section xframe.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH]
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH]
       in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
       intros Hreg Htm Hpg Hlh; iIntros "Fr"; cbn [pctx_in_region pctx_xfree pctx_tpmok] in Hreg, Htm |- *; try done;
       try (have Htm' : pctx_tpmok K by first [exact Htm|exact (proj2 Htm)]).
@@ -1199,6 +1207,7 @@ Section xframe.
       iPureIntro. split_and!; [done| |done]. intros j Hj. apply Hdisj, elem_of_seq. lia.
     - iDestruct "Fr" as "(O & Fr)". by iApply (IH with "Fr").
     - iDestruct "Fr" as "(H & Fr)". by iApply (IH with "Fr").
+    - iDestruct "Fr" as "(H & %tπs & %tπk & H1 & H2 & H3 & Sibs & Fr)". by iApply (IH with "Fr").
   Qed.
 End xframe.
 

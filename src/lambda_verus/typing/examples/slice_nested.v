@@ -35,18 +35,18 @@ Section slice_nested.
 
   (** The slice steps of the outer slice ([x[..i]], [x[i..]]; in [x[i..]], [x[i..i+1]] and
       [x[i+1..]]), and the element [x[i]], with the context [K] inside [x[i]]. *)
-  Notation Ko1 vi := (PConcatR (SliceLty At) PHole (VariableLength (of_val vi))).
-  Notation Ko2 vi := (PConcatR (SliceLty At)
-    (PConcatL PHole (SliceLty At) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Ko vi K := (PAsSlice 4 At (PConcatR (SliceLty At)
-    (PConcatL (PElem (𝔄:=Aₛ) -[0%Z; 0%Z; 0%Z] K) (SliceLty At) (ConstLength 1))
+  Notation Ko1 vi := (PConcatR (SliceLty (OfTy At)) PHole (VariableLength (of_val vi))).
+  Notation Ko2 vi := (PConcatR (SliceLty (OfTy At))
+    (PConcatL PHole (SliceLty (OfTy At)) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Ko vi K := (PAsSlice 4 At (PConcatR (SliceLty (OfTy At))
+    (PConcatL (PElem (𝔄:=Aₛ) -[0%Z; 0%Z; 0%Z] K) (SliceLty (OfTy At)) (ConstLength 1))
     (VariableLength (of_val vi)))).
   (** The same in [x[i]], at the index [j]. *)
-  Notation Ki1 vj := (PConcatR (SliceLty i32t) PHole (VariableLength (of_val vj))).
-  Notation Ki2 vj := (PConcatR (SliceLty i32t)
-    (PConcatL PHole (SliceLty i32t) (ConstLength 1)) (VariableLength (of_val vj))).
-  Notation Kij vi vj := (POwn 48 (Ko vi (PAsSlice 3 i32t (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Ki1 vj := (PConcatR (SliceLty (OfTy i32t)) PHole (VariableLength (of_val vj))).
+  Notation Ki2 vj := (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL PHole (SliceLty (OfTy i32t)) (ConstLength 1)) (VariableLength (of_val vj))).
+  Notation Kij vi vj := (POwn 48 (Ko vi (PAsSlice 3 i32t (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vj)))))).
 
   (** The place [x[i][j]] of the box [x]: the element [j] of the element [i] of its referent. *)
@@ -169,8 +169,8 @@ Section slice_nested.
 
   (** The field [s.b], with the context [K] inside it. *)
   Notation Kb K := (PField SL +[OfTy i32t] K +[]).
-  Notation Kbi vi := (POwn 16 (Kb (PAsSlice 3 i32t (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Kbi vi := (POwn 16 (Kb (PAsSlice 3 i32t (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vi)))))).
 
   (** The place [s.b[i]] of the box [s]. *)
@@ -260,14 +260,14 @@ Section slice_nested.
 
   (** The slice steps of the outer slice, and the element [x[i]] (a box), with the context [K]
       inside it. *)
-  Notation Kb1 vi := (PConcatR (SliceLty Bt) PHole (VariableLength (of_val vi))).
-  Notation Kb2 vi := (PConcatR (SliceLty Bt)
-    (PConcatL PHole (SliceLty Bt) (ConstLength 1)) (VariableLength (of_val vi))).
-  Notation Kbo vi K := (PAsSlice 2 Bt (PConcatR (SliceLty Bt)
-    (PConcatL (PElem (𝔄:=boxₛ Aₛ) ((inhabitant, []), -[0%Z; 0%Z; 0%Z]) K) (SliceLty Bt) (ConstLength 1))
+  Notation Kb1 vi := (PConcatR (SliceLty (OfTy Bt)) PHole (VariableLength (of_val vi))).
+  Notation Kb2 vi := (PConcatR (SliceLty (OfTy Bt))
+    (PConcatL PHole (SliceLty (OfTy Bt)) (ConstLength 1)) (VariableLength (of_val vi))).
+  Notation Kbo vi K := (PAsSlice 2 Bt (PConcatR (SliceLty (OfTy Bt))
+    (PConcatL (PElem (𝔄:=boxₛ Aₛ) ((inhabitant, []), -[0%Z; 0%Z; 0%Z]) K) (SliceLty (OfTy Bt)) (ConstLength 1))
     (VariableLength (of_val vi)))).
-  Notation Kbij vi vj := (POwn 16 (Kbo vi (POwn 12 (PAsSlice 3 i32t (PConcatR (SliceLty i32t)
-    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty i32t) (ConstLength 1))
+  Notation Kbij vi vj := (POwn 16 (Kbo vi (POwn 12 (PAsSlice 3 i32t (PConcatR (SliceLty (OfTy i32t))
+    (PConcatL (PElem (𝔄:=i32ₛ) 0%Z PHole) (SliceLty (OfTy i32t)) (ConstLength 1))
     (VariableLength (of_val vj))))))).
 
   (** The place [x[i][j]] of the box [x]: the element [j] of the referent of the box [x[i]]. *)

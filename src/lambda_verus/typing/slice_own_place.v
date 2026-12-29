@@ -1,7 +1,7 @@
 (** * Boxes of slices as places
 
   A box of a slice [p ◁ᵥ own_ty n (slice_ty ty)] is a place rooted at an owned location whose
-  pointee is the slice place of its elements, [p ◁ₗown{n} SliceLty ty]
+  pointee is the slice place of its elements, [p ◁ₗown{n} SliceLty (OfTy ty)]
   ([tctx_own_slice_to_oplace], [tctx_oplace_slice_to_own]). The root owned pointer of a place
   may be fat ([vroot_own], [oplace_own]): its facts and its block are those of [own_ty n] at
   the value of the pointee ([oroot_ok], [oroot_fr]: the range of the elements, the length in
@@ -24,8 +24,8 @@ Set Default Proof Using "Type".
 Implicit Type 𝔄 𝔅: syn_type.
 
 (** The context of the element at the runtime index [vi] of the slice place at the root of a box. *)
-Notation oslice_elem_ctx n ty w vi := (POwn n (PConcatR (SliceLty ty)
-  (PConcatL (PElem w PHole) (SliceLty ty) (ConstLength 1)) (VariableLength (of_val vi)))).
+Notation oslice_elem_ctx n ty w vi := (POwn n (PConcatR (SliceLty (OfTy ty))
+  (PConcatL (PElem w PHole) (SliceLty (OfTy ty)) (ConstLength 1)) (VariableLength (of_val vi)))).
 
 Section slice_own_place.
   Context `{!typeG Σ}.
@@ -146,7 +146,7 @@ Section slice_own_place.
     rewrite !lty_pat_plug !lty_rfn_plug. cbn [pctx_get].
     iIntros "Own". cbn [pctx_get fst snd].
     set r := lty_rfn lt (pctx_get K2 x) ζm (pctx_path (POwn n K2) q).
-    cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /own_bnodeb.
+    cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb]. rewrite /own_bnodeb.
     iDestruct "Own" as "(%tπ' & Pt & %Hok & #Vp & %Hd & Fr0 & %Hpin & %Hpin2 & Kid)".
     iDestruct (bi.persistent_entails_r _ ⌜prfn_pmeta r = syn_pmeta (pctx_get K2 x)⌝%I with "Kid")
       as "[Kid %Hpm]"; [iIntros "K"; iApply (ltype_own_gplug_pmeta K2); iApply (ltype_bown_own with "K")|].
@@ -191,7 +191,7 @@ Section slice_own_place.
     { intros Hx. exfalso. have := pctx_xseen_hfat_gen K2 true Hx. by rewrite (pctx_fat_hfat K2 true Hf). }
     { cbn [pctx_hfat pctx_mode pctx_depth pctx_thin_ptr fst snd]. rewrite ?(pctx_fat_hfat K2 true Hf). iExact "H". }
     iExists tπ''. iSplit; [iPureIntro; by apply (pctx_rbytes_noreg (POwn n K2) (l', bs, x) tπh' tπ tπ'' eq_refl)|].
-    iEval (cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb pctx_xset fst snd]) in "Own".
+    iEval (cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb pctx_xset fst snd]) in "Own".
     iExact "Own".
   Qed.
 
@@ -201,7 +201,7 @@ Section slice_own_place.
     ltype_obownb bk o false v iv (OwnPtrLty n lt) m p r tπ d g tid l ⊢
     ⌜∀ π, bt_marks (tπ π) = replicate (length (bt_bytes (tπ π))) None⌝.
   Proof.
-    cbn [ltype_obownb]. rewrite /own_bnodeb. destruct r as [|[[l' bs] r']]; [by iIntros "[]"|].
+    cbn [ltype_obowncb]. rewrite /own_bnodeb. destruct r as [|[[l' bs] r']]; [by iIntros "[]"|].
     iIntros "(%tπ' & (%bs0 & %Ht & _) & _)". iPureIntro. intros π. by rewrite Ht bt_marks_leaf.
   Qed.
 
@@ -214,10 +214,10 @@ Section slice_own_place.
   Qed.
 
   Lemma slice_bown_nomarks {iv: bool} {o} v {𝔄} (ty: type 𝔄) m p r tπ d g tid l :
-    ltype_obown o false v iv (SliceLty ty) m p r tπ d g tid l ⊢
+    ltype_obown o false v iv (SliceLty (OfTy ty)) m p r tπ d g tid l ⊢
     ⌜∀ π, bt_marks (tπ π) = replicate (length (bt_bytes (tπ π))) None⌝.
   Proof.
-    cbn [ltype_obownb]. rewrite /slice_bnode. destruct r as [|es]; [by iIntros "[]"|].
+    cbn [ltype_obowncb]. rewrite /slice_bnode. destruct r as [|es]; [by iIntros "[]"|].
     iIntros "(%tπs & %Htπ & H)". rewrite /elems_bnode.
     iAssert ([∗ list] j ↦ e; tπ' ∈ es; tπs, ⌜∀ π, ∃ fb, tπ' π = bt_leaf fb⌝)%I with "[H]" as "H".
     { iApply (big_sepL2_mono with "H"). iIntros (j e tπ' _ _) "(%bπ & %Ht & _)".
@@ -259,20 +259,20 @@ Section slice_own_place.
       of its elements, and back (the alignment of the elements from the node), at the same
       bytes. *)
   Lemma ltype_bown_slice_elems {iv: bool} {o 𝔄} (ty: type 𝔄) m xs ζm q bπ d g tid l :
-    ltype_obown o false false iv (SliceLty ty) m (lty_pat (SliceLty ty)) (lty_rfn (SliceLty ty) xs ζm q)
+    ltype_obown o false false iv (SliceLty (OfTy ty)) m (lty_pat (SliceLty (OfTy ty))) (lty_rfn (SliceLty (OfTy ty)) xs ζm q)
       bπ d g tid l ⊣⊢
     ∃ bπs, ⌜∀ π, bπ π = elems_tree bπs π⌝ ∗
       [∗ list] j ↦ x; bπ' ∈ xs; bπs,
         bleaf (leaf_bown false m ty PatLeaf) (inl (PlaceIn x)) bπ' d g tid
           (l +ₗ (j * syn_bsize 𝔄)%nat).
-  Proof. rewrite /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
+  Proof. rewrite lty_rfn_slice_ofty /= /slice_bnode /elems_bnode. by setoid_rewrite big_sepL2_fmap_l. Qed.
 
 
   Lemma slice_ofty_bown_gen {iv: bool} {o 𝔄} `{!Sized 𝔄} m (ty: type 𝔄) xs ζm q fbs d g tid l :
     ArrayLen (length xs) →
     ▷^m ty_gho_own (slice_ty ty) xs d g tid ∗ vbytes_frz (slice_ty ty) l xs fbs ⊢
-    ltype_obown o false false iv (SliceLty ty) m (lty_pat (SliceLty ty))
-      (lty_rfn (SliceLty ty) xs ζm q) (λ _, bt_leaf fbs) d g tid l.
+    ltype_obown o false false iv (SliceLty (OfTy ty)) m (lty_pat (SliceLty (OfTy ty)))
+      (lty_rfn (SliceLty (OfTy ty)) xs ζm q) (λ _, bt_leaf fbs) d g tid l.
   Proof.
     intros ?. rewrite ltype_bown_slice_elems vbytes_frz_slice_elems.
     iIntros "[Gho (%fbss & -> & Bs & _)]". rewrite /= big_sepL_laterN.
@@ -288,8 +288,8 @@ Section slice_own_place.
 
   Lemma slice_bown_ofty_gen {iv: bool} {o 𝔄} `{!Sized 𝔄} m (ty: type 𝔄) xs ζm q tπ d g tid l :
     ArrayLen (length xs) → thin_ptr_aligned l (syn_align 𝔄) →
-    ltype_obown o false false iv (SliceLty ty) m (lty_pat (SliceLty ty))
-      (lty_rfn (SliceLty ty) xs ζm q) tπ d g tid l ⊢
+    ltype_obown o false false iv (SliceLty (OfTy ty)) m (lty_pat (SliceLty (OfTy ty)))
+      (lty_rfn (SliceLty (OfTy ty)) xs ζm q) tπ d g tid l ⊢
     ∃ fbs, ⌜∀ π, bt_bytes (tπ π) = fbs⌝ ∗
       ▷^m ty_gho_own (slice_ty ty) xs d g tid ∗ vbytes_frz (slice_ty ty) l xs fbs.
   Proof.
@@ -318,9 +318,9 @@ Section slice_own_place.
 
 
   Lemma prfn_bmask_slice_in {𝔄} (ty: type 𝔄) xs ζm q n π :
-    prfn_bmask (lty_rfn (SliceLty ty) xs ζm q) n π = replicate n None.
+    prfn_bmask (lty_rfn (SliceLty (OfTy ty)) xs ζm q) n π = replicate n None.
   Proof.
-    cbn. apply fill_fields_none. apply Forall_lookup=> j e. rewrite list_lookup_imap.
+    rewrite lty_rfn_slice_ofty. cbn. apply fill_fields_none. apply Forall_lookup=> j e. rewrite list_lookup_imap.
     rewrite list_lookup_fmap.
     intros (r & Hr & ->)%fmap_Some. apply fmap_Some in Hr as (x & _ & ->). simpl. by rewrite prfn_bmask_inl /= length_replicate.
   Qed.
@@ -328,7 +328,7 @@ Section slice_own_place.
 
   (** A box of a slice is the place of the slice of its elements. *)
   Lemma tctx_own_slice_to_oplace {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
-    tctx_incl E L +[p ◁ᵥ own_ty n (slice_ty ty)] +[p ◁ₗown{n} SliceLty ty]
+    tctx_incl E L +[p ◁ᵥ own_ty n (slice_ty ty)] +[p ◁ₗown{n} SliceLty (OfTy ty)]
       (λ post '-[a], post -[(a, [])]).
   Proof.
     split; [by intros ??? [? []]|].
@@ -358,7 +358,7 @@ Section slice_own_place.
 
   (** The place of the slice of the elements of a box is the box of the slice. *)
   Lemma tctx_oplace_slice_to_own {𝔄} `{!Sized 𝔄} E L p n (ty: type 𝔄) :
-    tctx_incl E L +[p ◁ₗown{n} SliceLty ty] +[p ◁ᵥ own_ty n (slice_ty ty)]
+    tctx_incl E L +[p ◁ₗown{n} SliceLty (OfTy ty)] +[p ◁ᵥ own_ty n (slice_ty ty)]
       (λ post '-[x], post -[x.1]).
   Proof.
     split; [by intros ??? [? []]|].
@@ -367,7 +367,7 @@ Section slice_own_place.
     rewrite (oroot_ok_slice ty) in Hvr. destruct Hvr as [Hv Hal].
     have ? := slice_ty_vvalid_len _ _ _ Hv.
     iDestruct "Own" as (tπ Hpin _) "Own".
-    rewrite (ltype_bown_nonleaf false (SliceLty ty)) //.
+    rewrite (ltype_bown_nonleaf false (SliceLty (OfTy ty))) //.
     iDestruct (slice_bown_ofty_gen with "Own") as (fbs Hb) "[Gho Bytes]"; [done|].
     have -> : fbs = bs0.
     { set π := @inhabitant _ proph_asn_inhabited.
@@ -380,12 +380,12 @@ Section slice_own_place.
     iDestruct (ty_gho_own_depth_mono (slice_ty ty) d g D (S D) with "Gho") as "[$ _]"; lia.
   Qed.
   Lemma fhole_conv_slice_unfold {𝔄} `{!Sized 𝔄} al (ty: type 𝔄) :
-    fhole_conv al (OfTy (slice_ty ty)) (SliceLty ty).
+    fhole_conv al (OfTy (slice_ty ty)) (SliceLty (OfTy ty)).
   Proof.
-    split; [intros; apply Forall_fmap, Forall_forall=> ?? /=; apply prfn_rsv_in|].
+    split; [intros; rewrite ?lty_rfn_slice_ofty; apply Forall_fmap, Forall_forall=> ?? /=; apply prfn_rsv_in|].
     iIntros (iv m xs ζm q tπ d g tid l [Hpv _]) "H".
     have ? : ArrayLen (length xs) by apply array_len_of_range.
-    rewrite (ltype_bown_nonleaf false (SliceLty ty)) //.
+    rewrite (ltype_bown_nonleaf false (SliceLty (OfTy ty))) //.
     iDestruct "H" as (bπ Ht x fbs -> _ Hb) "[B Gho]".
     iExists (λ _, bt_leaf fbs). iSplit.
     { iPureIntro. apply hole_keep_bytes; [intros π; by rewrite Ht Hb| |apply hole_rpin_leaf].
@@ -395,7 +395,7 @@ Section slice_own_place.
 
 
   Lemma fhole_conv_slice_fold {𝔄} `{!Sized 𝔄} (ty: type 𝔄) :
-    fhole_conv true (SliceLty ty) (OfTy (slice_ty ty)).
+    fhole_conv true (SliceLty (OfTy ty)) (OfTy (slice_ty ty)).
   Proof.
     split; [intros; apply prfn_rsv_in|].
     iIntros (iv m xs ζm q tπ d g tid l [Hpv Hal]) "H".
@@ -403,7 +403,7 @@ Section slice_own_place.
     have Hal' : thin_ptr_aligned l (syn_align 𝔄).
     { rewrite -syn_align_slice. apply Hal; [done|].
       destruct (syn_sized (sliceₛ 𝔄)) eqn:E; [|done]. exfalso. apply (syn_sized_slice 𝔄). by rewrite E. }
-    rewrite (ltype_bown_nonleaf false (SliceLty ty)) //.
+    rewrite (ltype_bown_nonleaf false (SliceLty (OfTy ty))) //.
     iDestruct (slice_bown_ofty_gen with "H") as (fbs Hb) "[Gho B]"; [done|].
     iExists (λ _, bt_leaf fbs). iSplit.
     { iPureIntro. apply hole_keep_bytes; [intros π; by rewrite Hb| |apply hole_rpin_leaf].
@@ -419,36 +419,36 @@ Section slice_own_place.
       back, at any depth (the root facts of the node give the alignment and the length of the
       slice). *)
   Lemma ownptr_slice_unfold_bconv {𝔄} `{!Sized 𝔄} v m n (ty: type 𝔄) :
-    hole_bconv v m (OwnPtrLty n (OfTy (slice_ty ty))) (OwnPtrLty n (SliceLty ty)) (=).
+    hole_bconv v m (OwnPtrLty n (OfTy (slice_ty ty))) (OwnPtrLty n (SliceLty (OfTy ty))) (=).
   Proof.
     iIntros (bk iv [[l' bs] xs] ζm q tπ d g tid l Hv) "_ H !>". iExists ((l', bs), xs).
     rewrite !ltype_obownb_unfat //.
-    iDestruct (ownptr_fat_conv bk m n PHole (OfTy (slice_ty ty)) (SliceLty ty) with "H") as (tπ') "[%Hb H]";
+    iDestruct (ownptr_fat_conv bk m n PHole (OfTy (slice_ty ty)) (SliceLty (OfTy ty)) with "H") as (tπ') "[%Hb H]";
       [done|apply fhole_conv_slice_unfold|].
     iDestruct (ownptr_bown_nomarks with "H") as %Hm.
     iExists tπ'. iFrame "H". iPureIntro. split; [done|]. by apply (ownptr_fat_hole_cond n PHole).
   Qed.
 
   Lemma ownptr_slice_fold_bconv {𝔄} `{!Sized 𝔄} v m n (ty: type 𝔄) :
-    hole_bconv v m (OwnPtrLty n (SliceLty ty)) (OwnPtrLty n (OfTy (slice_ty ty))) (=).
+    hole_bconv v m (OwnPtrLty n (SliceLty (OfTy ty))) (OwnPtrLty n (OfTy (slice_ty ty))) (=).
   Proof.
     iIntros (bk iv [[l' bs] xs] ζm q tπ d g tid l Hv) "_ H !>". iExists ((l', bs), xs).
     rewrite !ltype_obownb_unfat //.
-    iDestruct (ownptr_fat_conv bk m n PHole (SliceLty ty) (OfTy (slice_ty ty)) with "H") as (tπ') "[%Hb H]";
+    iDestruct (ownptr_fat_conv bk m n PHole (SliceLty (OfTy ty)) (OfTy (slice_ty ty)) with "H") as (tπ') "[%Hb H]";
       [done|apply fhole_conv_slice_fold|].
     iDestruct (ownptr_bown_nomarks with "H") as %Hm.
     iExists tπ'. iFrame "H". iPureIntro. split; [done|]. by apply (ownptr_fat_hole_cond n PHole).
   Qed.
 
   Lemma lty_wfg_own_slice s {𝔄} `{!Sized 𝔄} n (ty: type 𝔄) (T: type (sliceₛ 𝔄)) :
-    lty_wfg s (OwnPtrLty n (OfTy T)) → lty_wfg s (OwnPtrLty n (SliceLty ty)).
+    lty_wfg s (OwnPtrLty n (OfTy T)) → lty_wfg s (OwnPtrLty n (SliceLty (OfTy ty))).
   Proof.
     intros (Hp & Hr & Hu & _). split_and!; [done|done|done|]. rewrite /=.
-    split_and!; [done|done| |exact sized]. try unfold lty_wknode in *; destruct (wp_uk s); simpl; try done; exact sized.
+    split_and!; [done|done| |exact sized|slice_ofty_wf..]. try unfold lty_wknode in *; destruct (wp_uk s); simpl; try done; exact sized.
   Qed.
 
   Lemma lty_wfg_own_slice_fold s {𝔄} `{!Sized 𝔄} n (ty: type 𝔄) (T: type (sliceₛ 𝔄)) :
-    lty_wfg s (OwnPtrLty n (SliceLty ty)) → lty_wfg s (OwnPtrLty n (OfTy T)).
+    lty_wfg s (OwnPtrLty n (SliceLty (OfTy ty))) → lty_wfg s (OwnPtrLty n (OfTy T)).
   Proof.
     intros (Hp & Hr & Hu & _). split_and!; [done|done|done|]. rewrite /=.
     split_and!; [done|done| |done]. by try unfold lty_wknode in *; destruct (wp_uk s).
@@ -456,15 +456,15 @@ Section slice_own_place.
 
   (** The same at the hole. *)
   Lemma lty_wf_to_slice_unfold s {𝔄} `{!Sized 𝔄} (ty: type 𝔄) (T: type (sliceₛ 𝔄)) :
-    wp_res s = false → wp_uk s = UNone ∨ wp_uk s = URoot → lty_wf_to s (OfTy T) (SliceLty ty).
+    wp_res s = false → wp_uk s = UNone ∨ wp_uk s = URoot → lty_wf_to s (OfTy T) (SliceLty (OfTy ty)).
   Proof.
     rewrite /lty_wf_to /lty_wf_at. intros Hr Hk (Hp & _ & Hu & _).
-    split_and!; [by destruct (wp_part s)|by rewrite Hr| |exact sized].
+    split_and!; [by destruct (wp_part s)|by rewrite Hr| |exact sized|slice_ofty_wf..].
     unfold lty_wknode. destruct Hk as [->| ->]; simpl; [done|exact sized].
   Qed.
 
   Lemma lty_wf_to_slice_fold s {𝔄} (ty: type 𝔄) (T: type (sliceₛ 𝔄)) :
-    wp_part s = false → wp_uk s = UNone ∨ wp_uk s = URoot → lty_wf_to s (SliceLty ty) (OfTy T).
+    wp_part s = false → wp_uk s = UNone ∨ wp_uk s = URoot → lty_wf_to s (SliceLty (OfTy ty)) (OfTy T).
   Proof.
     rewrite /lty_wf_to /lty_wf_at. intros Hp Hk (_ & Hr & Hu & _).
     split_and!; [by rewrite Hp|by destruct (wp_res s); [right|]| |done].
@@ -476,7 +476,7 @@ Section slice_own_place.
   Lemma tctx_oplace_own_slice_unfold {𝔄 ℭ} `{!Sized 𝔄} E L p n' (K: pctx (boxₛ (sliceₛ 𝔄)) ℭ)
       `{!PctxOwnedPath K} n (ty: type 𝔄) :
     tctx_incl E L +[p ◁ₗown{n'} pctx_plug K (OwnPtrLty n (OfTy (slice_ty ty)))]
-      +[p ◁ₗown{n'} pctx_plug K (OwnPtrLty n (SliceLty ty))] (λ post '-[x], post -[x]).
+      +[p ◁ₗown{n'} pctx_plug K (OwnPtrLty n (SliceLty (OfTy ty)))] (λ post '-[x], post -[x]).
   Proof.
     apply (tctx_oplace_change_bhole _ _ _ _ K);
       [intros []|apply lty_wf_to_all=> s; apply (lty_wfg_own_slice s n ty)|done|done|done|done|].
@@ -485,11 +485,30 @@ Section slice_own_place.
 
   Lemma tctx_oplace_own_slice_fold {𝔄 ℭ} `{!Sized 𝔄} E L p n' (K: pctx (boxₛ (sliceₛ 𝔄)) ℭ)
       `{!PctxOwnedPath K} n (ty: type 𝔄) :
-    tctx_incl E L +[p ◁ₗown{n'} pctx_plug K (OwnPtrLty n (SliceLty ty))]
+    tctx_incl E L +[p ◁ₗown{n'} pctx_plug K (OwnPtrLty n (SliceLty (OfTy ty)))]
       +[p ◁ₗown{n'} pctx_plug K (OwnPtrLty n (OfTy (slice_ty ty)))] (λ post '-[x], post -[x]).
   Proof.
     apply (tctx_oplace_change_bhole _ _ _ _ K);
       [intros []|apply lty_wf_to_all=> s; apply (lty_wfg_own_slice_fold s n ty)|done|done|done|done|].
     apply ownptr_slice_fold_bconv.
+  Qed.
+
+  (** ** Facts for the element-wise conversions of slice places ([slice_elem_place.v]) *)
+  Lemma lty_colok_struct_ofty b {𝔄l} L (tyl: typel 𝔄l) :
+    lty_colok b (StructLty L (hmap (λ _ ty, OfTy ty) tyl)) = true.
+  Proof. cbn [lty_colok]. rewrite orb_true_r /=. induction tyl as [|𝔄 𝔄l ty tyl IH]; [done|]. exact IH. Qed.
+
+  Lemma lty_ncol_struct_ofty {𝔄l} L (tyl: typel 𝔄l) e mm :
+    lty_ncol (StructLty L (hmap (λ _ ty, OfTy ty) tyl)) e mm = 0.
+  Proof. cbn [lty_ncol]. induction tyl as [|𝔄 𝔄l ty tyl IH]; [done|]. exact IH. Qed.
+
+  (** A conversion of a place that is not a fat leaf, at any validity flag. *)
+  Lemma hole_bconv_nonleaf v m {𝔅} (lt lt': lty 𝔅) f :
+    lty_fatb lt = false → lty_fatb lt' = false → hole_bconv false m lt lt' f → hole_bconv v m lt lt' f.
+  Proof.
+    intros Hn Hn' Hc. iIntros (bk iv y ζm q tπ d g tid l Hv) "BK H".
+    destruct v; [|by iApply (Hc with "BK H")].
+    rewrite (ltype_bown_nonleaf false lt) // (ltype_bown_nonleaf false lt') //.
+    iApply (Hc with "BK H"). by intros [].
   Qed.
 End slice_own_place.

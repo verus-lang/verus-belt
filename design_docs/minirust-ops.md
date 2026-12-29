@@ -352,6 +352,18 @@ The fixes of `design_docs/minirust-audit.md` (status: `design_docs/minirust-fixe
   `PtrType`, so a place through a dangling reference without an access, e.g.
   `&raw const (*r).f`, is UB in MiniRust and not in VerusBelt); the check is an explicit
   program wrapper (`pe_check`) rather than part of the access steps.
+- **Index places** (`PEIndex px sz p`, `typing/place_expr.v`, the step `PSliceAt` of a focused
+  slice element in `typing/lpath.v`): MiniRust's `PlaceExpr::Index`
+  ([MiniRust link, expressions.md](https://github.com/minirust/minirust/blob/063d784186d3252bee242217f218223205c0b568/spec/lang/step/expressions.md#L301-L327))
+  computes the offset `index * elem_size` and is UB when the index is out of bounds (`index < 0
+  || index >= count`, the count from the array type or the slice metadata). VerusBelt's place
+  program (`index_ptr`) reads the count from the metadata of the pointer to the slice (the slice
+  place of an array has the static count, `PEUnsize n`) and is stuck unless `index < count`; the
+  index is a `usize`, so `index < 0` cannot happen. The typing rules that focus an element have the
+  precondition `i < length` and the premise that the program has the metadata of the slice at the
+  position of the focus (`wp_meta (pctx_pos K) = true`; `lty_wknode` of `SliceAtLty`). Remaining
+  deviation: the offset is `OffsetOp`, not `ptr_offset_inbounds` (as the right part of a split,
+  `PESubR`).
 - **The field of a trait-object tail** (`PETail hend ls p`, `typing/place_expr.v`): MiniRust's
   `PlaceExpr::Field` of the unsized last field of a tuple computes its offset from the metadata
   of the root pointer, `sized_head_layout.tail_offset(compute_align(tail, meta))`

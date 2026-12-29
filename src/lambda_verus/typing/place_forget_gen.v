@@ -72,7 +72,7 @@ Section forget_gen.
     lty_omemb m lt pm l ⊢ mem_bytes l (lty_msize lt pm).
   Proof.
     revert m pm l.
-    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm]
+    induction 𝔄, lt as [𝔄 ty| |𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH| |𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
       using lty_ind'; intros m pm l Hf Hk; cbn [lty_mfreeb] in Hf; try done;
       rewrite ?lty_omem_struct; cbn [lty_omem_gen]; iIntros "M".
     - (* OfTy *) rewrite Hf. by iDestruct "M" as "[M _]".
@@ -106,7 +106,7 @@ Section forget_gen.
     - (* OfRes *) by iDestruct "M" as "[M _]".
     - (* ResUniqLty *) by iDestruct "M" as "[M _]".
     - (* Moved *) by iDestruct "M" as "[M _]".
-    - (* SliceLty *) destruct pm as [|n|]; [done| |done]. by iApply mem_bytes_elems.
+    - (* SliceLty *) rewrite Hf. destruct pm as [|n|]; [done| |done]. by iApply mem_bytes_elems.
     - (* ArrayLty *)
       apply andb_true_iff in Hf as [Hs Hf]. iDestruct "M" as (->) "M". rewrite Hs.
       have Hs0 := lty_sized_sized _ Hs.
@@ -396,7 +396,7 @@ Section forget_gen.
     (* The new leaf. *)
     iAssert (ltype_own_gcp false (pctx_hfat K true) (pctx_hinv K false) (OfTy (uninit lm)) (Owned (pctx_mode K 1))
       PatLeaf (inl (PlaceIn y')) (pctx_depth K d) g tid lK)%I with "[B]" as "H".
-    { destruct (pctx_hfat K true) eqn:Hh; cbn [ltype_own_ogcp].
+    { destruct (pctx_hfat K true) eqn:Hh; cbn [ltype_own_cogcp].
       - rewrite /gleaf_own /rleaf_owned_s /rofty_rel /rofty_owned. iExists y'.
         iSplit; [done|]. iSplit; [done|]. iFrame "B". iNext.
         rewrite /= /syn_vtable_own. change (syn_vtables y') with (pm_vtables (syn_pmeta y')).

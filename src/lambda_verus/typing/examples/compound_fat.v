@@ -8,7 +8,7 @@ Set Default Proof Using "Type".
 (** * Sharing a slice place at a fat position as a whole
 
 A slice split after its first element, which is shared at [β]
-([ConcatLty (ArrayLty 1 (ShrBlocked (OfTy i32) β)) (SliceLty i32) (ConstLength 1)]: the right
+([ConcatLty (ArrayLty 1 (ShrBlocked (OfTy i32) β)) (SliceLty (OfTy i32)) (ConstLength 1)]: the right
 part has no known length):
 - the pointee of [b: Box<[i32]>]: [&*b] at [α ⊑ β] ([type_share_place_comp_instr]): the pointee
   becomes [ShrBlocked _ α] ([lty_scnt]: one step, for the slice of folded elements); the shared reference is
@@ -29,7 +29,7 @@ Section compound_fat.
 
   Local Notation E := ([]: elctx).
 
-  Local Notation Xs β := (ConcatLty (ArrayLty 1 (ShrBlocked (OfTy i32t) β)) (SliceLty i32t)
+  Local Notation Xs β := (ConcatLty (ArrayLty 1 (ShrBlocked (OfTy i32t) β)) (SliceLty (OfTy i32t))
     (ConstLength 1)).
   Local Notation Xs' α β := (ShrBlocked (Xs β) α).
 

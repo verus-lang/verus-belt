@@ -148,7 +148,7 @@ Section lty_res.
   Proof.
     intros Rslv. split; [done..|].
     iIntros (bk v iv G m x ζm q tπ d g D tid l s Hvb _ _ ? Hd Hg) "LFT LCNT PROPH UNIQ TIME E L G _ Own".
-    rewrite ltype_obownb_unfat; [|done]. cbn [ltype_obownb lty_rfn lty_pat bleaf leaf_bownb ofty_rel_bb].
+    rewrite ltype_obownb_unfat; [|done]. cbn [ltype_obowncb lty_rfn lty_pat bleaf leaf_bownb ofty_rel_bb].
     iDestruct "Own" as (bπ Hbπ x' fbs ->) "(%Hfbs & Pt & Gho)". iModIntro. iIntros "£".
     iDestruct (lc_weaken (m + d * (g + 1)) with "£") as "[£m £r]";
       [rewrite /advance_credits; nia|].
@@ -156,7 +156,7 @@ Section lty_res.
     iMod (Rslv _ ⊤ with "LFT LCNT PROPH UNIQ TIME E L G Gho") as "Upd"; [solve_ndisj|].
     iMod (lc_step_fupdN_elim_later with "£r Upd") as ">(Obs & $ & Res)".
     iModIntro. iFrame "Obs". iExists tπ. iSplit; [done|]. iSplit; [done|].
-    cbn [ltype_obownb res_bleafb]. iExists x, fbs. iSplit; [done|].
+    cbn [ltype_obowncb res_bleafb]. iExists x, fbs. iSplit; [done|].
     iSplit; [iPureIntro; intros π; by rewrite Hbπ Hfbs|]. iFrame "Pt".
     iApply bi.laterN_intro. iExists d, g. by iFrame.
   Qed.
@@ -264,7 +264,7 @@ Section lty_res.
     { cbn [lty_excl]. by rewrite (fields_res_excl E L lts lts' k Φl). }
     iIntros (bk v iv G m x ζm q tπ d g D tid l s _ Hv Hw ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #L G #⧖ Own".
     rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
-    cbn [ltype_obownb lty_pat]. rewrite !lty_rfn_struct /struct_bnodeb.
+    cbn [ltype_obowncb lty_pat]. rewrite !lty_rfn_struct /struct_bnodeb.
     have -> : (λ (X: syn_type) (b: bool) (lt: lty X), ltype_obownb bk false false (v && (false && b)) iv lt m)
       = (λ X _ lt, ltype_obownb bk false false false iv lt m).
     { fun_ext_dep=> X. fun_ext=> b. fun_ext=> lt0. by destruct v. }
@@ -300,7 +300,7 @@ Section lty_res_uniq.
         (⟨π, (π (uniq_prvar x0 ξi)).1 = vπ x0 π⟩ ∗ G ∗
          ▷^m (κ ⊑ ty_lft ty ∗ res_upers (Some true) κ ty (inl (PlaceIn x0)) ξi d g tid l' ∗
            ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
-           view_leaf κ 0 ty PatLeaf (inl (PlaceIn x0)) d' g' tid l')).
+           view_leaf κ 0 [] ty PatLeaf (inl (PlaceIn x0)) d' g' tid l')).
   Proof.
     iIntros (Alv ? Hd Hg Hv0) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
     iModIntro. iIntros "£".
@@ -331,7 +331,7 @@ Section lty_res_uniq.
       ctask (advance_credits D) 1
         (⟨π, (π (uniq_prvar (uniq_bor_current x) (uniq_bor_ξi x))).1 =
           vπ (uniq_bor_current x) π⟩ ∗ G ∗
-         res_nval m κ ty (lty_ruleaf (OfTy ty)) (lty_view (OfTy ty) κ 0 (lty_pat (OfTy ty)))
+         res_nval m κ ty (lty_ruleaf (OfTy ty)) (lty_view (OfTy ty) κ 0 [] (lty_pat (OfTy ty)))
            (inr (uniq_bor_thin_ptr x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid).
   Proof.
     iIntros (Alv ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
@@ -357,7 +357,7 @@ Section lty_res_uniq.
       ctask (advance_credits D) 1
         (⟨π, (π (uniq_prvar (uniq_bor_current x) (uniq_bor_ξi x))).1 =
           vπ (uniq_bor_current x) π⟩ ∗ G ∗
-         res_nval m κ (shr_ty κ' (lty_fold lt)) (lty_ruleaf (ShrLty lt κ')) (lty_view (ShrLty lt κ') κ 0 PatLeaf)
+         res_nval m κ (shr_ty κ' (lty_fold lt)) (lty_ruleaf (ShrLty lt κ')) (lty_view (ShrLty lt κ') κ 0 [] PatLeaf)
            (inr (uniq_bor_thin_ptr x, inl (PlaceIn (uniq_bor_current x)), uniq_bor_ξi x)) d g tid).
   Proof.
     iIntros (Alv ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
@@ -480,7 +480,7 @@ Section lty_res_uniq.
       ctask (advance_credits D) 1
         (⟨π, (π (uniq_prvar x0 ξi)).1 = prfn_den (lty_rfn lt x0 ζm q) π⟩ ∗ G ∗
          ▷^m (κ ⊑ ty_lft (lty_fold lt) ∗ ∃ d' g', ⌜S d' ≤ d ∧ g' ≤ g⌝ ∗
-           lty_view lt κ 0 (lty_pat lt) (lty_rfn lt x0 ζm q) d' g' tid l')).
+           lty_view lt κ 0 [] (lty_pat lt) (lty_rfn lt x0 ζm q) d' g' tid l')).
   Proof.
     iIntros (Alv Alvs Hc Hw Hn ? Hd Hg Hvv) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
     have Hu := lty_wfg_uok lt wpos_uref eq_refl eq_refl Hw.
@@ -511,7 +511,7 @@ Section lty_res_uniq.
       (λ uπ, ∃ tπ, ⌜∀ π, bt_bytes (tπ π) = (uπ π).2.1⌝ ∗ ⌜∀ π, (uπ π).1 = prfn_den r' π⌝ ∗
         ⌜prfn_bok r' tπ⌝ ∗ pat_ok κp (lty_pat lt) ∗ ghost_var γ (1/2) (lstate_t (lty_pat lt) r' tπ) ∗
         cpd_contents κp (lty_fold lt) (syn_pmeta x₀) node (lty_pat lt) r' tπ d' g' tid l')%I
-      (lty_view lt κ 0 (lty_pat lt) r' d' g tid l') G n
+      (lty_view lt κ 0 [] (lty_pat lt) r' d' g tid l') G n
       with "LFT PROPH UNIQ Gκs [Gh Tf] [£1 £s £t £n] G Tok Bor") as (uπ [Hu1 _]) "(#Obs & G & V)";
       [solve_ndisj| | |].
     { iIntros (wπ) "#Ow Body".
@@ -600,7 +600,7 @@ Section lty_res_uniq.
       ctask (advance_credits D) 1
         (⟨π, (π (uniq_prvar (uniq_bor_current x) (uniq_bor_ξi x))).1 =
           prfn_den (lty_rfn lt (uniq_bor_current x) ζm q) π⟩ ∗ G ∗
-         res_nval m κ (lty_fold lt) (lty_ruleaf lt) (lty_view lt κ 0 (lty_pat lt))
+         res_nval m κ (lty_fold lt) (lty_ruleaf lt) (lty_view lt κ 0 [] (lty_pat lt))
            (inr (uniq_bor_thin_ptr x, lty_rfn lt (uniq_bor_current x) ζm q, uniq_bor_ξi x)) d g tid).
   Proof.
     iIntros (Alv Alvs Hc Hw Hn ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #GL G #⧖ N".
@@ -626,7 +626,7 @@ Section lty_res_uniq.
     intros Alv. split; [done..|].
     iIntros (bk v iv G m x ζm q tπ d g D tid l s _ _ _ ? Hd Hg) "LFT LCNT PROPH UNIQ TIME E GL G ⧖ Own".
     destruct x as [[[[[l' x0] ξi] d0] g0] idx0].
-    cbn [ltype_obownb lty_rfn uniq_bnodeb].
+    cbn [ltype_obowncb lty_rfn uniq_bnodeb].
     iDestruct "Own" as (tπ') "(Pt & N)".
     iAssert (uniq_nval m κ (lty_fold (OfTy ty)) _ (λ ξi r' _ d' g' tid l', ltype_own (Uniq κ ξi) (OfTy ty) r' d' g' tid l')
       (inr (l', lty_rfn (OfTy ty) x0 ζm (false :: q), ξi)) d g tid) with "[N]" as "N".
@@ -637,7 +637,7 @@ Section lty_res_uniq.
       with "LFT LCNT PROPH UNIQ TIME E GL G ⧖ N") as "T"; [done..|].
     iApply (ctask_mono with "[Pt] T"). iIntros "($ & $ & N) !>".
     iExists tπ. iSplit; [done|]. iSplit; [done|].
-    cbn [ltype_obownb res_bnodeb]. iFrame "Pt N".
+    cbn [ltype_obowncb res_bnodeb]. iFrame "Pt N".
   Qed.
 
   (** An unfolded unique borrow whose referent is a shared reference viewed as [lt]:
@@ -650,7 +650,7 @@ Section lty_res_uniq.
     intros Alv. split; [done..|].
     iIntros (bk v iv G m x ζm q tπ d g D tid l s _ _ _ ? Hd Hg) "LFT LCNT PROPH UNIQ TIME E GL G ⧖ Own".
     destruct x as [[[[[l' x0] ξi] d0] g0] idx0].
-    cbn [ltype_obownb lty_rfn uniq_bnodeb].
+    cbn [ltype_obowncb lty_rfn uniq_bnodeb].
     iDestruct "Own" as (tπ') "(Pt & N)".
     iAssert (uniq_nval m κ (lty_fold (ShrLty lt κ')) _ (λ ξi r' _ d' g' tid l', ltype_own (Uniq κ ξi) (ShrLty lt κ') r' d' g' tid l')
       (inr (l', lty_rfn (ShrLty lt κ') x0 ζm (false :: q), ξi)) d g tid) with "[N]" as "N".
@@ -661,7 +661,7 @@ Section lty_res_uniq.
       with "LFT LCNT PROPH UNIQ TIME E GL G ⧖ N") as "T"; [done..|].
     iApply (ctask_mono with "[Pt] T"). iIntros "($ & $ & N) !>".
     iExists tπ. iSplit; [done|]. iSplit; [done|].
-    cbn [ltype_obownb res_bnodeb]. iFrame "Pt N".
+    cbn [ltype_obowncb res_bnodeb]. iFrame "Pt N".
   Qed.
 
   (** An unfolded unique borrow whose referent is compound: [uniq_nval_res_cpd]. The final
@@ -677,7 +677,7 @@ Section lty_res_uniq.
     iIntros (bk v iv G m x ζm q tπ d g D tid l s _ Hv Hw ? Hd Hg) "LFT LCNT PROPH UNIQ TIME E GL G ⧖ Own".
     destruct Hw as (_ & _ & _ & Hw). apply wpos_uniq_wfg_uref in Hw; [|done].
     destruct x as [[[[[l' x0] ξi] d0] g0] idx0].
-    cbn [ltype_obownb lty_rfn uniq_bnodeb].
+    cbn [ltype_obowncb lty_rfn uniq_bnodeb].
     iDestruct "Own" as (tπ') "(Pt & N)".
     iAssert (uniq_nval m κ (lty_fold lt) (oincl κ (lty_pat lt) ∗ utok false lt (lty_pat lt))
       (λ ξi r' _ d' g' tid l', ltype_own_ogcp true false false false lt (Uniq κ ξi) (lty_pat lt) r' d' g' tid l')
@@ -689,7 +689,7 @@ Section lty_res_uniq.
       d g D tid with "LFT LCNT PROPH UNIQ TIME E GL G ⧖ N") as "T"; [done..|].
     iApply (ctask_mono with "[Pt] T"). iIntros "($ & $ & N) !>".
     iExists tπ. iSplit; [done|]. iSplit; [done|].
-    cbn [ltype_obownb res_bnodeb]. iFrame "Pt N".
+    cbn [ltype_obowncb res_bnodeb]. iFrame "Pt N".
   Qed.
 
 End lty_res_uniq.
@@ -946,7 +946,7 @@ Section typing.
         fractional.half γ))%I with "[N H1]" as "T".
     { have [Hnc|Hc] : ¬ lty_is_cpd lt ∨ lty_is_cpd lt by (destruct (lty_is_cpd_dec lt); tauto).
       - (* A leaf referent, or a shared reference viewed as a place. *)
-        destruct lt as [𝔅 ty| | | | | | |𝔅 lt' κ''| | | | | | | | |𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss|];
+        destruct lt as [𝔅 ty| | | | | | |𝔅 lt' κ''| | | | | | | | |𝔄o lto tyo κo κlo| |Aa ka Hka tya wa lta|𝔅s ELs ltss| |];
           try (exfalso; apply Hnc; exact I); try done; try (by destruct Hw as (_ & _ & [] & _));
         try (match goal with Hn: ¬ lty_is_cpd (ShrBlocked ?lt' _) |- _ =>
           destruct (lty_ofty_case lt') as [[? ->]|Ho]; [|by exfalso; apply Hn] end).
@@ -956,7 +956,8 @@ Section typing.
           iApply (ctask_mono with "[] T"); iIntros "(#Obs' & H1) !>"; iFrame "H1";
           iApply (proph_obs_impl with "Obs'")=> π /= ->; by rewrite /= prfn_den_inl).
         (* A blocked referent: pre-resolved through its reservation. *)
-        2: (iEval (rewrite /= /uniq_blocked_uniq /=) in "N"; iDestruct "N" as "(_ & %d' & %g' & _ & C)").
+        2: (iEval (rewrite /= /uniq_blocked_uniq /=) in "N"; iDestruct "N" as "(_ & %d' & %g' & _ & C)";
+          destruct (blk_rfn x0 ζm []) eqn:Hbr; [by iDestruct "C" as "[]"|]).
         2: (iApply ctask_fupd;
           leaf_open "Ghalf" with "H1" as "[L back]"; [solve_ndisj|];
           iDestruct (Alv with "LCNT L E") as "#Lκ"; iMod ("back" with "L") as "H1";
@@ -964,7 +965,7 @@ Section typing.
           iMod (cpd_leaf_preresolve _ _ _ _ _ _ _ _ _ _ x0 with "LFT PROPH UNIQ Gκ H1 C")
             as "[#Obs' H1]"; [by intros ?[??]|];
           rewrite /=; iModIntro; iModIntro; iIntros "_ !>"; iFrame "H1";
-          iApply (proph_obs_impl with "Obs'")=> π ->; by rewrite /= prfn_den_inl).
+          iApply (proph_obs_impl with "Obs'")=> π ->; by rewrite /= prfn_den_inl Hbr).
         + iDestruct (uniq_res_leaf E L κ ty _ 0 l' x0 ξi d g D tid
             with "LFT LCNT PROPH UNIQ TIME E Ghalf H1 ⧖ N") as "T"; [done|lia|lia|by rewrite /= prfn_wit_in in Hvv|].
           iApply (ctask_mono with "[] T"). iIntros "(#Obs' & H1 & _) !>". iFrame "H1".

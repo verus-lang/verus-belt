@@ -73,7 +73,7 @@ Section shrblk_conv.
   Lemma shrblk_array_fold α I p :
     let K := POwn 8 (PHole (𝔅:=arrayₛ 2 (intₛ i32))) in
     typed_ctx_instr E [α ⊑ₗ []] I
-      +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty 2 i32t (SliceLty i32t)) α)] (Seq Skip Skip)
+      +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty 2 i32t (SliceLty (OfTy i32t))) α)] (Seq Skip Skip)
       [α ⊑ₗ []] I (const +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (array_ty 2 i32t)) α)])
       (λ post '-[x], post -[x]).
   Proof.
@@ -85,7 +85,7 @@ Section shrblk_conv.
     let K := POwn 8 (PHole (𝔅:=arrayₛ 2 (intₛ i32))) in
     typed_ctx_instr E [α ⊑ₗ []] I
       +[p ◁ₗ pctx_plug K (ShrBlocked (OfTy (array_ty 2 i32t)) α)] (Seq Skip Skip)
-      [α ⊑ₗ []] I (const +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty 2 i32t (SliceLty i32t)) α)])
+      [α ⊑ₗ []] I (const +[p ◁ₗ pctx_plug K (ShrBlocked (AsSliceLty 2 i32t (SliceLty (OfTy i32t))) α)])
       (λ post '-[x], post -[x]).
   Proof.
     intros K. apply (type_shrblk_unfold_array_instr _ _ _ p 2 K i32t α);

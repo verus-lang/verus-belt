@@ -44,7 +44,7 @@ Section pctx_retype.
     intros Hn Hs Hk Hf. revert Hn Hf.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn' ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in x, ζm, q, n, r, r', Hs, Hk |- *;
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in x, ζm, q, n, r, r', Hs, Hk |- *;
       intros Hn Hf; simpl in Hn; try done.
     - simpl. rewrite list_inserts_full //. by rewrite !length_prfn_bmask.
     - (* a field *)
@@ -127,7 +127,7 @@ Section pctx_retype.
     pctx_obgown o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
     ⌜pctx_in_region K → ∀ π, length (bt_bytes (tπ π)) = syn_bsize 𝔄⌝.
   Proof.
-    destruct K as [|? ? ? ? L u lb K la| | | | | | | | | | | |Ba Aa ka Hka tya wa Ka]; simpl; intros Hns Hh; try done;
+    destruct K as [|? ? ? ? L u lb K la| | | | | | | | | | | |Ba Aa ka Hka tya wa Ka| ]; simpl; intros Hns Hh; try done;
       try (iIntros "_"; by iPureIntro).
     - iIntros ([-> _]). iPureIntro. intros _. by apply Hh.
     - destruct u; [done|]. iIntros "(%tπsb & %tπk & %tπsa & %bs & %Htπ & _ & _ & _ & _ & P)".
@@ -331,7 +331,7 @@ Section pctx_retype.
     revert Hn Hpm Hhl.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' bo n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn' ty K IH|
-      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH] in iv, Hsw, Htm, v, m, x, q, r, r', tπh, tπh', d, l, tπ,
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in iv, Hsw, Htm, v, m, x, q, r, r', tπh, tπh', d, l, tπ,
       Hs, Hk, Hok', Hpr, Hpr', Hc, Hrp, Hl |- *;
       intros Hn Hpm Hhl; simpl in Hsw, Htm, Hn; try (match type of Htm with pctx_nend _ ∧ _ => destruct Htm as [Hnend Htm] end); try done.
     - iIntros ([-> ->]). iExists tπh'. iSplit; [by destruct ob|]. iSplit; iPureIntro; intros π; simpl;
@@ -489,7 +489,7 @@ Section pctx_retype.
     ∃ bs, ⌜(∀ π, bt_bytes (tπ π) = inr <$> bs) ∧
       length bs = (if b then ty_vsize ty x else ty_bsize ty)⌝.
   Proof.
-    intros Hv. cbn [ltype_obownb bleaf]. iIntros "(%bπ & %Htπ & H)". destruct b; cbn [rleaf_bown leaf_bownb].
+    intros Hv. cbn [ltype_obowncb bleaf]. iIntros "(%bπ & %Htπ & H)". destruct b; cbn [rleaf_bown leaf_bownb].
     - iDestruct "H" as (x' fbs) "(-> & _ & %Hb & [_ (%R & %fv & _ & %HB & _)] & _)".
       destruct HB as ((Hlen & fv' & Hfv & Hr) & _ & _). destruct (Hv x) as [w Hw].
       rewrite Hw in Hfv. injection Hfv as <-. rewrite fv_top_tag_lift in Hr. apply frepr_lift in Hr as (bs & -> & _).

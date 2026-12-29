@@ -144,7 +144,7 @@ Section union_res_view.
       tyapply (type_endlft _ _ _ _ γ).
       { solve_typing. }
       { eapply (unblock_tctx_oplace_res vx PTR_SIZE γ PHole α (Fa None (F0 (OfTy u32t))) u32t);
-          [done|solve_typing|solve_typing|].
+          [done|simpl; split; [by right; right|done]|solve_typing|solve_typing|].
         apply unblock_tctx_nil. }
       (* *x: the union read as a whole in the view *)
       tyapply type_let.
