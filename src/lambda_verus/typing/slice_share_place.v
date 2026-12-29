@@ -40,24 +40,29 @@ Section share_absorb.
   Qed.
 
   (** A change of a leaf below struct fields that keeps the tree, with a part [A t] given out and
-      a part [B t] given back. *)
+      a part [B t] given back. The leaf is at a valid range if the place is. *)
   Lemma obown_plug_fields_split_same {iv: bool} {𝔅 𝔄 T} (Ke: pctx 𝔅 𝔄) bk m (X X': lty 𝔅) p p' r
       x ζm q tπ d g tid l (A B: T → iProp Σ) :
-    pctx_fields Ke →
-    (∀ (iv: bool) tπ l, ltype_obownb bk true false false iv X m p r tπ d g tid l -∗
+    pctx_fields Ke → ptr_valid_range l (syn_bsize 𝔄) →
+    (∀ (iv: bool) tπ l, ⌜ptr_valid_range l (syn_bsize 𝔅)⌝ -∗
+      ltype_obownb bk true false false iv X m p r tπ d g tid l -∗
       ∃ t, A t ∗ (B t -∗ ltype_obownb bk true false false iv X' m p' r tπ d g tid l)) -∗
     ltype_obownb bk true false false iv (pctx_plug Ke X) m (pctx_pat Ke p) (pctx_rfn Ke x ζm q r)
       tπ d g tid l -∗
     ∃ t, A t ∗ (B t -∗ ltype_obownb bk true false false iv (pctx_plug Ke X') m (pctx_pat Ke p')
       (pctx_rfn Ke x ζm q r) tπ d g tid l).
   Proof.
-    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
-      in iv, X, X', p, p', r, x, q, tπ, l, HK |- *; simpl in HK; try done.
-    { iIntros "HX H". by iApply "HX". }
+    intros HK Hl. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
+      in iv, X, X', p, p', r, x, q, tπ, l, HK, Hl |- *; simpl in HK; try done.
+    { iIntros "HX H". iApply ("HX" with "[%//] H"). }
     apply andb_True in HK as [Hu HK]. destruct u; [done|].
     cbn [pctx_plug pctx_pat pctx_rfn]. rewrite !(ltype_obown_gstruct_field bk).
     iIntros "HX (%tπsb & %tπk & %tπsa & %bs & %Ht & Bf & K & Af & P)".
-    iDestruct (IH with "HX K") as (t) "[A HB]"; [done|]. iExists t. iFrame "A".
+    have Hl' : ∀ pm, ptr_valid_range (l +ₗ struct_goffset L false (𝔄lb ++ 𝔄f :: 𝔄la) pm (length 𝔄lb))
+      (syn_bsize 𝔄f).
+    { intros pm. apply (ptr_valid_range_shift _ _ _ _ Hl). rewrite /struct_goffset.
+      have := struct_offset_bound L 𝔄lb 𝔄f 𝔄la. rewrite -syn_bsize_struct. done. }
+    iDestruct (IH with "HX K") as (t) "[A HB]"; [done|apply Hl'|]. iExists t. iFrame "A".
     iIntros "Bt". iDestruct ("HB" with "Bt") as "K".
     rewrite (ltype_obown_gstruct_field bk). iExists tπsb, tπk, tπsa, bs. iSplit; [done|]. iFrame.
   Qed.
@@ -71,42 +76,48 @@ Section share_absorb.
       ζm ys q tπ d g tid l :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (ShrBlocked (OfTy ty) α) in
-    pctx_fields Ke → lty_colok b lt' = true →
+    pctx_fields Ke → lty_colok b lt' = true → ptr_valid_range l (length ys * syn_bsize 𝔄) →
     ltype_obownb [] false false false iv (SliceAtLty lt px lt') m (lty_pat (SliceAtLty lt px lt'))
       (lty_rfn (SliceAtLty lt px lt') ys ζm q) tπ d g tid l -∗
     ∃ ts: list (thin_ptr * list fbyte),
       ([∗ list] j ↦ y ∈ ys, if decide (j = px_len px 0) then emp else
-        bkfrz [] ty (ts !!! j).1 (pctx_get Ke y) (ts !!! j).2 ∗ ▷^m ty.(ty_gho_own) (pctx_get Ke y) d g tid) ∗
+        (⌜ptr_valid_range (ts !!! j).1 (ty_bsize ty)⌝ ∗ bkfrz [] ty (ts !!! j).1 (pctx_get Ke y) (ts !!! j).2) ∗
+        ▷^m ty.(ty_gho_own) (pctx_get Ke y) d g tid) ∗
       (([∗ list] j ↦ y ∈ ys, if decide (j = px_len px 0) then emp else
         shr_blocked_owned_bb [] m ty α (PlaceIn (pctx_get Ke y)) (λ _, (ts !!! j).2) d g tid (ts !!! j).1) -∗
         ltype_obownb [] false false false iv (SliceLty lt') m (lty_pat (SliceLty lt'))
           (lty_rfn (SliceLty lt') ys ζm q) tπ d g tid l).
   Proof.
-    intros lt lt' HK Hc. subst lt lt'. cbn [ltype_obownb lty_pat lty_rfn].
+    intros lt lt' HK Hc Hvl. subst lt lt'. cbn [ltype_obownb lty_pat lty_rfn].
     rewrite /slice_bnode /sliceat_bnode /elems_bnode /pat_nth /=.
     iIntros "([_ %Hk] & %tπs & %Ht & B)".
     rewrite !big_sepL2_imap_l'.
     iAssert ([∗ list] j ↦ y; tπj ∈ ys; tπs, ∃ t: thin_ptr * list fbyte,
       (if decide (j = px_len px 0) then emp else
-        bkfrz [] ty t.1 (pctx_get Ke y) t.2 ∗ ▷^m ty.(ty_gho_own) (pctx_get Ke y) d g tid) ∗
+        (⌜ptr_valid_range t.1 (ty_bsize ty)⌝ ∗ bkfrz [] ty t.1 (pctx_get Ke y) t.2) ∗
+        ▷^m ty.(ty_gho_own) (pctx_get Ke y) d g tid) ∗
       ((if decide (j = px_len px 0) then emp else
         shr_blocked_owned_bb [] m ty α (PlaceIn (pctx_get Ke y)) (λ _, t.2) d g tid t.1) -∗
         ltype_obownb [] true false false iv (pctx_plug Ke (ShrBlocked (OfTy ty) α)) m
           (lty_pat (pctx_plug Ke (ShrBlocked (OfTy ty) α)))
           (lty_rfn (pctx_plug Ke (ShrBlocked (OfTy ty) α)) y ζm (fcode j ++ q))
           tπj d g tid (l +ₗ (j * syn_bsize 𝔄)%nat)))%I with "[B]" as "B".
-    { iApply (big_sepL2_impl with "B"). iIntros "!>" (j y tπj _ _) "H".
+    { iApply (big_sepL2_impl with "B"). iIntros "!>" (j y tπj Hy _) "H".
       destruct (decide (j = px_len px 0)) as [->|Hj].
       - iExists inhabitant. iSplit; [done|]. iIntros "_".
         by rewrite (ltype_obownb_colok_o [] false false b).
-      - rewrite !lty_rfn_plug !lty_pat_plug. cbn [lty_rfn].
+      - have Hlj : ptr_valid_range (l +ₗ (j * syn_bsize 𝔄)%nat) (syn_bsize 𝔄).
+        { apply (ptr_valid_range_shift _ _ _ _ Hvl). apply lookup_lt_Some in Hy.
+          rewrite -Nat.mul_succ_l. apply Nat.mul_le_mono_r. exact Hy. }
+        rewrite !lty_rfn_plug !lty_pat_plug. cbn [lty_rfn].
         iApply (obown_plug_fields_split_same Ke [] m (OfTy ty) (ShrBlocked (OfTy ty) α) _ _ _
           y ζm (fcode j ++ q) tπj d g tid _
-          (λ t, bkfrz [] ty t.1 (pctx_get Ke y) t.2 ∗ ▷^m ty.(ty_gho_own) (pctx_get Ke y) d g tid)%I
+          (λ t, (⌜ptr_valid_range t.1 (ty_bsize ty)⌝ ∗ bkfrz [] ty t.1 (pctx_get Ke y) t.2) ∗
+            ▷^m ty.(ty_gho_own) (pctx_get Ke y) d g tid)%I
           (λ t, shr_blocked_owned_bb [] m ty α (PlaceIn (pctx_get Ke y)) (λ _, t.2) d g tid t.1)
-          with "[] H"); [done|].
-        iIntros (iv' tπ' l') "H". iDestruct (ofty_share_split with "H") as (fbs) "[A Cl]".
-        iExists (l', fbs). iFrame "A". iExact "Cl". }
+          with "[] H"); [done|exact Hlj|].
+        iIntros (iv' tπ' l' Hl') "H". iDestruct (ofty_share_split with "H") as (fbs) "[[B G] Cl]".
+        iExists (l', fbs). iFrame "B G Cl". iPureIntro. by rewrite ty_bsize_eq. }
     iDestruct (big_sepL2_exist_l with "B") as (ts Htl) "B".
     iDestruct (big_sepL2_sep with "B") as "[As Cls]".
     rewrite big_sepL2_const_sepL_l. iDestruct "As" as "[%Hlt As]".
@@ -129,7 +140,8 @@ Section share_absorb.
       (lv: W → thin_ptr) (fb: W → list fbyte) m d g tid G :
     lazyE ⊆ E → Timeless G → syn_sized 𝔇 →
     llft_ctx -∗ α ⊑ ty_lft ty -∗ (G &&{↑NllftG}&&> @[α]) -∗ G -∗ £ (m + d) -∗
-    ([∗ list] w ∈ ws, bkfrz [] ty (lv w) (xv w) (fb w) ∗ ▷^m ty.(ty_gho_own) (xv w) d g tid) ={E}=∗
+    ([∗ list] w ∈ ws, (⌜ptr_valid_range (lv w) (ty_bsize ty)⌝ ∗ bkfrz [] ty (lv w) (xv w) (fb w)) ∗
+      ▷^m ty.(ty_gho_own) (xv w) d g tid) ={E}=∗
       G ∗ [∗ list] w ∈ ws, shr_blocked_owned_bb [] m ty α (PlaceIn (xv w)) (λ _, fb w) d g tid (lv w).
   Proof.
     iIntros (HE ? Hsz) "#LFT #Incl #Gα G £ L".
@@ -149,11 +161,11 @@ Section share_absorb.
     iMod (big_sepL_share ty E α (xv <$> ws) d g tid G with "LFT Incl Pers Gα G Bor") as "Upd"; [done|].
     iMod (lc_step_fupdN_elim_later with "£d Upd") as ">[$ #Shr]".
     rewrite big_sepL_fmap. iApply big_sepL_fupd.
-    iAssert ([∗ list] w ∈ ws, (bkfrz [] ty (lv w) (xv w) (fb w) ∗ ▷^m ty.(ty_gho_own) (xv w) d g tid) ∗
-      ty.(ty_shr) α (xv w) d g tid)%I with "[Bs]" as "L".
+    iAssert ([∗ list] w ∈ ws, ((⌜ptr_valid_range (lv w) (ty_bsize ty)⌝ ∗ bkfrz [] ty (lv w) (xv w) (fb w)) ∗
+      ▷^m ty.(ty_gho_own) (xv w) d g tid) ∗ ty.(ty_shr) α (xv w) d g tid)%I with "[Bs]" as "L".
     { iApply big_sepL_sep. iSplitL "Bs"; [|by rewrite big_sepL_fmap].
       iApply big_sepL_sep. by iFrame "Bs Gs". }
-    iApply (big_sepL_impl with "L"). iIntros "!>" (j w _) "[[Pt #Gw] #S]".
+    iApply (big_sepL_impl with "L"). iIntros "!>" (j w _) "[[[%Hv Pt] #Gw] #S]".
     iDestruct (bkfrz_pbrel with "Pt") as %Hpb.
     iEval (rewrite bkfrz_b) in "Pt". iDestruct (bytes_frz_b_length with "Pt") as %Hlen.
     iMod (llftl_borrow _ α (bytes_frz_b [] ty (lv w) (xv w) (fb w)) with "LFT [Pt]") as "[BorPt Inh]";
@@ -243,13 +255,13 @@ Section share_absorb.
     iMod (guarded_upd_run with "Hty H2 Upd") as "(H2 & #⧖' & %tπ0 & _ & N)"; [set_solver|].
     rewrite utok_false. iCombine "N U" as "N". iEval (rewrite -ltype_obown_split) in "N".
     iDestruct (slice_share_absorb_split Ke ty α px false 0 ζm ys q tπ0 dh gh tid lh with "N")
-      as (ts) "[As Cl]"; [done|done|].
+      as (ts) "[As Cl]"; [done|done|exact Hvl|].
     set f := λ (j: nat) (y: ~~𝔄), if decide (j = px_len px 0) then None else Some (j, y).
-    iAssert ([∗ list] w ∈ omap id (imap f ys), bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2 ∗
+    iAssert ([∗ list] w ∈ omap id (imap f ys), (⌜ptr_valid_range (ts !!! w.1).1 (ty_bsize ty)⌝ ∗ bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2) ∗
       ▷^0 ty.(ty_gho_own) (pctx_get Ke w.2) dh gh tid)%I with "[As]" as "As".
     { iApply (big_sepL_omap_sel f (λ j y, if decide (j = px_len px 0) then emp else
-        bkfrz [] ty (ts !!! j).1 (pctx_get Ke y) (ts !!! j).2 ∗ ▷^0 ty.(ty_gho_own) (pctx_get Ke y) dh gh tid)%I
-        (λ w, bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2 ∗
+        (⌜ptr_valid_range (ts !!! j).1 (ty_bsize ty)⌝ ∗ bkfrz [] ty (ts !!! j).1 (pctx_get Ke y) (ts !!! j).2) ∗ ▷^0 ty.(ty_gho_own) (pctx_get Ke y) dh gh tid)%I
+        (λ w, (⌜ptr_valid_range (ts !!! w.1).1 (ty_bsize ty)⌝ ∗ bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2) ∗
           ▷^0 ty.(ty_gho_own) (pctx_get Ke w.2) dh gh tid)%I); [|iExact "As"].
       intros j y. rewrite /f. by case_decide. }
     iMod (copy_share_list ty E α (omap id (imap f ys)) (λ w, pctx_get Ke w.2) (λ w, (ts !!! w.1).1)
@@ -322,7 +334,7 @@ Section share_absorb.
     rewrite (Hvf I).
     rewrite (ltype_bown_nonleaf false X) // (ltype_bown_nonleaf false X') //.
     iDestruct (slice_share_absorb_split Ke ty α px false m ζm ys q tπh dh gh tid lh with "H")
-      as (ts) "[As Cl]"; [done|done|].
+      as (ts) "[As Cl]"; [done|done|exact Hvl|].
     iAssert (G &&{↑NllftG}&&> @[α])%I as "#Gα".
     { iApply (guards_transitive with "Gk"). iApply llftl_intersect_incl_r. }
     (* The credits: [m] for the laters of the ghost ownership, a batch for the share. *)
@@ -331,11 +343,11 @@ Section share_absorb.
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖D") as "[_ £a]"; [solve_ndisj|].
     iDestruct (lc_weaken dh with "£a") as "£d"; [rewrite /advance_credits; nia|].
     set f := λ (j: nat) (y: ~~𝔄), if decide (j = px_len px 0) then None else Some (j, y).
-    iAssert ([∗ list] w ∈ omap id (imap f ys), bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2 ∗
+    iAssert ([∗ list] w ∈ omap id (imap f ys), (⌜ptr_valid_range (ts !!! w.1).1 (ty_bsize ty)⌝ ∗ bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2) ∗
       ▷^m ty.(ty_gho_own) (pctx_get Ke w.2) dh gh tid)%I with "[As]" as "As".
     { iApply (big_sepL_omap_sel f (λ j y, if decide (j = px_len px 0) then emp else
-        bkfrz [] ty (ts !!! j).1 (pctx_get Ke y) (ts !!! j).2 ∗ ▷^m ty.(ty_gho_own) (pctx_get Ke y) dh gh tid)%I
-        (λ w, bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2 ∗
+        (⌜ptr_valid_range (ts !!! j).1 (ty_bsize ty)⌝ ∗ bkfrz [] ty (ts !!! j).1 (pctx_get Ke y) (ts !!! j).2) ∗ ▷^m ty.(ty_gho_own) (pctx_get Ke y) dh gh tid)%I
+        (λ w, (⌜ptr_valid_range (ts !!! w.1).1 (ty_bsize ty)⌝ ∗ bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2) ∗
           ▷^m ty.(ty_gho_own) (pctx_get Ke w.2) dh gh tid)%I); [|iExact "As"].
       intros j y. rewrite /f. by case_decide. }
     iMod (copy_share_list ty E α (omap id (imap f ys)) (λ w, pctx_get Ke w.2) (λ w, (ts !!! w.1).1)

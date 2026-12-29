@@ -704,8 +704,19 @@ Options considered:
   `vplace_ghost_change_genmWIP` (the old proof, with the premise `⊢ llctx_interp L -∗ elctx_interp E
   -∗ □ Pp`); `vplace_ghost_change_genmWI` is now its instance (`Pp := True`, same statement).
 
-**Drafted (on `slice-unfold-wip` only; `src/lambda_verus/typing/slice_share_place.v`, not in
-`_CoqProject`):** the share-absorb, with all its pieces checked on /tmp copies but one:
+**Decision (orchestrator, 2026-12-29):** R2 (the share-absorb for `Copy` leaf types) is kept for
+now. The non-`Copy` shared column (plans (i)/(ii) below) is a follow-up item, to be attempted after
+stages 6–9, or earlier if cheap; it is not a permanent exclusion.
+
+**Done (second round, 2026-12-29):** the open step below is closed: `obown_plug_fields_split_same`
+takes the validity of the element's range and gives the leaf's (field offsets by
+`struct_offset_bound`), `slice_share_absorb_split` takes `ptr_valid_range l (length ys * syn_bsize
+𝔄)` (the conversions' `Hvl`) and returns, with each sibling's bytes, `⌜ptr_valid_range (ts !!! j).1
+(ty_bsize ty)⌝`, which `copy_share_list` passes into `bytes_xgrd`. The file is in `_CoqProject`
+(after `slice_unblock_own.v`); manifest `@check type_vplace_slice_share_absorb_instr`.
+
+**Drafted in the first round (`src/lambda_verus/typing/slice_share_place.v`):** the share-absorb,
+with all its pieces checked on /tmp copies but one (closed in the second round, above):
 - `ofty_share_split` (a leaf gives its bytes and ghost ownership and becomes `ShrBlocked` at the same
   tree), `obown_plug_fields_split_same` (the same below struct fields, keeping the tree),
   `slice_share_absorb_split` (the node: the bytes and ghost ownership of the other elements' leaves at
