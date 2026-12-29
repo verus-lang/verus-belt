@@ -713,8 +713,10 @@ conversions (credits `£(pctx_mode Ke m + pctx_depth Ke dh)` from today's `£(m 
 `type_vplace_slice_share_absorb_instr` with `pctx_cpos Ke` (a weakening of a new rule of this
 branch; the examples `f`, `get_set` unchanged). Example `read_box` (`let x = &*a[i].0; *x` for `a:
 &mut [(Box<u64>, u64)]`, given up at the borrow's lifetime); `!assumptions` line; the manifest text
-of the rule says `pctx_cpos`. Not yet checked: the unblock of a shared column below boxes at a
-local lifetime (`scunblk_slice` through `OwnPtrLty`).
+of the rule says `pctx_cpos`. The unblock of a shared column below boxes at a local lifetime needs
+no new rule: `unblock_tctx_vplace_slice_comp` with `scunblk_slice`, `cunblk_struct`, `cunblk_own`
+and `cunblk_shr` (example `get_set_box`: `let y = { let x = &*a[i].0; *x }; *a[j].0 = y` for `a:
+&mut [(Box<u64>, u64)]`; clean `vos` + `vok`; `!assumptions` line).
 
 **Still open in stage 6 (next):** the D3 (b) absorbs and the freeze at `pctx_cpos` (below boxes), b3 (drop-and-replace `a[i].0 = Box::new(3)` in the focus form), §3.4
 (boxes of slices); the tail/`AsSliceLty` forms of the `pctx_cpos` unblock only if a program needs

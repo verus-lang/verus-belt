@@ -47,6 +47,10 @@ resolved to their current values).
 share-absorb at the column position below the box ([type_vplace_slice_share_absorb_instr] at
 [pctx_cpos]); [a] is given up with its shared column.
 
+[get_set_box] shares the pointee of the box [a[i].0] at a local lifetime and reads it; at the end
+of the lifetime the column is unblocked through the boxes ([unblock_tctx_vplace_slice_comp], with
+[scunblk_slice] and [cunblk_own]), and the pointee of the box of the element [j] is written.
+
 Rust rejects [&mut *a[j].0] or [&a[j].0] while [*a[i].0] is borrowed (E0499, E0502): here the
 pointee of the box of every element is blocked, so it is neither borrowed again nor folded. *)
 
@@ -762,4 +766,125 @@ Section slice_box.
     rewrite list_lookup_fmap list_lookup_imap.
     by destruct (ys !! n) as [[[[xl xb] x0] [x1 []]]|].
   Qed.
+  (** ** A shared column below the boxes at a local lifetime, unblocked at its end: [get_set_box] *)
+
+  Lemma Kel_uniq_vexpr α (va vi: val) : pctx_vexpr (PUniq α (Kel vi)) va = pe_addr (fstb va vi).
+  Proof. done. Qed.
+
+  (*
+  ```
+  fn get_set_box(a: &mut [(Box<u64>, u64)], i: usize, j: usize) -> u64 {
+      let y = { let x = &*a[i].0; *x };   // the shared borrow, at a local lifetime 'β
+      *a[j].0 = y;                        // after 'β: the pointees are not shared any more
+      y
+  }
+  ```
+  *)
+  Definition get_set_box : expr := (
+    Skip;;                                                           (* a as a place *)
+    Seq Skip Skip;;                                                  (* the elements of *a unfolded *)
+    Seq Skip Skip;;                                                  (* the boxes a[_].0 unfolded *)
+    Seq Skip Skip;;                                                  (* focus on a[i] *)
+    Newlft;;                                                         (* β *)
+    let: "x" := &ˢ (pe_ptr (fstb "a" "i")) in                        (* &*a[i].0, at β *)
+    Seq Skip Skip;;                                                  (* share-absorb *)
+    let: "y" := !ᶜ{MInt u64} "x" in                                  (* *x *)
+    Endlft;;                                                         (* end β: unblock the column *)
+    Seq Skip Skip;;                                                  (* focus on a[j] *)
+    pe_addr (fstb "a" "j") <-{MInt u64} "y";;                        (* *a[j].0 = y *)
+    Seq Skip Skip;;                                                  (* unfocus *)
+    jump: "return" ["y"])%E.
+
+  (** RustHorn's specification: both indices in bounds; the result is the pointee of the box of
+      the element [i], and the final value of the slice, as Rust sees it, is the current one with
+      the pointee of the box of the element [j] set to it. *)
+  Definition get_set_box_spec : predl_trans' [uniq_borₛ (sliceₛ Pₛ); intₛ usize; intₛ usize] u64ₛ :=
+    λ post '-[a; i; j], λ mask π, (Z.to_nat i < length (uniq_bor_current a))%nat ∧
+      (Z.to_nat j < length (uniq_bor_current a))%nat ∧
+      (vals (uniq_bor_future a π) = <[Z.to_nat j := ((phd (nth (Z.to_nat i) (uniq_bor_current a) dflt)).2,
+          phd (ptl (nth (Z.to_nat j) (uniq_bor_current a) dflt)))]> (vals (uniq_bor_current a)) →
+        post (phd (nth (Z.to_nat i) (uniq_bor_current a) dflt)).2 mask π).
+
+  Lemma get_set_box_type ϝ α (kr va vi vj: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [kr ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ u64t] } ret_v]
+        +[va ◁ᵥ &uniq{α} (slice_ty Pt); vi ◁ᵥ int_ty usize; vj ◁ᵥ int_ty usize]
+        (subst "return" kr (subst "a" va (subst "i" vi (subst "j" vj get_set_box)))) get_set_box_spec.
+  Proof.
+    rewrite /get_set_box. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ va α Pt). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
+          (+[bxt; u64t] : typel Pl)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_unfold_own_at_instr _ _ _ va (ty_bsize u64t) Kf0 (PUniq α PHole) u64t);
+          [by left|done|done|done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P1 vi);
+          [done|done|by intros|done|done|done|solve_typing]).
+      cbn [pctx_plug].
+      tyapply (type_newlft [α]). iIntros (β).
+      (* &*a[i].0, at β; the element i absorbed: the column *.0 shared at β below the boxes *)
+      tylet (rewrite -(Kel_uniq_vptr α); eapply (type_share_place_instr _ _ _ va (PUniq α (Kel vi)) β
+          (OfTy u64t) u64t); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
+      iIntros (vx); pe_simpl_subst.
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_share_absorb_instr _ _ _ va (PUniq α PHole) Kb0 u64t β
+          (VariableLength vi)); [done|done|done|left; by eexists|solve_typing..]).
+      (* *x *)
+      tylet (apply (type_load_shr_ty_copy_instr β u64t); [apply _|solve_typing|solve_typing]).
+      iIntros (vy); pe_simpl_subst.
+      tyapply typed_body_tctx_incl. { apply tctx_incl_resolve_head. }
+      (* end β: unblock the column *.0 through the boxes *)
+      tyapply (type_endlft _ _ _ _ β).
+      { solve_typing. }
+      { simpl. eapply unblock_tctx_impl; last first.
+        { apply unblock_tctx_cons_just.
+          apply (unblock_tctx_vplace_slice_comp _ β (PUniq α PHole)
+            (SliceLty (pctx_plug Kb0 (ShrBlocked (OfTy u64t) β))) (SliceLty P1)).
+          - apply scunblk_slice; [done|done|]. cbn [pctx_plug]. apply cunblk_struct.
+            apply cunblks_cons; [apply cunblk_own; by apply cunblk_shr|].
+            apply cunblks_cons; [by apply cunblk_leaf|]. apply cunblks_nil.
+          - done.
+          - done.
+          - cbn. lia.
+          - solve_typing.
+          - apply unblock_tctx_just. }
+        intros π xl xl' H. exact H. }
+      (* *a[j].0 = y *)
+      tyapply typed_body_tctx_incl. { apply (copy_val_tctx_incl u64t). }
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P1 vj);
+          [done|done|by intros|done|done|done|solve_typing]).
+      cbn [pctx_plug].
+      tyseq (rewrite -(Kel_uniq_vexpr α); eapply (type_write_place_instr _ _ _ va vy (PUniq α (Kel vj))
+          (OfTy u64t) u64t); [by apply pctx_wty_same|apply resolve_just|solve_typing]).
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_unfocus_instr _ _ _ va (PUniq α PHole) PHole P1 (VariableLength vj));
+          [done|done|done|done|solve_typing]).
+      (* a given up, y returned *)
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] +[]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
+      ty_jump_ret.
+    }
+    intros post [a [i [j []]]] mask π. simpl.
+    intros (Hi & Hj & Hspec). rewrite /trans_upper /trans_tail /ret_v /=.
+    split; [exact Hi|]. intros Hii [y [w [j' []]]]. cbn. intros (Hy & -> & [= ->]). cbn.
+    split; [exact Hj|]. intros Hjj _ fb _ Hfin.
+    destruct a as [[[[[la ys] ξa] da] ga] ia]. cbn [uniq_bor_current uniq_bor_set_current] in *.
+    rewrite uniq_bor_future_eq in Hfin. rewrite (uniq_prvar_app_irrel _ ys) in Hfin.
+    rewrite Hii in Hy. rewrite Hjj in Hfin. subst y.
+    destruct (lookup_lt_is_Some_2 ys (Z.to_nat j) Hj) as [p Hp]. destruct p as [[[pl pb] p0] [p1 []]].
+    have Hn : nth (Z.to_nat j) ys dflt = -[((pl, pb), p0); p1] by apply nth_lookup_Some.
+    rewrite Hn in Hfin Hspec. cbn [phd ptl] in *.
+    rewrite nth_list_insert in Hfin; [|exact Hj]. cbn [phd ptl] in Hfin.
+    rewrite list_insert_insert in Hfin.
+    apply Hspec. rewrite uniq_bor_future_eq Hfin.
+    rewrite /vals -list_fmap_compose fmap_imap. apply list_eq=> n.
+    rewrite list_lookup_imap.
+    destruct (decide (n = Z.to_nat j)) as [->|Hne].
+    - rewrite list_lookup_insert; [|exact Hj]. rewrite list_lookup_insert; [done|by rewrite length_fmap].
+    - rewrite list_lookup_insert_ne; [|done]. rewrite list_lookup_insert_ne; [|done].
+      rewrite list_lookup_fmap. by destruct (ys !! n) as [[[[xl xb] x0] [x1 []]]|].
+  Qed.
+
 End slice_box.
