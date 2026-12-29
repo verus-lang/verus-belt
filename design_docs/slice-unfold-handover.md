@@ -18,7 +18,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | done (clean `vos` + `vok`; see "PEIndex: bounds check", "Done") |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | begun: the design obstacle of the share-absorb found and resolved for `Copy` leaf types (see "Stage 5: state, first round"); the framework `vplace_conv_genmWIP`, the share-absorb (`slice_share_place.v`), `scunblk_slice` with `unblock_tctx_vplace_slice_comp`, the examples `f` and `get_set` done (see "Stage 5: state, first round", "second round"); the non-`Copy` shared column a follow-up (orchestrator decision 2026-12-29); the split/slice→array of slices with shared columns: the `_blk` rules of stage 4 count their receipts (`lty_ncol` includes `shr_num_receipts`), not yet tried in an example |
 | 6 | boxes in elements | begun: `pctx_cpos` (column positions below boxes), the absorb at `pctx_cpos`, the column box unfold/fold (`slice_box_place.v`), examples `get_incr_box`, `get_incr_box2` (b1) done (clean `vos` + `vok`; see "Stage 6: state, first round"); the column unblock through boxes at the whole referent of a unique borrow (`unblock_tctx_vplace_slice_col_cpos`, example `set_box`) done (see "Stage 6: state, second round"); the same in `Owned` mode (`unblock_tctx_vplace_slice_col_cpos_own`, example `set_box2`), the b1b example `get_whole_box` and the share-absorb at `pctx_cpos` (example `read_box`) done (see "Stage 6: state, third round"); the shared column below boxes at a local lifetime (example `get_set_box`) and the `Uniq`-mode D3 (b) absorb at `pctx_cpos` (`slice_absorb_dep_box.v`, example `get_inner`) done (see "Stage 6: state, fourth round"); the `Owned`-mode D3 (b) absorb at `pctx_cpos` (example `get_inner2`), the column freeze at `pctx_cpos` (example `pick_box`), b3 (example `replace_box`, no new rule) and §3.4 (examples `incr2`, `get2`, no new rule) done (see "Stage 6: state, fifth round"); stage 6 done except the optional tail/`AsSliceLty` forms of the `pctx_cpos` unblock; the other items listed there open |
-| 7 | enums in elements (`SumAnyLty`) | begun: the enum column lift and fold (`type_vplace_slice_ofty_sumany_at_instr`, `type_vplace_slice_sumany_fold_at_instr`, no tree change) and the absorb at a `SumAnyLty` component (`type_vplace_slice_absorb_sumany_instr`, E6 (a), E7) done (clean `vos` + `vok`); the example `get_some` (e1/h/j3 shapes) typed up to its specification implication, a draft on `slice-unfold-wip` only (see "Stage 7: state, first round") |
+| 7 | enums in elements (`SumAnyLty`) | begun: the enum column lift and fold (`type_vplace_slice_ofty_sumany_at_instr`, `type_vplace_slice_sumany_fold_at_instr`, no tree change) and the absorb at a `SumAnyLty` component (`type_vplace_slice_absorb_sumany_instr`, E6 (a), E7) done (see "Stage 7: state, first round"); the example `get_some` (e1/h shapes), `lty_blk_plain` at `SumAnyLty` (a pure weakening of `tctx_drop_vplace_uniq`), the column freeze at a component (`type_vplace_slice_freeze_sumany_instr`), the example `pick_some` (j3, one signature) and e3 as a comment done (clean `vos` + `vok`; see "Stage 7: state, second round"); the column unblock through `SumAnyLty` and the share forms open |
 | 8 | `&mut` in elements (`Uniq`-mode phantom) | not started |
 | 9 | unions in elements | not started |
 
@@ -189,6 +189,8 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `type_vplace_slice_freeze_instr` (and `ghost_*`) | premise `pctx_cpos Ke` instead of `pctx_fields Ke` (weaker; a new rule of this branch) | new item (stage 6) |
 | `tctx_oplace_slice_ofty_sumany_at`, `type_vplace_slice_ofty_sumany_at_instr`, `tctx_oplace_slice_sumany_fold_at`, `type_vplace_slice_sumany_fold_at_instr` | new rules: the enum column lift to `SumAnyLty` and back (the lift with `PctxNoShr K`; see "Stage 7: state, first round") | new items (stage 7) |
 | `type_vplace_slice_absorb_sumany_instr` (and `ghost_*`) | new rule: the absorb at a `SumAnyLty` component (E6 (a), E7) | new item (stage 7) |
+| `lty_blk_plain` (printed) | new case `SumAnyLty _ lts => foldr and True (hcmap (λ _ lt, lty_blk_plain lt) lts)` (was `False`); occurs only as a premise of `tctx_drop_vplace_uniq` | pure weakening (orchestrator check, 2026-12-29; see "Stage 7: state, second round") |
+| `ghost_vplace_slice_freeze_sumany`, `type_vplace_slice_freeze_sumany_instr` | new rule: the column freeze at a component of an enum at any variant | new item (stage 7) |
 | examples | new | new items |
 
 ## Stage 1: state
@@ -677,6 +679,53 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
 
+### Stage 7: state, second round (2026-12-29): `get_some`, `lty_blk_plain` at `SumAnyLty`, the column freeze at a component
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed other than
+the pure weakening below):**
+- `examples/slice_enum.v`, `get_some` finished (no `Admitted`): the specification implication
+  is a case on the variant of `v[i].0`; at `None` the final values come from the blocking map
+  filtered at the column `.1` (as `get_incr`), at `Some` from the map filtered at the paths
+  `[false; false] ++ fcode k` of the payload (the absorb at the component). `setup.txt`:
+  `!require-only` and `!assumptions` lines.
+- **`lty_blk_plain` at `SumAnyLty` (pure weakening, orchestrator check 2026-12-29).**
+  `lty_blk_plain` occurs in printed statements only as a premise of `tctx_drop_vplace_uniq`
+  (and internally in `lty_blk_plain_dep`, whose `SumAnyLty` case is now proved: the refinement
+  is `prfn_sum j` of the component's, so its denotation depends on what the component's does).
+  The new case `SumAnyLty _ lts => foldr and True (hcmap (λ _ lt, lty_blk_plain lt) lts)` was
+  `False` before, so it only makes the premise hold in more situations: a pure weakening of
+  `tctx_drop_vplace_uniq`. `SumAnyLty` is compound (`lty_is_cpd`), so the drop takes the
+  compound branch of its proof. Example: `pick_some` gives up `v` with `tctx_drop_vplace_uniq`
+  at an element type with an enum at any variant.
+- **The column freeze at a component** (`slice_enum_place.v`, new items):
+  `ghost_vplace_slice_freeze_sumany` / `type_vplace_slice_freeze_sumany_instr`: `SliceLty
+  (pctx_plug Ke (SumAnyLty EL lts)) → SliceLty (pctx_plug Ke (SumAnyLty EL lts'))` with
+  `lts +!! j = pctx_plug Kc (OfTy ty)`, `lts' = hlist_set lts j (pctx_plug Kc (UniqBlocked ty κ))`,
+  the premises of `type_vplace_slice_absorb_sumany_instr` without the focus, and those of
+  `type_vplace_slice_freeze_instr` (`lctx_lft_incl E L κ (pctx_blft K)`, `skips (S (pctx_vne
+  K)) (Seq Skip Skip)`); the transformer filters the blocking map at
+  `blk_col_filter (pctx_path Kc (false :: pctx_path Ke [])) (pctx_vpath K) None`. Internal
+  helpers: `pat_blk_lfts_plug_cpos`, `pat_blk_lfts_sumany_col`, `pat_okeys_sumany_col`,
+  `lty_wfg_sumany_col`, `lty_wfg_slice_freeze_sumany`, `lty_rfn_freeze_sumany(_filter)`,
+  `lty_vrfn_freeze_sumany_filter`, `slice_freeze_sumany_bconv` (per element
+  `obown_plug_cpos_wand` around `sumany_col_phantom`).
+- `examples/slice_enum.v`, `pick_some` (j3 with one signature): `let r = match v[i].0 {
+  Some(ref mut x) => x, None => &mut v[j].1 }; r`: at `Some` the payload absorbed at the
+  component and the column `.1` frozen (`type_vplace_slice_freeze_instr`); at `None` the field
+  `.1` absorbed and the payloads of `Some` frozen (`type_vplace_slice_freeze_sumany_instr`); both
+  paths reach `StructLty PL +[SumAnyLty OL (lts1 α); UniqBlocked u64t α]`, the continuation gives
+  `v` up (`tctx_drop_vplace_uniq`, the new `lty_blk_plain` case).
+
+**Next in stage 7:** the column unblock through `SumAnyLty` (per element at the live variant,
+as `unblock_tctx_oplace_sumany`; needed for a borrow of a payload at a local lifetime; analysis:
+the element-level step is `elem_col_unblock_cpos_gen` at `Kc` inside the payload of the elements
+at variant `j`, with the enum node rebuilt around the new payload tree, `ltype_obown_sumany_pinj`,
+and the `Ke` part as in `elems_col_unblock_cpos` (`ltype_obown_gplug_open`/`_close`,
+`pctx_obgown_change` with the hole tree `bt_mid b1 tπ' b2`); the value of such an element becomes
+`pctx_set Ke y (pinj j (pctx_wset Kc a z.1 z.2))`); the share forms (a `ShrBlocked` component,
+E6 (a) does not restrict it). Then stages 8 (`&mut`, E3 (a)) and 9 (unions, E8 (a)), not
+started.
+
 ### Stage 7: state, first round (2026-12-29): the enum column lift and the absorb at a `SumAnyLty` component
 
 **Correction of the stage-6 finding.** The enum column lift does not change the element trees: the
@@ -724,7 +773,7 @@ changed):**
     `hmap_hlist_set`, `hsum_hlist_set`, `lty_colok_plug_cpos_hole`.
 - Manifest: `@check` entries for the three rules.
 
-**Draft (on `slice-unfold-wip` only, `Admitted`): `examples/slice_enum.v`, `get_some`**
+**`examples/slice_enum.v`, `get_some`** (a draft in this round, finished in the second round)
 (`fn get_some<'a>(v: &'a mut [(Option<u64>, u64)], i: usize, j: usize) -> &'a mut u64 { match v[i].0
 { Some(ref mut x) => { v[j].1 = v[j].1.wrapping_add(1); x } None => &mut v[j].1 } }`: the e1/h
 shape at `Some`, the j3 shape at `None`). The whole typing derivation checks: the struct unfold, the
@@ -742,7 +791,7 @@ of the payload); then the `_CoqProject`/`!require-only`/`!assumptions` lines.
 **Finding: `lty_blk_plain` has no `SumAnyLty` case** (it is `False` there, a gap of `origin/main`,
 not of this branch), so `tctx_drop_vplace_uniq` does not give up a place with an enum at any
 variant; `type_giveup_vplace_uniq_instr` (`Skip;; #☠`, `lty_sbl` alive) does, and the example uses
-it. Adding the case (`∀ j, lty_blk_plain (lts +!! j)`) would change a printed definition: not done.
+it. The case was added in the second round (a pure weakening).
 
 **Next in stage 7:** finish the specification proof of `get_some`; the column unblock through
 `SumAnyLty` (per element at the live variant, as `unblock_tctx_oplace_sumany`; needed for a

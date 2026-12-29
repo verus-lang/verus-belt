@@ -7,7 +7,12 @@ and folded back, with the value unchanged: the column form of [tctx_oplace_ofty_
 [vplace_conv_sumany_fold]. Each element keeps its byte tree: the tree of the leaf of an enum is
 the leaf of its bytes, and so is the tree of the sum node at the variant of the value with the
 leaf of the payload ([bt_mid_leaf]). An enum at any variant is not well formed in a view, so the
-lift is stated outside views ([PctxNoShr K]), as [type_sum_sumany_vplace_instr]. See
+lift is stated outside views ([PctxNoShr K]), as [type_sum_sumany_vplace_instr].
+
+A column inside the payload of a variant [j] of the enums (at the position [Kc] of the payload) is
+blocked by the absorb at a component ([type_vplace_slice_absorb_sumany_instr]) or frozen
+([type_vplace_slice_freeze_sumany_instr]): the elements at variant [j] get a blocked leaf from
+which nothing was lent, those at another variant are unchanged. See
 [design_docs/slice-unfold-d8-design.md], §5. *)
 
 From iris.proofmode Require Import proofmode.
@@ -652,4 +657,264 @@ Section slice_enum_place.
       (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path Kc (false :: pctx_path Ke []))
         (pctx_vpath K) (Some (px_len px 0)) a.2)]).
   Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_vplace_slice_absorb_sumany. Qed.
+  (** ** The column freeze at a component of an enum at any variant *)
+
+  Lemma pat_blk_lfts_plug_cpos {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) p α :
+    pctx_cpos Ke → α ∈ pat_blk_lfts p → α ∈ pat_blk_lfts (pctx_pat Ke p).
+  Proof.
+    intros HK Hα.
+    induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
+      in HK |- *; simpl in HK; try done.
+    - apply andb_True in HK as [_ HK]. cbn [pctx_pat].
+      rewrite pat_blk_lfts_struct fmap_app concat_app /= !elem_of_app. right; left. by apply IH.
+    - apply andb_True in HK as [_ HK]. cbn [pctx_pat pat_blk_lfts]. by apply IH.
+  Qed.
+
+  Section sumany_freeze.
+    Context {𝔄 𝔇 𝔅l} (EL: enum_layout) (Ke: pctx (enumₛ EL 𝔅l) 𝔄) (lts: hlist lty 𝔅l)
+      (j: fin (length 𝔅l)) (Kc: pctx 𝔇 (𝔅l !!ₗ j)) (ty: type 𝔇) (κ: lft).
+
+    Local Notation lts' := (hlist_set lts j (pctx_plug Kc (UniqBlocked ty κ))).
+    Local Notation ltS := (pctx_plug Ke (SumAnyLty EL lts)).
+    Local Notation ltS' := (pctx_plug Ke (SumAnyLty EL lts')).
+    Local Notation rc := (pctx_path Kc (false :: pctx_path Ke [])).
+
+    Lemma lty_rfn_freeze_sumany xs ζm q :
+      syn_pindep 𝔇 = true → lts +!! j = pctx_plug Kc (OfTy ty) →
+      (∀ p, col_path rc q None p → blk_lookup_opt ζm p = None) →
+      lty_rfn (SliceLty ltS') xs ζm q = lty_rfn (SliceLty ltS) xs ζm q.
+    Proof.
+      intros Hi Hj Hn. cbn [lty_rfn]. f_equal. apply imap_ext=> j' x _.
+      rewrite !lty_rfn_plug. f_equal. apply lty_rfn_sumany_col; [done|done|].
+      apply Hn. exists j'. split; [done|]. apply sumany_col_path.
+    Qed.
+
+    Lemma lty_rfn_freeze_sumany_filter xs ζm q :
+      lts +!! j = pctx_plug Kc (OfTy ty) → (∀ i, i ≠ j → pat_blk_lfts (lty_pat (lts +!! i)) = []) →
+      lty_rfn (SliceLty ltS) xs (blk_col_filter rc q None ζm) q = lty_rfn (SliceLty ltS) xs ζm q.
+    Proof.
+      intros Hj Hpi. cbn [lty_rfn]. f_equal. apply imap_ext=> j' x _.
+      rewrite !lty_rfn_plug.
+      set q' := pctx_path Ke (fcode j' ++ q).
+      have Hin : lty_rfn (SumAnyLty EL lts) (pctx_get Ke x) (blk_col_filter rc q None ζm) q' =
+        lty_rfn (SumAnyLty EL lts) (pctx_get Ke x) ζm q'.
+      { destruct (pinj_cases (pctx_get Ke x)) as (i & a & ->). rewrite !lty_rfn_sumany_pinj. f_equal.
+        destruct (decide (i = j)) as [->|Hij]; [|by apply lty_rfn_map_irrel, Hpi].
+        rewrite Hj !lty_rfn_plug. cbn [lty_rfn].
+        apply pctx_rfn_blk_irrel=> t Ht. apply blk_lookup_opt_col_filter_in.
+        intros (j'' & _ & Heq). destruct (decide (j'' = j')) as [->|Hne].
+        - apply (Ht []). rewrite /= Heq /q'. symmetry. apply sumany_col_path.
+        - apply (fcode_suffix_ne (t ++ false :: pctx_path Ke []) rc q j' j''); [done|].
+          rewrite -Heq /q' (pctx_path_app Ke (fcode j' ++ q)) -!app_assoc. done. }
+      rewrite Hin. apply pctx_rfn_blk_irrel=> t Ht. apply blk_lookup_opt_col_filter_in.
+      intros (j'' & _ & Heq). destruct (decide (j'' = j')) as [->|Hne].
+      + apply (Ht (pctx_path Kc [] ++ [false])). rewrite Heq.
+        rewrite (pctx_path_app Kc (false :: pctx_path Ke [])) (pctx_path_app Ke (fcode j' ++ q)) -!app_assoc. done.
+      + by apply (fcode_suffix_ne t rc q j' j'').
+    Qed.
+
+    Lemma lty_vrfn_freeze_sumany_filter {𝔅} (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxVRoot K} y ζm :
+      lts +!! j = pctx_plug Kc (OfTy ty) → (∀ i, i ≠ j → pat_blk_lfts (lty_pat (lts +!! i)) = []) →
+      lty_vrfn (pctx_plug K (SliceLty ltS)) y (blk_col_filter rc (pctx_vpath K) None ζm) =
+      lty_vrfn (pctx_plug K (SliceLty ltS)) y ζm.
+    Proof.
+      intros Hj Hpi. rewrite !lty_vrfn_plug lty_rfn_freeze_sumany_filter //. apply (pctx_vrfn_blk_irrel K)=> t Ht.
+      apply blk_lookup_opt_col_filter_in. intros (j' & _ & ->). apply (Ht (rc ++ fcode j')).
+      by rewrite -!app_assoc.
+    Qed.
+
+    Lemma slice_freeze_sumany_bconv {iv: bool} `{!Sized 𝔇} m ζm ys q tπ d g tid l :
+      pctx_cpos Ke → pctx_cpos Kc → syn_pindep 𝔇 = true → lts +!! j = pctx_plug Kc (OfTy ty) →
+      lty_colok false (SumAnyLty EL lts') = true →
+      (∀ p, col_path rc q None p → blk_lookup_opt ζm p = None) →
+      ⧖((m + S d) `max` g) -∗
+      ltype_obownb [] false false false iv (SliceLty ltS) m (lty_pat (SliceLty ltS))
+        (lty_rfn (SliceLty ltS) ys ζm q) tπ d g tid l -∗
+      ltype_obownb [] false false false iv (SliceLty ltS') m (lty_pat (SliceLty ltS'))
+        (lty_rfn (SliceLty ltS') ys ζm q) tπ d g tid l.
+    Proof.
+      intros HK HKc Hi Hj Hcs Hn. rewrite (lty_rfn_freeze_sumany ys ζm q Hi Hj Hn).
+      cbn [ltype_obownb lty_pat lty_rfn].
+      rewrite /slice_bnode /elems_bnode /pat_nth /=.
+      iIntros "#⧖ (%tπs & %Ht & B)". iExists tπs. iSplit; [done|].
+      iApply (big_sepL2_impl with "B"). iIntros "!>" (j' e tπ' He _) "H".
+      rewrite list_lookup_imap in He. apply fmap_Some in He as (y & Hy & ->).
+      rewrite !lty_rfn_plug !lty_pat_plug.
+      iApply (obown_plug_cpos_wand with "[] H"); [done|].
+      iIntros (iv' m' d' tπ'' l' Heq) "H". iApply (sumany_col_phantom with "[] H"); [done|done|done|].
+      by rewrite (_: m' + S d' = m + S d); [|lia].
+    Qed.
+
+    Lemma lty_wfg_sumany_col s :
+      lts +!! j = pctx_plug Kc (OfTy ty) → lty_colok false (SumAnyLty EL lts') = true →
+      lty_wfg s (SumAnyLty EL lts) → lty_wfg s (SumAnyLty EL lts').
+    Proof.
+      intros Hj Hc. cbn [lty_wfg]. intros (Hp & Hr & Hk & Hv & Hw).
+      split; [exact Hp|]. split; [exact Hr|]. split; [exact Hk|]. split; [done|].
+      apply foldr_and_hcmap, HForall_hlookup_iff=> i.
+      have Hi := HForall_hlookup _ _ i (proj1 (foldr_and_hcmap _ _) Hw). cbv beta in Hi |- *.
+      destruct (decide (i = j)) as [->|Hij]; [|by rewrite hlookup_hlist_set_ne].
+      rewrite hlookup_hlist_set. rewrite Hj in Hi. destruct Hi as (Hs & Hwi & _).
+      split_and!; [done| |].
+      - eapply (lty_wfg_plug_change Kc _ (OfTy ty)); [done|exact Hwi|].
+        eapply (lty_wfg_leaf _ (OfTy ty)); [done|done|]. by eapply lty_wfg_plug.
+      - cbn [lty_colok] in Hc. apply andb_true_iff in Hc as [Hc _].
+        have Hcj := forallb_hcmap_hlookup (λ _ lt, lty_colok false lt) lts' j Hc. cbv beta in Hcj.
+        rewrite hlookup_hlist_set in Hcj. apply (lty_colok_no_open false _ Hcj).
+    Qed.
+
+    Lemma lty_wfg_slice_freeze_sumany s :
+      pctx_cpos Ke → lts +!! j = pctx_plug Kc (OfTy ty) → lty_colok false ltS' = true →
+      lty_wfg s (SliceLty ltS) → lty_wfg s (SliceLty ltS').
+    Proof.
+      intros HK Hj Hc'. cbn [lty_wfg]. intros (H1 & H2 & H3 & Hs & Hw & Hc).
+      have Hcs : lty_colok false (SumAnyLty EL lts') = true.
+      { destruct (lty_colok_plug_cpos_hole Ke false _ HK Hc') as [[|] Hb]; exact Hb. }
+      split_and!; try done.
+      eapply (lty_wfg_plug_change Ke _ (SumAnyLty EL lts)); [|exact Hw|].
+      - by apply lty_fold_sumany_col.
+      - apply lty_wfg_sumany_col; [done|done|]. by eapply lty_wfg_plug.
+    Qed.
+
+    Lemma pat_blk_lfts_sumany_col α :
+      lts +!! j = pctx_plug Kc (OfTy ty) →
+      α ∈ pat_blk_lfts (lty_pat (SumAnyLty EL lts')) →
+      α = κ ∨ α ∈ pat_blk_lfts (lty_pat (SumAnyLty EL lts)).
+    Proof.
+      intros Hj. cbn [lty_pat]. change (pat_blk_lfts (PatSum ?x)) with (pat_blk_lfts x).
+      rewrite !pat_blk_lfts_struct hcmap_hlist_set.
+      have Hl : hcmap (λ _ lt, lty_pat lt) lts =
+        <[fin_to_nat j := lty_pat (lts +!! j)]> (hcmap (λ _ lt, lty_pat lt) lts).
+      { symmetry. apply list_insert_id. apply hcmap_lookup. }
+      intros Hα.
+      destruct (elem_of_concat_insert _ _ _ _ (lty_pat (lts +!! j)) _ Hα) as [Hα'|Hα'];
+        [|right; by rewrite Hl].
+      rewrite lty_pat_plug in Hα'.
+      destruct (pat_blk_lfts_plug Kc (lty_pat (OfTy ty)) (lty_pat (UniqBlocked ty κ)) α Hα') as [Hκ|Hold].
+      - left. cbn in Hκ. set_solver.
+      - right. rewrite Hl. apply elem_of_concat_insert_at; [rewrite length_hcmap; apply fin_to_nat_lt|].
+        by rewrite Hj lty_pat_plug.
+    Qed.
+    Lemma pat_okeys_sumany_col α :
+      pctx_cpos Kc → lts +!! j = pctx_plug Kc (OfTy ty) →
+      α ∈ pat_okeys (lty_pat (SumAnyLty EL lts')) → α ∈ pat_okeys (lty_pat (SumAnyLty EL lts)).
+    Proof.
+      intros HKc Hj. cbn [lty_pat]. change (pat_okeys (PatSum ?x)) with (pat_okeys x).
+      rewrite !pat_okeys_struct hcmap_hlist_set.
+      have Hl : hcmap (λ _ lt, lty_pat lt) lts =
+        <[fin_to_nat j := lty_pat (lts +!! j)]> (hcmap (λ _ lt, lty_pat lt) lts).
+      { symmetry. apply list_insert_id. apply hcmap_lookup. }
+      intros Hα.
+      destruct (elem_of_concat_insert _ _ _ _ (lty_pat (lts +!! j)) _ Hα) as [Hα'|Hα'];
+        [|by rewrite Hl].
+      rewrite Hl. apply elem_of_concat_insert_at; [rewrite length_hcmap; apply fin_to_nat_lt|].
+      rewrite Hj !lty_pat_plug. rewrite lty_pat_plug in Hα'.
+      rewrite (pat_okeys_plug Kc) in Hα'; [|exact (pctx_cpos_noshr Kc HKc)].
+      rewrite (pat_okeys_plug Kc); [|exact (pctx_cpos_noshr Kc HKc)].
+      simpl in Hα' |- *. done.
+    Qed.
+  End sumany_freeze.
+
+  (** The column freeze (E10) at a component of an enum at any variant: every element at variant
+      [j] gets a blocked leaf at [κ] from which nothing was lent at the position [Kc] of its
+      payload, the elements at another variant are unchanged, and the blocking map loses its
+      entries at the paths of the column. As [type_vplace_slice_freeze_instr]; the other
+      components have no blocked leaves, and at most one variant of the uniform enum holds
+      blocked leaves ([lty_colok] of the result). *)
+  Lemma ghost_vplace_slice_freeze_sumany {𝔄 𝔅 𝔇 𝔅l} `{!Sized 𝔄} `{!Sized 𝔇} E L p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} EL (Ke: pctx (enumₛ EL 𝔅l) 𝔄)
+      (lts lts': hlist lty 𝔅l) j (Kc: pctx 𝔇 (𝔅l !!ₗ j)) (ty: type 𝔇) κ :
+    let lt := pctx_plug Ke (SumAnyLty EL lts) in
+    let lt' := pctx_plug Ke (SumAnyLty EL lts') in
+    pctx_cpos Ke → pctx_cpos Kc → syn_pindep 𝔇 = true →
+    lts +!! j = pctx_plug Kc (OfTy ty) → lts' = hlist_set lts j (pctx_plug Kc (UniqBlocked ty κ)) →
+    (∀ i, i ≠ j → pat_blk_lfts (lty_pat (lts +!! i)) = []) → lty_colok false lt' = true →
+    pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    lctx_lft_incl E L κ (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
+    vplace_ghost E L p (pctx_plug K (SliceLty lt)) +[] (pctx_plug K (SliceLty lt')) +[]
+      (S (pctx_vne K) + 2)
+      (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path Kc (false :: pctx_path Ke []))
+        (pctx_vpath K) None a.2)]).
+  Proof.
+    intros lt lt' HK HKc Hi Hj -> Hpi Hc Hh Hfat Hincl Alv. subst lt lt'.
+    have Hcs : lty_colok false (SumAnyLty EL (hlist_set lts j (pctx_plug Kc (UniqBlocked ty κ)))) = true.
+    { destruct (lty_colok_plug_cpos_hole Ke false _ HK Hc) as [[|] Hb]; exact Hb. }
+    set rc := pctx_path Kc (false :: pctx_path Ke []).
+    eapply vplace_ghost_tr; [|eapply (vplace_ghost_seq E L p _ (pctx_plug K (SliceLty _)) _
+      +[] +[] +[] 0 (S (pctx_vne K) + 2));
+      [apply (vplace_ghost_blk_map _ _ _ _ _ (blk_col_filter rc (pctx_vpath K) None))|
+       apply (vplace_ghost_change_hole_rfnmI E L p K (SliceLty _) (SliceLty _) +[] +[] -[]
+         (λ _, True) (λ _ ζm q _, ∀ p, col_path rc q None p → blk_lookup_opt ζm p = None) True
+         (S (pctx_vne K)))]].
+    - intros post [a []] mask π Hpost. simpl. split; [|by intros _].
+      intros p' Hp'. by apply blk_lookup_opt_col_filter_out.
+    - intros y ζm. by apply (lty_vrfn_freeze_sumany_filter EL Ke lts j Kc ty).
+    - exact Alv.
+    - cbn [lty_fold]. f_equal. apply lty_fold_plug_eq'. by apply lty_fold_sumany_col.
+    - cbn [lty_num_receipts].
+      set e := pctx_vne K. set mm := pctx_vnmm K.
+      have H1 := lty_ncol_plug_cpos_eq Ke (SumAnyLty EL (hlist_set lts j (pctx_plug Kc (UniqBlocked ty κ))))
+        (SumAnyLty EL lts) e mm HK.
+      have H5 : lty_ncol (SumAnyLty EL (hlist_set lts j (pctx_plug Kc (UniqBlocked ty κ))))
+          (pctx_ne Ke e mm) (pctx_nmm Ke e mm) + lty_ncol (pctx_plug Kc (OfTy ty)) (pctx_ne Ke e mm) (pctx_nmm Ke e mm) =
+        lty_ncol (SumAnyLty EL lts) (pctx_ne Ke e mm) (pctx_nmm Ke e mm) +
+          lty_ncol (pctx_plug Kc (UniqBlocked ty κ)) (pctx_ne Ke e mm) (pctx_nmm Ke e mm).
+      { rewrite -Hj. cbn [lty_ncol].
+        exact (hsum_hlist_set (λ _ lt, lty_ncol lt (pctx_ne Ke e mm) (pctx_nmm Ke e mm)) lts j
+          (pctx_plug Kc (UniqBlocked ty κ))). }
+      have H6 := lty_ncol_plug_cpos_eq Kc (UniqBlocked ty κ) (OfTy ty) (pctx_ne Ke e mm) (pctx_nmm Ke e mm) HKc.
+      simpl in H6. rewrite !(pctx_cpos_ne Kc _ _ HKc) in H6. rewrite !(pctx_cpos_ne Ke _ _ HK) in H1 H5 H6.
+      lia.
+    - apply Forall_forall=> α Hα. cbn [lty_pat] in Hα |- *.
+      rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug in Hα |- *.
+      have Hok : α ∈ pat_okeys (pctx_pat Ke (lty_pat (SumAnyLty EL (hlist_set lts j (pctx_plug Kc (UniqBlocked ty κ)))))) →
+        α ∈ pat_okeys (pctx_pat Ke (lty_pat (SumAnyLty EL lts))).
+      { rewrite !(pat_okeys_plug Ke); [|exact (pctx_cpos_noshr Ke HK)..].
+        rewrite !elem_of_app. intros [?|Ho]; [by left|right].
+        by apply (pat_okeys_sumany_col EL lts j Kc ty κ). }
+      destruct (pat_blk_lfts_plug Ke (lty_pat (SumAnyLty EL lts)) _ α Hα) as [Hnew|Hold].
+      + destruct (pat_blk_lfts_sumany_col EL lts j Kc ty κ α Hj Hnew) as [->|Hnew'].
+        * right. exact Hincl.
+        * left. split; [by apply pat_blk_lfts_plug_cpos|exact Hok].
+      + left. split; [exact Hold|exact Hok].
+    - done.
+    - intros _ _. apply lty_wf_to_all=> s. by apply lty_wfg_slice_freeze_sumany.
+    - intros xl y ζm q _ Hn. apply rfn_conv_eq. by rewrite lty_rfn_freeze_sumany.
+    - by iIntros.
+    - split.
+      + intros κ' Hu. apply uniq_hole_conv_slice_rfnmFI; [done|done| | |].
+        * cbn [lty_fold]. f_equal. apply lty_fold_plug_eq'. by apply lty_fold_sumany_col.
+        * intros xl xs ζm q _ Hn. apply rfn_conv_eq. by rewrite lty_rfn_freeze_sumany.
+        * iIntros (xl _ E' ζm ys q tπ d g tid l Hn) "#⧖ H !>". iSplit; [done|].
+          by iApply (slice_freeze_sumany_bconv EL Ke lts j Kc ty κ 0 with "⧖ H").
+      + intros Hu.
+        have Hv : pctx_vfat K = true.
+        { destruct Hfat as [[κ' Hκ]|Ht]; [by rewrite Hu in Hκ|by apply pctx_ltail_vfat]. }
+        have Hx : pctx_xseen K = false.
+        { rename select (PctxVRoot K) into HR. destruct (pctx_xseen K) eqn:Hs; [|done]. exfalso.
+          destruct K; try (exfalso; exact HR); simpl in Hv, Hs; try done.
+          all: try destruct (pctx_holeb _); try done.
+          all: have := pctx_xseen_hfat_gen _ true (Is_true_eq_left _ Hs); congruence. }
+        split_and!; [done|done|by intros Hs; rewrite Hx in Hs|].
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn) "#⧖ H !>".
+        have -> : bk = [] by apply Hbk; rewrite Hv.
+        iSplit; [done|]. by iApply (slice_freeze_sumany_bconv EL Ke lts j Kc ty κ m with "⧖ H").
+    - by iIntros.
+  Qed.
+
+  Lemma type_vplace_slice_freeze_sumany_instr {𝔄 𝔅 𝔇 𝔅l} `{!Sized 𝔄} `{!Sized 𝔇} E L I p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} EL (Ke: pctx (enumₛ EL 𝔅l) 𝔄)
+      (lts lts': hlist lty 𝔅l) j (Kc: pctx 𝔇 (𝔅l !!ₗ j)) (ty: type 𝔇) κ :
+    let lt := pctx_plug Ke (SumAnyLty EL lts) in
+    let lt' := pctx_plug Ke (SumAnyLty EL lts') in
+    pctx_cpos Ke → pctx_cpos Kc → syn_pindep 𝔇 = true →
+    lts +!! j = pctx_plug Kc (OfTy ty) → lts' = hlist_set lts j (pctx_plug Kc (UniqBlocked ty κ)) →
+    (∀ i, i ≠ j → pat_blk_lfts (lty_pat (lts +!! i)) = []) → lty_colok false lt' = true →
+    pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    lctx_lft_incl E L κ (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (SliceLty lt)] (skips (S (pctx_vne K)) (Seq Skip Skip))
+      (const +[p ◁ₗ pctx_plug K (SliceLty lt')])
+      (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path Kc (false :: pctx_path Ke []))
+        (pctx_vpath K) None a.2)]).
+  Proof. intros. apply typed_instr_of_ghost_skips. by eapply ghost_vplace_slice_freeze_sumany. Qed.
 End slice_enum_place.

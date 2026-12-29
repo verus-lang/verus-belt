@@ -21,7 +21,20 @@ its field [.0] read ([type_case_vplace_sumany_deep] at the hole [PSliceAt]).
   and [x] returned.
 - [None]: the element is unfocused, [v[j].1] borrowed and absorbed ([type_vplace_slice_absorb_instr]),
   and returned.
-Each path gives [v] up before it returns, so the paths do not join. *)
+Each path gives [v] up before it returns, so the paths do not join.
+
+[pick_some] (j3 of the design) joins the two paths at one continuation typed at one signature: at
+[Some] the column [.1] is frozen ([type_vplace_slice_freeze_instr]), at [None] the payloads of
+[Some] ([type_vplace_slice_freeze_sumany_instr]), so both reach the element place type [P3 α];
+the continuation gives [v] up at once ([tctx_drop_vplace_uniq]: every leaf of [P3 α] is blocked
+or prophecy-independent, [lty_blk_plain], also in the components of the enum at any variant).
+
+e3 of the design (Rust rejects it, E0503): for an enum [T] with variants [A(u64)] and [B(u64)],
+[match a[i] { A(ref mut x) => …, … }] and then, while [x] is alive, [match a[j] { B(ref mut y) =>
+…, … }]. After the absorb at the component of [A], borrowing the payload of [B] of the element [j]
+and absorbing it at the component of [B] would give blocked leaves in two variants of the enum at
+any variant, which [lty_colok] excludes (E6 (a)): that absorb does not apply, and the element [j]
+can only stay focused. *)
 
 Section slice_enum.
   Context `{!typeG Σ}.
@@ -295,5 +308,219 @@ Section slice_enum.
         simpl. by rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) a y1).
       + destruct x as [x0 [x1 []]]. destruct x0 as [[]|[x0|[]]]; rewrite /prfn_sum /=; [done|].
         rewrite /blk_rfn blk_lookup_opt_col_filter decide_True; [done|]. rewrite col_path_elem. congruence.
+  Qed.
+  (** The element place type after the join of [pick_some]: the payloads of [Some] and the field
+      [.1] blocked; the field [.1] with the field [.0] an enum at any variant whose payload of
+      [Some] is blocked, and the field [.0] with the field [.1] blocked. *)
+  Notation P3 α := (StructLty PL +[SumAnyLty OL (lts1 α); UniqBlocked u64t α]).
+  Notation Kf1b α := (PField PL +[SumAnyLty OL (lts1 α)] PHole +[]).
+  Notation Kf0b α := (PField PL +[] PHole +[UniqBlocked u64t α]).
+
+  (*
+  ```
+  fn pick_some<'a>(v: &'a mut [(Option<u64>, u64)], i: usize, j: usize) -> &'a mut u64 {
+      let r = match v[i].0 { Some(ref mut x) => x, None => &mut v[j].1 };   // join at k
+      r
+  }
+  ```
+  *)
+  Definition pick_some : expr := (
+    Skip;;                                                           (* v as a place *)
+    Seq Skip Skip;;                                                  (* the elements of *v unfolded *)
+    Seq Skip Skip;;                                                  (* the column .0 lifted *)
+    letcont: "k" ["r"] :=
+      jump: "return" ["r"] in                                        (* v given up *)
+    Seq Skip Skip;;                                                  (* focus on v[i] *)
+    case: (GetDiscr (syn_mty Oₛ) (pe_addr (fst "v" "i"))) of
+    [ Seq Skip Skip;;                                                (* None: an enum at any variant *)
+      Seq Skip Skip;;                                                (* unfocus *)
+      Seq Skip Skip;;                                                (* focus on v[j] *)
+      let: "r" := &ᵘ (pe_ptr (snd "v" "j")) in                       (* &mut v[j].1 *)
+      Seq Skip Skip;;                                                (* absorb *)
+      skips 2 (Seq Skip Skip);;                                      (* the payloads of Some frozen *)
+      jump: "k" ["r"];
+      let: "r" := &ᵘ (pe_ptr (pay "v" "i")) in                       (* Some(ref mut x) *)
+      Seq Skip Skip;;                                                (* an enum at any variant *)
+      Seq Skip Skip;;                                                (* absorb *)
+      skips 2 (Seq Skip Skip);;                                      (* the column .1 frozen *)
+      jump: "k" ["r"]])%E.
+
+  (** RustHorn's specification: at [Some], [r] is the payload of [v[i].0] and the final value of
+      [v] has the final value of [r] there; at [None], [r] is [v[j].1] and the final value of [v]
+      has the final value of [r] there. *)
+  Definition pick_some_spec : predl_trans' [uniq_borₛ (sliceₛ Pₛ); intₛ usize; intₛ usize] (uniq_borₛ u64ₛ) :=
+    λ post '-[v; i; j], λ mask π, (Z.to_nat i < length (uniq_bor_current v))%nat ∧
+      (∀ a: ~~ u64ₛ, phd (nth (Z.to_nat i) (uniq_bor_current v) w0) = pinj (Xl:=[unitₛ; u64ₛ]) 1%fin a →
+        ∀ r: ~~ (uniq_borₛ u64ₛ), uniq_bor_current r = a →
+        uniq_bor_future v π = imap (λ k (x: ~~ Pₛ), if decide (k = Z.to_nat i)
+          then -[pinj (Xl:=[unitₛ; u64ₛ]) 1%fin (uniq_bor_future r π); phd (ptl x)] else x)
+          (uniq_bor_current v) →
+        post r mask π) ∧
+      (phd (nth (Z.to_nat i) (uniq_bor_current v) w0) = pinj (Xl:=[unitₛ; u64ₛ]) 0%fin () →
+        (Z.to_nat j < length (uniq_bor_current v))%nat ∧
+        ∀ r: ~~ (uniq_borₛ u64ₛ), uniq_bor_current r = phd (ptl (nth (Z.to_nat j) (uniq_bor_current v) w0)) →
+        uniq_bor_future v π = imap (λ k (x: ~~ Pₛ), if decide (k = Z.to_nat j)
+          then -[phd x; uniq_bor_future r π] else x) (uniq_bor_current v) →
+        post r mask π).
+
+  Lemma pick_some_type ϝ α (kr va vi vj: val) :
+    let I := InvCtx [] ϝ AtomicClosed in
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] I
+        [kr ◁cont{[ϝ ⊑ₗ []], I, λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} u64t] } ret_r]
+        +[va ◁ᵥ &uniq{α} (slice_ty Pt); vi ◁ᵥ int_ty usize; vj ◁ᵥ int_ty usize]
+        (subst "return" kr (subst "v" va (subst "i" vi (subst "j" vj pick_some)))) pick_some_spec.
+  Proof.
+    intros I. rewrite /pick_some. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      (* v as a place; the elements of its referent unfolded; the column .0 lifted *)
+      tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ va α Pt). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
+          (+[Ot; u64t] : typel Pl)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_ofty_sumany_at_instr _ _ _ va OL Kf0 (PUniq α PHole) otyl);
+          [done|done|done|solve_typing]).
+      iApply (type_cont_norec [BNamed "r"]
+        (λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} u64t; va ◁ₗ pctx_plug (PUniq α PHole) (SliceLty (P3 α))])
+        (λ (post: pred' (~~ (uniq_borₛ u64ₛ))) '-[r; x], λ mask π,
+          uniq_bor_future (x.1: ~~ (uniq_borₛ (sliceₛ Pₛ))) π =
+            prfn_den (lty_rfn (SliceLty (P3 α)) (uniq_bor_current (x.1: ~~ (uniq_borₛ (sliceₛ Pₛ)))) x.2 []) π →
+          post r mask π) [ϝ ⊑ₗ []] I).
+      2: { (* k: v given up, r returned *)
+        iIntros (k v). inv_vec v=> vr. pe_simpl_subst.
+        tyapply typed_body_impl; last first.
+        { tyapply typed_body_tctx_incl.
+          { apply (tctx_incl_tail (𝔅l:=[])). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
+          ty_jump_ret. }
+        intros post [r [v []]] mask π Hπ. rewrite /trans_upper /trans_tail /ret_r /=. first [exact Hπ|by intros; apply Hπ]. }
+      iIntros (k). pe_simpl_subst.
+      (* the element i focused; the discriminant of v[i].0 *)
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P1 vi);
+          [done|done|by intros|done|done|done|solve_typing]).
+      cbn [pctx_plug].
+      rewrite -(Kel_uniq_vexpr α va vi).
+      iApply (type_case_vplace_sumany_deep _ _ _ _ va (PUniq α (Kel vi)) lts0 +[vj ◁ᵥ int_ty usize] _ _ -[_; _]);
+        [apply sumany_discr_tagged|solve_typing|].
+      iSplitL; [|iSplitL; [|done]].
+      - (* None: the element unfocused; &mut v[j].1, absorbed; the payloads of Some frozen *)
+        tyapply type_seq.
+        { apply (type_sum_sumany_vplace_instr _ _ _ va (PUniq α (Kel vi)) (sumany_tyl lts0) 0%fin lts0).
+          - solve_typing.
+          - reflexivity.
+          - apply wf_to_sum_sumany.
+            + intros j. inv_fin j; [done|intros j; inv_fin j; [done|intros j; inv_fin j]].
+            + intros j Hj. inv_fin j; [done|intros j; inv_fin j; [intros _; simpl; split_and!; done|intros j; inv_fin j]].
+          - by fun_ext=> e; fun_ext=> mm.
+          - simpl. set_solver.
+          - done. }
+        { solve_typing. } { simpl. reflexivity. }
+        tyseq (apply (type_vplace_slice_unfocus_instr _ _ _ va (PUniq α PHole) PHole P1 (VariableLength vi));
+          [done|done|done|done|solve_typing]).
+        tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P1 vj);
+          [done|done|by intros|done|done|done|solve_typing]).
+        cbn [pctx_plug].
+        tylet (rewrite -(Kel1_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel1 vj)) α u64t);
+          [done|solve_typing|simpl; solve_typing..]).
+        iIntros (vr); pe_simpl_subst. cbn [pctx_plug].
+        tyseq (apply (type_vplace_slice_absorb_instr _ _ _ va (PUniq α PHole) Kf1 u64t α (VariableLength vj));
+          [done|done|done|done|left; by eexists|solve_typing]).
+        tyseq (apply (type_vplace_slice_freeze_sumany_instr _ _ _ va (PUniq α PHole) OL (Kf0b α) lts0 (lts1 α)
+            1%fin PHole u64t α);
+          [done|done|done|done|done|intros i; inv_fin i; [done|intros i; inv_fin i; [done|intros i; inv_fin i]]|
+           done|done|left; by eexists|solve_typing|solve_typing]).
+        tyexact (type_jump (𝔅l:=[uniq_borₛ u64ₛ; vplaceₛ (uniq_borₛ (sliceₛ Pₛ))]) _ _ _ [# vr]).
+        { by apply elem_of_list_here. }
+        { solve_typing. }
+        { apply resolve_tctx_just. }
+        { reflexivity. }
+      - (* Some(ref mut x): the payload borrowed and absorbed; the column .1 frozen *)
+        tyapply type_let.
+        { rewrite -(Kpay_uniq_vptr α). apply (type_borrow_place_instr _ _ _ va (PUniq α (Kpay vi)) α u64t).
+          - done.
+          - solve_typing.
+          - simpl. solve_typing.
+          - simpl. solve_typing. }
+        { solve_typing. } { simpl. reflexivity. }
+        iIntros (vr); pe_simpl_subst. cbn [pctx_plug].
+        tyapply type_seq.
+        { apply (type_sum_sumany_vplace_instr _ _ _ va (PUniq α (Kel vi)) otyl 1%fin (lts1 α)).
+          - solve_typing.
+          - reflexivity.
+          - apply wf_to_sum_sumany.
+            + intros j. inv_fin j; [done|intros j; inv_fin j; [done|intros j; inv_fin j]].
+            + intros j Hj. inv_fin j; [intros _; simpl; split_and!; done|intros j; inv_fin j; [done|intros j; inv_fin j]].
+          - by fun_ext=> e; fun_ext=> mm; simpl; lia.
+          - simpl. set_solver.
+          - done. }
+        { solve_typing. } { simpl. reflexivity. }
+        tyseq (apply (type_vplace_slice_absorb_sumany_instr _ _ _ va (PUniq α PHole) OL Kf0 lts0 (lts1 α) 1%fin PHole
+            u64t α (VariableLength vi));
+          [done|done|done|done|done|intros i; inv_fin i; [done|intros i; inv_fin i; [done|intros i; inv_fin i]]|
+           done|done|left; by eexists|solve_typing]).
+        tyseq (apply (type_vplace_slice_freeze_instr _ _ _ va (PUniq α PHole) (Kf1b α) u64t α);
+          [done|done|done|done|left; by eexists|solve_typing|solve_typing]).
+        tyexact (type_jump (𝔅l:=[uniq_borₛ u64ₛ; vplaceₛ (uniq_borₛ (sliceₛ Pₛ))]) _ _ _ [# vr]).
+        { by apply elem_of_list_here. }
+        { solve_typing. }
+        { apply resolve_tctx_just. }
+        { reflexivity. }
+    }
+    intros post [a [i [j []]]] mask π. simpl.
+    intros (Hi & HSome & HNone). rewrite /trans_upper /trans_tail /=.
+    set ii := match eval_path vi with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    set jj := match eval_path vj with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    split; [exact Hi|]. intros Hii.
+    destruct a as [[[[[la ys] ξa] da] ga] ia]. cbn [uniq_bor_current uniq_bor_set_current] in *.
+    destruct (lookup_lt_is_Some_2 ys (Z.to_nat i) Hi) as [[o [n []]] Hp].
+    rewrite (nth_lookup_Some _ _ _ _ Hp) in HSome HNone.
+    rewrite Hii (nth_lookup_Some _ _ _ _ Hp).
+    have Hp0 : ∀ n, false :: false :: false :: replicate n true ++ [] = [false; false] ++ fcode n ++ [] by done.
+    have Hp1 : ∀ n, false :: true :: false :: replicate n true ++ [] = [false; true] ++ fcode n ++ [] by done.
+    destruct o as [[]|[a|[]]]; simpl.
+    - (* None: the field .1 of the element j borrowed, the payloads of Some frozen *)
+      destruct (HNone eq_refl) as [Hj HN].
+      split; [exact Hj|]. intros Hjj m1 Hm1 Hfin.
+      apply HN; [by rewrite Hm1 Hjj|]. rewrite -Hjj Hfin fmap_imap. apply imap_ext=> k x _.
+      destruct x as [x0 [x1 []]].
+      destruct x0 as [[]|[x0|[]]]; rewrite /prfn_sum /= ?Hp0 ?Hp1 /blk_rfn;
+        [|rewrite (blk_lookup_opt_col_filter_out [false; false] [] None _ ([false; false] ++ fcode k ++ []));
+          [|by apply col_path_elem]];
+        rewrite (blk_lookup_opt_col_filter_in [false; false] [] None _ ([false; true] ++ fcode k ++ []));
+          [|intros (j' & _ & Heq); simpl in Heq; congruence| |intros (j' & _ & Heq); simpl in Heq; congruence];
+        rewrite blk_lookup_opt_col_filter;
+        case_decide as Hc; rewrite col_path_elem in Hc.
+      + rewrite decide_False; [done|intros ->; by apply Hc].
+      + have -> : k = jj by destruct (decide (k = jj)); [|exfalso; apply Hc; congruence].
+        rewrite /= decide_True // decide_True //.
+        destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. rewrite uniq_bor_future_eq.
+        simpl. by rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) x1 y1).
+      + rewrite decide_False; [done|intros ->; by apply Hc].
+      + have -> : k = jj by destruct (decide (k = jj)); [|exfalso; apply Hc; congruence].
+        rewrite /= decide_True // decide_True //.
+        destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. rewrite uniq_bor_future_eq.
+        simpl. by rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) x1 y1).
+    - (* Some: the payload of the element i borrowed, the column .1 frozen *)
+      specialize (HSome a eq_refl).
+      intros m1 Hm1 Hfin.
+      apply HSome; [by rewrite Hm1 (nth_lookup_Some _ _ _ _ Hp)|]. rewrite Hfin fmap_imap.
+      apply imap_ext=> k x Hx.
+      destruct (decide (k = Z.to_nat i)) as [->|Hki].
+      + have Hx0 : phd x = inr (inl a) by rewrite Hp in Hx; by injection Hx as <-.
+        destruct x as [x0 [x1 []]]. cbn [phd] in Hx0. subst x0.
+        rewrite /prfn_sum /= ?Hp0 ?Hp1 /blk_rfn.
+        rewrite (blk_lookup_opt_col_filter_out [false; true] [] None _ ([false; true] ++ fcode (Z.to_nat i) ++ []));
+          [|by apply col_path_elem].
+        rewrite (blk_lookup_opt_col_filter_in [false; true] [] None _ ([false; false] ++ fcode (Z.to_nat i) ++ []));
+          [|intros (j' & _ & Heq); simpl in Heq; congruence].
+        rewrite blk_lookup_opt_col_filter decide_False; [|rewrite col_path_elem; congruence].
+        rewrite /= decide_True //.
+        destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. rewrite uniq_bor_future_eq.
+        simpl. by rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) a y1).
+      + destruct x as [x0 [x1 []]].
+        destruct x0 as [[]|[x0|[]]]; rewrite /prfn_sum /= ?Hp0 ?Hp1 /blk_rfn;
+          rewrite (blk_lookup_opt_col_filter_out [false; true] [] None _ ([false; true] ++ fcode k ++ []));
+          try (by apply col_path_elem); [done|].
+        rewrite (blk_lookup_opt_col_filter_in [false; true] [] None _ ([false; false] ++ fcode k ++ []));
+          [|intros (j' & _ & Heq); simpl in Heq; congruence].
+        rewrite blk_lookup_opt_col_filter decide_True; [done|]. rewrite col_path_elem. congruence.
   Qed.
 End slice_enum.
