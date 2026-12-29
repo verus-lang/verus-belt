@@ -19,7 +19,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | begun: the design obstacle of the share-absorb found and resolved for `Copy` leaf types (see "Stage 5: state, first round"); the framework `vplace_conv_genmWIP`, the share-absorb (`slice_share_place.v`), `scunblk_slice` with `unblock_tctx_vplace_slice_comp`, the examples `f` and `get_set` done (see "Stage 5: state, first round", "second round"); the non-`Copy` shared column a follow-up (orchestrator decision 2026-12-29); the split/slice→array of slices with shared columns: the `_blk` rules of stage 4 count their receipts (`lty_ncol` includes `shr_num_receipts`), not yet tried in an example |
 | 6 | boxes in elements | begun: `pctx_cpos` (column positions below boxes), the absorb at `pctx_cpos`, the column box unfold/fold (`slice_box_place.v`), examples `get_incr_box`, `get_incr_box2` (b1) done (clean `vos` + `vok`; see "Stage 6: state, first round"); the column unblock through boxes at the whole referent of a unique borrow (`unblock_tctx_vplace_slice_col_cpos`, example `set_box`) done (see "Stage 6: state, second round"); the same in `Owned` mode (`unblock_tctx_vplace_slice_col_cpos_own`, example `set_box2`), the b1b example `get_whole_box` and the share-absorb at `pctx_cpos` (example `read_box`) done (see "Stage 6: state, third round"); the shared column below boxes at a local lifetime (example `get_set_box`) and the `Uniq`-mode D3 (b) absorb at `pctx_cpos` (`slice_absorb_dep_box.v`, example `get_inner`) done (see "Stage 6: state, fourth round"); the `Owned`-mode D3 (b) absorb at `pctx_cpos` (example `get_inner2`), the column freeze at `pctx_cpos` (example `pick_box`), b3 (example `replace_box`, no new rule) and §3.4 (examples `incr2`, `get2`, no new rule) done (see "Stage 6: state, fifth round"); stage 6 done except the optional tail/`AsSliceLty` forms of the `pctx_cpos` unblock; the other items listed there open |
 | 7 | enums in elements (`SumAnyLty`) | begun: the enum column lift and fold (`type_vplace_slice_ofty_sumany_at_instr`, `type_vplace_slice_sumany_fold_at_instr`, no tree change) and the absorb at a `SumAnyLty` component (`type_vplace_slice_absorb_sumany_instr`, E6 (a), E7) done (see "Stage 7: state, first round"); the example `get_some` (e1/h shapes), `lty_blk_plain` at `SumAnyLty` (a pure weakening of `tctx_drop_vplace_uniq`), the column freeze at a component (`type_vplace_slice_freeze_sumany_instr`), the example `pick_some` (j3, one signature) and e3 as a comment done (clean `vos` + `vok`; see "Stage 7: state, second round"); the column unblock through `SumAnyLty` (`unblock_tctx_vplace_slice_col_sumany`) and its example `bump_some` done (see "Stage 7: state, third round"); the share-absorb at a component (`type_vplace_slice_share_absorb_sumany_instr`, example `read_some`) done (see "fourth round"); the unblock of a shared payload column at a local lifetime (`cunblk_sumany`, example `get_set_some`) done (see "fifth round") |
-| 8 | `&mut` in elements (`Uniq`-mode phantom) | not started |
+| 8 | `&mut` in elements (`Uniq`-mode phantom) | begun: the focus-form accesses through an element's `&mut` need no new rule (example `incr_ref`); the column unfold of `UniqLty` (prerequisite of E3 (a)) is blocked by a design obstacle (one receipt batch per element), options in "Stage 8: state, first round" |
 | 9 | unions in elements | not started |
 
 ## Stage 0: re-check against d7f05d15
@@ -681,6 +681,50 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 8: state, first round (2026-12-29): `&mut` inside elements in the focus form; the obstacle of the column unfold
+
+**Done (clean `make -j16 vos && make -j16 vok`; no printed statement changed):**
+- `examples/slice_uniq_elem.v` (new; `_CoqProject`, `!require-only`, `!assumptions`): `incr_ref`
+  (`fn incr_ref<'a, 'b>(a: &'a mut [(&'b mut u64, u64)], i: usize) -> u64 { *a[i].0 =
+  ( *a[i].0 ).wrapping_add(1); *a[i].0 }`): the focus on `i`, the unique borrow `a[i].0` unfolded in
+  the focused element only (`type_unfold_vplace_uniq_instr` at the hole `PUniq α (PSliceAt _ _ _
+  Kf0)`), read and written through `PUniq β`, folded back (`type_fold_vplace_uniq_instr`, any
+  meta), the unfocus, `a` given up (`type_giveup_vplace_uniq_instr`); RustHorn's specification
+  (the final value of `a` is its current value with the current value of `a[i].0` incremented, its
+  final value unchanged). No new rule: accesses through the `&mut` of one element (design `m3`'s
+  `*a[k].0 += 1`) are focus-form operations.
+- Drafted (not in the repository, on a /tmp copy; the typing derivation checks, the specification
+  proof is open): `bump_other` (design `m3`: `let y = &mut a[i].1; *a[k].0 += 1; y`): the borrow of
+  `a[i].1`, the absorb (`type_vplace_slice_absorb_instr` at `Kf1`), the `_blk` focus on `k`
+  (`skips 2`), the unfold/write/fold of `a[k].0` in the focused element, the `_blk` unfocus, the
+  give-up. Its specification proof follows `get_incr` (`examples/slice_absorb.v`: the filtered
+  blocking map, `blk_lookup_opt_col_filter`) with the element `k` inserted.
+
+**Finding: the column unfold of `UniqLty` (E3 (a), d8 §4.1) needs one receipt batch per element.**
+The node of an unfolded unique borrow (`uniq_bnodeb`, ltype.v) holds `⧗(2 + m)` (and
+`⌜ty_vvalid⌝`, `vptr_ok` outside the `▷^m` of the leaf's ghost ownership): `uniq_ofty_unfold_bown`
+takes `⧗(2 + m)` from the place (in `vplace_conv_uniq_unfold_own` from the receipts of the hole),
+and `uniq_ofty_fold_bown` gives it back. The folded leaf `OfTy (&uniq{κ'} ty)` holds only the
+body's `⧗1` (`uniq_bodyγ`), which the body keeps. So the element-wise conversion `SliceLty (…
+OfTy (&uniq{κ'} ty) …) → SliceLty (… UniqLty (OfTy ty) κ' …)` (the prerequisite of the uniform
+`UniqLty` column, the absorb with phantoms inside the siblings' borrows, m1, m2, k) needs
+`length xs` receipts `⧗(2 + m)`, which no rule has (receipts are one batch per column, D6 (a);
+the length is not static). The same holds below boxes for `m ≥ 2` for the pure facts (as the box
+column unfold, stage 6). Options (a design decision; not taken):
+- (a') **receipt-free unique-borrow nodes in columns** (internal): interpret `UniqLty` inside the
+  uniform element type of a slice node without the node's `⧗(2 + m)` (a flag of the
+  interpretation, as the elements' `o = true`), and let the focus mint the receipt of the focused
+  copy with its `Skip`s (it already mints the copy's column receipts, decision (a) of
+  2026-12-27); the unfocus drops it. Accesses below `PUniq` of a sibling only happen in the
+  focused element. Large internal change: every lemma on `UniqLty` nodes that uses the node's
+  receipt (the reborrow at the referent, `pctx_vacc_cred`, the unfold/fold) needs the case.
+- (b) E3 (b) (focus only): m1 (`let x = &mut *a[i].0; a[j].1 += 1; *x += 1;`) is not typable as
+  Rust types it (a case on `j = i`).
+- (c) E3 (c) (a coarse column `UniqBlocked (&mut u64) κ`): a derived prophecy and a new unblock;
+  not recommended by the design.
+Recommendation: (a'). Until then the reborrow of a referent of an element's `&mut` (`&mut *a[i].0`
+with `a[j]` used while it lives) is not typable; the focus-form programs above are.
 
 ### Stage 7: state, fifth round (2026-12-29): the unblock of a shared payload column at a local lifetime
 
