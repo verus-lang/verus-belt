@@ -43,9 +43,9 @@ Section share_absorb.
       with a part [A t] given out and a part [B t] given back, at the mode and depth of the leaf.
       The leaf is at a valid range if the place is, and the mode of the boxes above it is at most
       the depth. *)
-  Lemma obown_plug_cpos_split_same {iv: bool} {𝔅 𝔄 T} (Ke: pctx 𝔅 𝔄) m (X X': lty 𝔅) p p' r
+  Lemma obown_plug_cposs_split_same {iv: bool} {𝔅 𝔄 T} (Ke: pctx 𝔅 𝔄) m (X X': lty 𝔅) p p' r
       x ζm q tπ d g tid l (A B: T → iProp Σ) :
-    pctx_cpos Ke → ptr_valid_range l (syn_bsize 𝔄) →
+    pctx_cposs Ke → ptr_valid_range l (syn_bsize 𝔄) →
     (∀ (iv: bool) tπ l, ⌜ptr_valid_range l (syn_bsize 𝔅)⌝ -∗
       ltype_obownb [] true false false iv X (pctx_mode Ke m) p r tπ (pctx_depth Ke d) g tid l -∗
       ∃ t, A t ∗ (B t -∗ ltype_obownb [] true false false iv X' (pctx_mode Ke m) p' r tπ (pctx_depth Ke d) g tid l)) -∗
@@ -54,7 +54,7 @@ Section share_absorb.
     ⌜pctx_mode Ke 0 ≤ d⌝ ∗ ∃ t, A t ∗ (B t -∗ ltype_obownb [] true false false iv (pctx_plug Ke X') m
       (pctx_pat Ke p') (pctx_rfn Ke x ζm q r) tπ d g tid l).
   Proof.
-    intros HK Hl. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
+    intros HK Hl. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH|𝔅 𝔄l EL tyl i w K IH| | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
       in iv, m, d, X, X', p, p', r, x, q, tπ, l, HK, Hl |- *; simpl in HK; try done.
     - iIntros "HX H". iSplit; [iPureIntro; simpl; lia|]. iApply ("HX" with "[%//] H").
     - apply andb_True in HK as [Hu HK]. destruct u; [done|].
@@ -78,7 +78,27 @@ Section share_absorb.
       iExists t. iFrame "A". iIntros "Bt". iDestruct ("HB" with "Bt") as "K".
       iExists tπ'. iFrame "Pt Vp Fr". iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
       rewrite (ltype_obownb_unfat (𝔄:=𝔄') [] _ true); [|done]. iExact "K".
+    - cbn [pctx_plug pctx_pat pctx_rfn pctx_mode pctx_depth].
+      destruct (psum_proj i x) as [y|]; last first.
+      { cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "_ []". }
+      rewrite !ltype_obown_sum_pinj. iIntros "HX (%b1 & %b2 & %tπ' & %Ht & R & K)".
+      iDestruct (IH with "HX K") as "[$ (%t & A & HB)]"; [done| |].
+      { apply (ptr_valid_range_shift _ _ _ _ Hl). rewrite syn_bsize_enum. apply enum_offset_bound. }
+      iExists t. iFrame "A". iIntros "Bt". iDestruct ("HB" with "Bt") as "K".
+      rewrite ltype_obown_sum_pinj. iExists b1, b2, tπ'. iSplit; [done|]. iFrame.
   Qed.
+
+  Lemma obown_plug_cpos_split_same {iv: bool} {𝔅 𝔄 T} (Ke: pctx 𝔅 𝔄) m (X X': lty 𝔅) p p' r
+      x ζm q tπ d g tid l (A B: T → iProp Σ) :
+    pctx_cpos Ke → ptr_valid_range l (syn_bsize 𝔄) →
+    (∀ (iv: bool) tπ l, ⌜ptr_valid_range l (syn_bsize 𝔅)⌝ -∗
+      ltype_obownb [] true false false iv X (pctx_mode Ke m) p r tπ (pctx_depth Ke d) g tid l -∗
+      ∃ t, A t ∗ (B t -∗ ltype_obownb [] true false false iv X' (pctx_mode Ke m) p' r tπ (pctx_depth Ke d) g tid l)) -∗
+    ltype_obownb [] true false false iv (pctx_plug Ke X) m (pctx_pat Ke p) (pctx_rfn Ke x ζm q r)
+      tπ d g tid l -∗
+    ⌜pctx_mode Ke 0 ≤ d⌝ ∗ ∃ t, A t ∗ (B t -∗ ltype_obownb [] true false false iv (pctx_plug Ke X') m
+      (pctx_pat Ke p') (pctx_rfn Ke x ζm q r) tπ d g tid l).
+  Proof. intros HK. apply obown_plug_cposs_split_same, pctx_cpos_cposs, HK. Qed.
 
   (** ** The node *)
 

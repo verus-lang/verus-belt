@@ -126,6 +126,16 @@ Section slice_enum_unblock.
     - by apply IH.
   Qed.
 
+  Lemma lty_has_ublk_plug_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (X X': lty 𝔅) :
+    pctx_cpos K → lty_has_ublk X = lty_has_ublk X' →
+    lty_has_ublk (pctx_plug K X) = lty_has_ublk (pctx_plug K X').
+  Proof.
+    intros HK Heq. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n' K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];
+      simpl in HK |- *; try done; apply andb_True in HK as [_ HK].
+    - rewrite !hcmap_app !existsb_app /= (IH X X' HK Heq) //.
+    - by apply IH.
+  Qed.
+
   Lemma lty_colok_sumany_set b {EL 𝔅l} (lts0: hlist lty 𝔅l) j (A: lty (𝔅l !!ₗ j)) :
     (lty_colok false A = true → lty_colok false (lts0 +!! j) = true) →
     (lty_has_ublk (lts0 +!! j) = true → lty_has_ublk A = true) →
@@ -186,6 +196,27 @@ Section slice_enum_unblock.
         iSplit; [iPureIntro; apply Hno|]. iExact "H".
     Qed.
 
+    (** An element at another variant than [j] does not depend on the component [j]. *)
+    Lemma obown_sumany_set_other {iv: bool} m (lts0: hlist lty 𝔅l) (X: lty (𝔅l !!ₗ j)) y ζm q tπ d g tid l :
+      pctx_cpos Ke → psum_proj j (pctx_get Ke y) = None →
+      ltype_obownb [] true false false iv (pctx_plug Ke (SumAnyLty EL lts0)) m
+        (lty_pat (pctx_plug Ke (SumAnyLty EL lts0))) (lty_rfn (pctx_plug Ke (SumAnyLty EL lts0)) y ζm q)
+        tπ d g tid l ⊣⊢
+      ltype_obownb [] true false false iv (pctx_plug Ke (SumAnyLty EL (hlist_set lts0 j X))) m
+        (lty_pat (pctx_plug Ke (SumAnyLty EL (hlist_set lts0 j X))))
+        (lty_rfn (pctx_plug Ke (SumAnyLty EL (hlist_set lts0 j X))) y ζm q) tπ d g tid l.
+    Proof.
+      intros HK Ea. destruct (pinj_cases (pctx_get Ke y)) as (i & b & Hy).
+      destruct (decide (i = j)) as [->|Hij]; [by rewrite Hy psum_proj_pinj in Ea|].
+      have Hr : lty_rfn (pctx_plug Ke (SumAnyLty EL (hlist_set lts0 j X))) y ζm q =
+        lty_rfn (pctx_plug Ke (SumAnyLty EL lts0)) y ζm q.
+      { rewrite !lty_rfn_plug Hy !lty_rfn_sumany_pinj hlookup_hlist_set_ne //. }
+      rewrite Hr !lty_pat_plug !lty_rfn_plug.
+      apply bi.equiv_entails; split; iIntros "H"; (iApply (obown_plug_cpos_wand with "[] H"); [done|]);
+        iIntros (iv' m' d' tπ' l' _) "H";
+        rewrite Hy lty_rfn_sumany_pinj !ltype_obown_sumany_pinj !pat_nth_sumany hlookup_hlist_set_ne //.
+    Qed.
+
     Lemma sumany_col_wset_some `{!Sized 𝔇} y a z ζm q r :
       pctx_cpos Ke → pctx_cpos Kc → psum_proj j (pctx_get Ke y) = Some a →
       ∃ b, psum_proj j (pctx_get Ke (wsetf y (Some z))) = Some b ∧ pctx_get Kc b = z.1 ∧
@@ -237,16 +268,10 @@ Section slice_enum_unblock.
     Proof.
       intros HK HKc Hj Hc Hl. iIntros "#† #⧖ H".
       destruct (psum_proj j (pctx_get Ke y)) as [a|] eqn:Ea; last first.
-      { destruct (pinj_cases (pctx_get Ke y)) as (i & b & Hy).
-        destruct (decide (i = j)) as [->|Hij]; [by rewrite Hy psum_proj_pinj in Ea|].
-        iModIntro. iApply guarded_upd_intro. iModIntro. iExists None, d, g, tπ. iFrame "⧖".
+      { iModIntro. iApply guarded_upd_intro. iModIntro. iExists None, d, g, tπ. iFrame "⧖".
         iSplit; [iPureIntro; split_and!; [lia|lia|split; intros [? [=]]]|].
         iSplitR; [iNext; rewrite ?Ea; iApply proph_eqz_refl|]. rewrite /sumany_col_wset. cbn beta iota.
-        have Hr : lty_rfn ltS y ζm q = lty_rfn ltS' y ζm q.
-        { rewrite !lty_rfn_plug Hy !lty_rfn_sumany_pinj hlookup_hlist_set_ne //. }
-        rewrite Hr !lty_pat_plug !lty_rfn_plug. iApply (obown_plug_cpos_wand with "[] H"); [done|].
-        iIntros (iv' m' d' tπ' l' _) "H". rewrite Hy lty_rfn_sumany_pinj !ltype_obown_sumany_pinj !pat_nth_sumany.
-        rewrite hlookup_hlist_set_ne //. }
+        by rewrite (obown_sumany_set_other m lts (pctx_plug Kc (UniqBlocked ty κ)) y ζm q tπ d g tid l HK Ea). }
       have Hcu := colok_comp_ub Hc. have Hco := colok_comp_ofty HKc Hc.
       iEval (rewrite (obown_sumany_at m lts' (UniqBlocked ty κ) a y a ζm q tπ d g tid l HK
         ltac:(by rewrite hlookup_hlist_set) Ea (lty_colok_no_open _ _ Hcu))) in "H".
