@@ -1378,7 +1378,7 @@ Section puniq.
     set y := pctx_get K x₀.
     set lK := pctx_vloc K (lty_size (UniqBlocked ty α)) x₀.
     (* The byte state of the leaf and its inheritance, at a fat position or not. *)
-    iEval (cbn [hole_bown ltype_obownb lty_pat]) in "Hb". iDestruct "Hb" as (bπ Htπh) "Hb".
+    iEval (cbn [hole_bown ltype_obowncb lty_pat]) in "Hb". iDestruct "Hb" as (bπ Htπh) "Hb".
     iAssert (⌜place_rfn_bpin (blk_rfn y ζm (pctx_vpath K)) bπ⌝ ∗
       ⌜place_rfn_bdep (blk_rfn y ζm (pctx_vpath K)) bπ⌝ ∗ ⌜∀ π, length (bπ π) = syn_vbsize y⌝ ∗
       ⌜pctx_vfat K = false → syn_sized 𝔅⌝ ∗
@@ -1425,7 +1425,7 @@ Section puniq.
     { iRight. iApply pat_mix_of_ok. iApply pat_ok_ulfts_leaf. }
     { iApply (persistent_time_receipt_mono with "⧖D"). rewrite /Dn. lia. }
     { done. }
-    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obownb lty_pat lty_rfn].
+    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obowncb lty_pat lty_rfn].
       iExists (λ _, fbs). iSplit; [done|].
       destruct (pctx_vfat K) eqn:Hvf; cbn [rleaf_bown leaf_bownb].
       - iExists y1, fbs. iSplit; [done|]. iSplit; [iPureIntro; by rewrite Hpm1|].

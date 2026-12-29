@@ -489,7 +489,7 @@ Section pctx_retype.
     ∃ bs, ⌜(∀ π, bt_bytes (tπ π) = inr <$> bs) ∧
       length bs = (if b then ty_vsize ty x else ty_bsize ty)⌝.
   Proof.
-    intros Hv. cbn [ltype_obownb bleaf]. iIntros "(%bπ & %Htπ & H)". destruct b; cbn [rleaf_bown leaf_bownb].
+    intros Hv. cbn [ltype_obowncb bleaf]. iIntros "(%bπ & %Htπ & H)". destruct b; cbn [rleaf_bown leaf_bownb].
     - iDestruct "H" as (x' fbs) "(-> & _ & %Hb & [_ (%R & %fv & _ & %HB & _)] & _)".
       destruct HB as ((Hlen & fv' & Hfv & Hr) & _ & _). destruct (Hv x) as [w Hw].
       rewrite Hw in Hfv. injection Hfv as <-. rewrite fv_top_tag_lift in Hr. apply frepr_lift in Hr as (bs & -> & _).

@@ -97,7 +97,7 @@ Section slice_enum_share.
           ltype_obownb [] false false false iv (SliceLty ltS') m (lty_pat (SliceLty ltS'))
             (lty_rfn (SliceLty ltS') ys ζm q) tπ d g tid l).
     Proof.
-      intros HK HKc Hj Hc0 Hc Hvl. cbn [ltype_obownb lty_pat lty_rfn].
+      intros HK HKc Hj Hc0 Hc Hvl. cbn [ltype_obowncb lty_pat lty_rfn].
       rewrite /slice_bnode /sliceat_bnode /elems_bnode /pat_nth /=.
       iIntros "([_ %Hk] & %tπs & %Ht & B)".
       rewrite !big_sepL2_imap_l'.

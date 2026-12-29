@@ -113,7 +113,7 @@ Section sum_any_deep.
     apply (vplace_conv_node_same_bmix K); [done|done|by rewrite /= Hf|done|done| | |done].
     - intros Hs. cbn [lty_excl]. by rewrite Hx.
     - intros bk v iv m y ζm q tπ d g tid l _. rewrite lty_rfn_sum. case_match eqn:Ha; last first.
-      { cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]". }
+      { cbn [ltype_obowncb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]". }
       apply psum_proj_Some in Ha. rewrite Ha lty_rfn_sumany_pinj. iIntros "H". iSplit; [done|].
       rewrite (sumany_sum_obown _ _ _ _ _ tyl) (pat_nth_sumany (EL:=EL)). iFrame "H".
       iPureIntro. apply Hc.

@@ -33,7 +33,7 @@ Section slice_box_place.
   Proof.
     intros Hk. destruct x as [[l' bs] y].
     rewrite -(ltype_obownb_unfat [] false true (OwnPtrLty n (OfTy ty))) //.
-    iIntros "H". iEval (cbn [ltype_obownb lty_pat]; rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz) in "H".
+    iIntros "H". iEval (cbn [ltype_obowncb lty_pat]; rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz) in "H".
     iDestruct "H" as (bπ Ht x' fbs Hx Hb) "[B G]". simpl in Hx. subst x'.
     have -> : tπ = λ _, bt_leaf fbs. { fun_ext=> π. by rewrite Ht Hb. }
     iApply (ownptr_ofty_unfold_bown with "[$G $B]"). done.

@@ -356,6 +356,21 @@ Section lty_wf.
     | _ => false
     end.
 
+  (** The place has a unique borrow node outside the bodies of unique borrows and outside the
+      elements of slices: the nodes whose interpretation in the uniform element type of a slice
+      (the flag [col] of [ltype_own_cogcp], [ltype_obowncb]) may differ from the one outside. *)
+  Fixpoint lty_couniq {𝔄} (lt: lty 𝔄) : bool :=
+    match lt with
+    | UniqLty _ _ => true
+    | ShrBlocked lt' _ | OwnPtrLty _ lt' | SumLty _ _ _ lt' | ArrayLty _ lt' | AsSliceLty _ _ lt'
+    | AsArrayLty _ _ _ lt' | OpenedLty lt' _ _ _ | SliceAtLty _ _ lt' => lty_couniq lt'
+    | ConcatLty lt1 lt2 _ => lty_couniq lt1 || lty_couniq lt2
+    | GStructLty _ _ lts | SumAnyLty _ lts => existsb id (hcmap (λ _ lt, lty_couniq lt) lts)
+    | UnionLty _ _ lts =>
+        existsb id (hcmap (λ _ ol, match ol with Some lt => lty_couniq lt | None => false end) lts)
+    | _ => false
+    end.
+
   (** The place types of the elements of a uniform slice place ([SliceLty lt],
       [design_docs/slice-unfold-d8-design.md] §2.1): unblocked, blocked and shared-blocked
       leaves, structs without a tail, boxes, unique borrows, shared references, resolved
@@ -424,6 +439,114 @@ Section lty_wf.
   Proof.
     intros Hc. destruct o; [done|].
     by rewrite ltype_obown_split (lty_colok_no_open b lt Hc p) otoks_nil right_id.
+  Qed.
+
+  Local Lemma existsb_hcmap_false {F: syn_type → Type} {𝔄l} (f: ∀ 𝔄, F 𝔄 → bool) (xs: hlist F 𝔄l) :
+    existsb id (hcmap f xs) = false → HForall (λ 𝔄 x, f 𝔄 x = false) xs.
+  Proof.
+    induction xs as [|𝔄 𝔄l x xs IH]; [constructor|]. cbn [hcmap existsb id].
+    intros [? ?]%orb_false_iff. constructor; [done|by apply IH].
+  Qed.
+
+  (** The interpretation outside the element type of a slice ([col = false]) is one inside it
+      ([col = true]: a unique borrow node there is a normal node or a plain node); the converse
+      holds at the place types without unique borrow nodes outside bodies ([lty_couniq]). *)
+  Lemma ltype_obowncb_col {iv: bool} col col' {o bk} c v {𝔄} (lt: lty 𝔄) m p r tπ d g tid l :
+    implb col col' = true ∨ lty_couniq lt = false →
+    ltype_obowncb col bk o c v iv lt m p r tπ d g tid l ⊢ ltype_obowncb col' bk o c v iv lt m p r tπ d g tid l.
+  Proof.
+    revert col col' o bk iv c v m p r tπ d g tid l.
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
+      using lty_ind'; intros col col' o bk iv c v m p r tπ d g tid l Hc; simpl in Hc |- *; try done.
+    - (* UniqLty *)
+      destruct Hc as [Hi|Hc]; [|done]. destruct col, col'; try done. iIntros "H". by iLeft.
+    - (* OwnPtrLty *)
+      destruct r as [|[[l' bs] r']]; [done|]. rewrite /own_bnodeb.
+      iIntros "(%tπ' & H)". iExists tπ'. iDestruct "H" as "($ & $ & $ & $ & $ & $ & $ & C)".
+      by iApply (IH with "C").
+    - (* GStructLty *)
+      destruct r as [|rs]; [done|]. rewrite /struct_bnodeb.
+      iIntros "(%tπs & %bs & % & A & P)". iExists tπs, bs. iFrame "P". iSplit; [done|].
+      iApply (fields_bnode_hmap_lastb_mono with "A").
+      have HF : HForall (λ 𝔅 lt, implb col col' = true ∨ lty_couniq lt = false) lts.
+      { destruct Hc as [Hi|Hc];
+          [eapply HForall_impl; [|exact IH]; intros; by left
+          |eapply HForall_impl; [|exact (existsb_hcmap_false _ _ Hc)]; intros ?? Hx; by right]. }
+      apply HForall_hlookup_iff=> j.
+      have Hj := HForall_hlookup _ _ j IH. have Hcj := HForall_hlookup _ _ j HF. cbv beta in Hj, Hcj |- *.
+      intros b p' r' tπ' tid' l'. by apply Hj.
+    - (* ShrBlocked *)
+      destruct (lty_ofty ltc); [done|]. destruct c.
+      + apply bi.sep_mono_r. by apply IHc.
+      + apply shrblk_bnode_mono=> *. by apply IHc.
+    - (* SumLty *)
+      destruct r as [?|s]; [done|]. rewrite /sum_bnodeb. case_match; [|done].
+      iIntros "(%b1 & %b2 & %tπ' & % & R & C)". iExists b1, b2, tπ'. iFrame "R".
+      iSplit; [done|]. by iApply (IH with "C").
+    - (* ArrayLty *)
+      destruct r as [|es]; [done|]. rewrite /array_bnode /elems_bnode.
+      iIntros "($ & %tπs & % & E)". iExists tπs. iSplit; [done|].
+      iApply (big_sepL2_mono with "E"). intros j e tπ' _ _. by apply IH.
+    - (* ConcatLty *)
+      have [Hc1 Hc2] : (implb col col' = true ∨ lty_couniq lt1 = false) ∧
+        (implb col col' = true ∨ lty_couniq lt2 = false).
+      { destruct Hc as [?|[??]%orb_false_iff]; [by split; left|by split; right]. }
+      destruct r as [|es]; [done|]. rewrite /concat_bnode.
+      iIntros "($ & %tπ1 & %tπ2 & % & A & B)". iExists tπ1, tπ2. iSplit; [done|].
+      iSplitL "A"; [by iApply (IH1 with "A")|by iApply (IH2 with "B")].
+    - (* AsSliceLty *)
+      destruct r as [|rs]; [done|]. rewrite /asslice_bnode. iIntros "[A $]". by iApply (IH with "A").
+    - (* UnionLty *)
+      apply union_cnode_mono; [intros j; rewrite !hmap_hlookup; by destruct (ults +!! j)|].
+      intros j f f'. rewrite !hmap_hlookup.
+      destruct (ults +!! j) as [lt|] eqn:Ej; [|done]. intros [= <-] [= <-] bk' p' r' tπ' l'.
+      apply (HForall_hlookup _ _ j IHu lt Ej).
+      destruct Hc as [?|Hc]; [by left|right].
+      have := HForall_hlookup _ _ j (existsb_hcmap_false _ _ Hc). cbv beta. by rewrite Ej.
+    - (* OpenedLty *)
+      destruct c; [rewrite /opened_cbnode|rewrite /opened_bnode; destruct p; try done];
+        apply bi.sep_mono_r; by apply IHo.
+    - (* AsArrayLty *)
+      destruct r as [|es]; [done|]. rewrite /asarray_bnode. iIntros "[$ A]". by iApply (IHa with "A").
+    - (* SumAnyLty *)
+      sumany_case r j r' IHs IHj.
+      have Hcj : implb col col' = true ∨ lty_couniq (ltss +!! j) = false.
+      { destruct Hc as [?|Hc]; [by left|right].
+        exact (HForall_hlookup _ _ j (existsb_hcmap_false _ _ Hc)). }
+      iIntros "(%b1 & %b2 & %tπ' & % & R & % & C)". iExists b1, b2, tπ'. iFrame "R".
+      iSplit; [done|]. iSplit; [done|]. by iApply (IHj with "C").
+    - (* SliceAtLty *)
+      destruct r as [|es]; [done|]. rewrite /sliceat_bnode /elems_bnode.
+      iIntros "($ & %tπs & % & E)". iExists tπs. iSplit; [done|].
+      iApply (big_sepL2_mono with "E"). intros j e tπ' _ _.
+      destruct (decide _); [by apply IHX|done].
+  Qed.
+
+  Lemma ltype_obowncb_col_eq {iv: bool} col col' {o bk} c v {𝔄} (lt: lty 𝔄) m p r tπ d g tid l :
+    lty_couniq lt = false →
+    ltype_obowncb col bk o c v iv lt m p r tπ d g tid l ⊣⊢ ltype_obowncb col' bk o c v iv lt m p r tπ d g tid l.
+  Proof. intros Hc. iSplit; iApply ltype_obowncb_col; by right. Qed.
+
+  Lemma ltype_own_cogcp_col {iv: bool} col col' {o} c v {𝔄} (lt: lty 𝔄) m p r d g tid l :
+    implb col col' = true ∨ lty_couniq lt = false →
+    ltype_own_cogcp col o c v iv lt (Owned m) p r d g tid l ⊢ ltype_own_cogcp col' o c v iv lt (Owned m) p r d g tid l.
+  Proof.
+    intros Hc. rewrite !ltype_own_bown. iIntros "[%tπ H]". iExists tπ. by iApply ltype_obowncb_col.
+  Qed.
+
+  Lemma ltype_own_cogcp_col_eq {iv: bool} col col' {o} c v {𝔄} (lt: lty 𝔄) m p r d g tid l :
+    lty_couniq lt = false →
+    ltype_own_cogcp col o c v iv lt (Owned m) p r d g tid l ⊣⊢ ltype_own_cogcp col' o c v iv lt (Owned m) p r d g tid l.
+  Proof. intros Hc. iSplit; iApply ltype_own_cogcp_col; by right. Qed.
+
+  (** An element type of a uniform slice place ([lty_colok]) at [col = false] and any [o] is
+      one at [col = true] and [o = true]. *)
+  Lemma ltype_obowncb_colok_in {iv: bool} bk o v b {𝔄} (lt: lty 𝔄) m p r tπ d g tid l :
+    lty_colok b lt = true →
+    ltype_obownb bk o false v iv lt m p r tπ d g tid l ⊢
+      ltype_obowncb true bk true false v iv lt m p r tπ d g tid l.
+  Proof.
+    intros Hc. rewrite (ltype_obownb_colok_o bk o v b) //. iApply ltype_obowncb_col. by left.
   Qed.
 
   (** Well-formedness at a position. *)

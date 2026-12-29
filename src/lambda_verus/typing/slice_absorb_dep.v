@@ -124,7 +124,7 @@ Section absorb_dep.
       ltype_obownb [] true false false iv (UniqBlocked ty α) m (lty_pat (UniqBlocked ty α))
         (inl (PlaceGhost x ξi)) (λ π, bt_leaf (PlaceGhostB x ξi π)) d g tid l).
   Proof.
-    cbn [ltype_obownb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz.
+    cbn [ltype_obowncb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz.
     iIntros "(%bπ & %Ht & %x' & %fbs & %Hx & %Hb & B & G)". simpl in Hx. subst x'.
     iExists fbs. iFrame "G". iIntros (ξi) "#⧖ #Obs G". iExists (PlaceGhostB x ξi).
     iSplit; [done|]. by iApply (ofty_phantom_dep_owned with "⧖ Obs B G").
@@ -282,7 +282,7 @@ Section absorb_dep.
         ∃ tπ', ltype_obownb [] false false false iv (SliceLty lt') m (lty_pat (SliceLty lt'))
           (lty_rfn (SliceLty lt') ys (col_entries (pctx_path Ke []) q k ξs ++ ζm) q) tπ' d g tid l.
   Proof.
-    intros lt lt' k HK Hc. subst lt lt' k. cbn [ltype_obownb lty_pat lty_rfn].
+    intros lt lt' k HK Hc. subst lt lt' k. cbn [ltype_obowncb lty_pat lty_rfn].
     rewrite /slice_bnode /sliceat_bnode /elems_bnode /pat_nth /=.
     iIntros "([_ %Hk] & %tπs & %Ht & B)". rewrite length_imap in Hk.
     rewrite big_sepL2_imap_l'.
