@@ -428,7 +428,7 @@ Section bown_bfacts.
       try (iIntros "_"; by iApply guards_pers_intro).
     - (* An unblocked leaf: its frozen bytes. *)
       destruct (syn_sized 𝔅) eqn:Hs; [|iIntros "_"; by iApply guards_pers_intro].
-      destruct v; [exfalso; by move: (Hv I)|]. cbn [ltype_obownb].
+      destruct v; [exfalso; by move: (Hv I)|]. cbn [ltype_obowncb].
       destruct r as [[y|x0 f0 fb0]|r0]; [|iIntros "_"; by iApply guards_pers_intro|iIntros "(% & _ & [])"].
       iIntros "(%bπ & %Hbπ & %x' & %fbs & -> & %Hb & B & _)". rewrite bkfrz_b.
       iApply guards_pers_intro. rewrite /pbfrepr Hbπ /= Hb.
@@ -438,8 +438,8 @@ Section bown_bfacts.
       iExists R, fv. iFrame "G". iPureIntro. rewrite prfn_wit_inl syn_vmty_sized; [|by rewrite Hs].
       split_and!; [done|done|done|]. intros n π. by rewrite prfn_bmask_inl.
     - (* A box: the bytes of its pointer. *)
-      destruct r as [lr|[[l' bs0] r0]]; [cbn [ltype_obownb]; by iIntros "[]"|].
-      cbn [ltype_obownb]. iIntros "(%tπ' & (%bs & %Hbs & B) & _)". rewrite ptr_vcell_atb_eq.
+      destruct r as [lr|[[l' bs0] r0]]; [cbn [ltype_obowncb]; by iIntros "[]"|].
+      cbn [ltype_obowncb]. iIntros "(%tπ' & (%bs & %Hbs & B) & _)". rewrite ptr_vcell_atb_eq.
       iDestruct "B" as "(_ & %Hpv & _)". iApply guards_pers_intro.
       have Hsb : syn_bytes (𝔄:=boxₛ 𝔅) ((l', bs0), prfn_wit r0) bs.
       { by apply syn_bytes_box_gen. }
@@ -458,9 +458,9 @@ Section bown_bfacts.
       destruct u; [iIntros "_"; by iApply guards_pers_intro|].
       rewrite /struct_bfacts. destruct (forallb syn_sized 𝔄l) eqn:Hsz;
         [|iIntros "_"; by iApply guards_pers_intro].
-      destruct r as [lr|rs]; [cbn [ltype_obownb]; by iIntros "[]"|].
+      destruct r as [lr|rs]; [cbn [ltype_obowncb]; by iIntros "[]"|].
       destruct v; [exfalso; by move: (Hv I)|].
-      cbn [ltype_obownb lty_pat pat_struct]. iIntros "(%tπs & %bs & %Htπ & F & P)".
+      cbn [ltype_obowncb lty_pat pat_struct]. iIntros "(%tπs & %bs & %Htπ & F & P)".
       iDestruct (struct_vpad_atb_ok with "P") as %[Hbs _].
       have Hlo := length_struct_offsets L 𝔄l.
       have Hvf : ∀ k (o': nat) 𝔅, struct_goffsets L false 𝔄l PMThin !! k = Some o' → 𝔄l !! k = Some 𝔅 →
@@ -482,20 +482,20 @@ Section bown_bfacts.
       destruct (syn_sized 𝔅) eqn:Hs; [|iIntros "_"; by iApply guards_pers_intro].
       destruct v; [exfalso; by move: (Hv I)|]. have ? : Sized 𝔅 by rewrite /Sized Hs.
       destruct (lty_ofty_case lt') as [[ty ->]|Hn].
-      + cbn [ltype_obownb lty_ofty lty_fold lty_pat].
+      + cbn [ltype_obowncb lty_ofty lty_fold lty_pat].
         destruct r as [[y|x0 f0 fb0]|r0]; [|iIntros "_"; by iApply guards_pers_intro|iIntros "(% & _ & [])"].
         iIntros "(%bπ & %Hbπ & %x' & %fbs & -> & %Hb & _ & [_ #X] & _)".
         iApply (guards_pers_weaken with "X"). rewrite /pbfrepr Hbπ /= Hb. iApply bytes_frz_lbfrepr; [done|].
         apply prfn_sval_in_refl.
-      + cbn [ltype_obownb lty_pat]. rewrite Hn /=.
+      + cbn [ltype_obowncb lty_pat]. rewrite Hn /=.
         iIntros "(_ & (%y & %fbs & %Hy & %Hfb & _ & X) & _)".
         rewrite vbytes_xgrd_sized. iDestruct "X" as "[_ #X]".
         iApply (guards_pers_weaken with "X"). rewrite Hfb; [by iApply bytes_frz_lbfrepr|by rewrite Hs].
     - (* The slice place of an array: its elements. *)
       destruct (syn_sized 𝔅) eqn:Hs; [|iIntros "_"; by iApply guards_pers_intro].
       have ? : syn_sized 𝔅 by rewrite Hs.
-      destruct r as [lr|es]; [cbn [ltype_obownb]; by iIntros "[]"|].
-      cbn [ltype_obownb prfn_list]. rewrite /array_bnode.
+      destruct r as [lr|es]; [cbn [ltype_obowncb]; by iIntros "[]"|].
+      cbn [ltype_obowncb prfn_list]. rewrite /array_bnode.
       iIntros "(%Hn & %tπs & %Htπ & Es)".
       have Hvs : syn_vbsize (prfn_wit (𝔄:=sliceₛ 𝔅) (inr es)) = (length es * syn_bsize 𝔅)%nat.
       { by rewrite /= length_fmap. }
@@ -533,8 +533,8 @@ exact Hlt. }
     - (* A split slice: its two parts. *)
       destruct (syn_sized 𝔅) eqn:Hs; [|iIntros "_"; by iApply guards_pers_intro].
       have ? : syn_sized 𝔅 by rewrite Hs.
-      destruct r as [lr|es]; [cbn [ltype_obownb]; by iIntros "[]"|].
-      cbn [ltype_obownb]. rewrite /concat_bnode /concat_bfacts.
+      destruct r as [lr|es]; [cbn [ltype_obowncb]; by iIntros "[]"|].
+      cbn [ltype_obowncb]. rewrite /concat_bnode /concat_bfacts.
       iIntros "(%Hpx & %tπ1 & %tπ2 & %Htπ & C1 & C2)". destruct Hpx as [_ Hk].
       set k := px_len px (length es) in Hk |- *. clearbody k. have Hk' : (k ≤ @length (prfn 𝔅) es)%nat := Hk.
       have Hvs : syn_vbsize (prfn_wit (𝔄:=sliceₛ 𝔅) (inr es)) = (length es * syn_bsize 𝔅)%nat.
@@ -559,15 +559,15 @@ exact Hlt. }
       { iApply (guards_transitive_right with "[] G2"). iApply llftl_intersect_incl_r. }
       iApply (guards_pers_and_wand with "G1' G2'"). by iIntros "!> $ $".
     - (* The slice place of an array: the facts of its slice place. *)
-      destruct r as [lr|rs]; [cbn [ltype_obownb]; by iIntros "[]"|].
-      cbn [ltype_obownb]. rewrite /asslice_bnode. iIntros "[E _]".
+      destruct r as [lr|rs]; [cbn [ltype_obowncb]; by iIntros "[]"|].
+      cbn [ltype_obowncb]. rewrite /asslice_bnode. iIntros "[E _]".
       destruct (syn_sized 𝔅) eqn:Hs; last first.
       { iApply guards_pers_intro. by rewrite (lty_bfacts_slice_unsized _ 𝔅). }
       iApply (IH with "E"); [done|]. rewrite /= length_fmap length_parray_to_list.
       move: Hl. by rewrite syn_vbsize_sized ?syn_bsize_array.
     - (* An unfolded union: its pure facts and its valid fields of sized types. *)
-      destruct r as [lr|[rc rs]]; [cbn [ltype_obownb]; rewrite /union_cnode; by iIntros "[]"|].
-      cbn [ltype_obownb]. rewrite /union_cnode.
+      destruct r as [lr|[rc rs]]; [cbn [ltype_obowncb]; rewrite /union_cnode; by iIntros "[]"|].
+      cbn [ltype_obowncb]. rewrite /union_cnode.
       iIntros "(%Hpat & %Hap & %γ & %fbs & %tπs & %Hf & _ & _ & _ & Cs)".
       destruct Hf as (Hlen & _ & Htp & Hfr & Hcp & _ & Hms & _).
       rewrite HForall_hlookup_iff in IH.

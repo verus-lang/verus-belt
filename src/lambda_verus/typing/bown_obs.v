@@ -458,7 +458,7 @@ Section union_cases.
       ∃ b, dflag_tok φ (1/2) b ∗
         ltype_obownb bk o c v iv (if b then OfTy ty else Moved ty) m p r tπ d g tid l.
   Proof.
-    cbn [ltype_obownb]. iSplit; iIntros "(%b & T & H)"; iExists b; iFrame "T"; by destruct b.
+    cbn [ltype_obowncb]. iSplit; iIntros "(%b & T & H)"; iExists b; iFrame "T"; by destruct b.
   Qed.
 
   Lemma big_sepL_pure_ok {A} (L: list A) (Φ: A → iProp Σ) (P: A → Prop) :
@@ -987,7 +987,7 @@ Section bown_obs.
       + by apply pbrel_gstruct_fill_sized.
     - (* SumLty *)
       destruct r as [lr|s]; [by iDestruct "H" as "[]"|].
-      iEval (cbn [ltype_obownb]; rewrite /sum_bnodeb) in "H".
+      iEval (cbn [ltype_obowncb]; rewrite /sum_bnodeb) in "H".
       destruct (psum_proj i s) as [r'|] eqn:Hs; last first.
       { iDestruct "H" as "[]". }
       iDestruct "H" as (b1 b2 bπ' Hbπ) "[R C]". rewrite enum_rest_atb_eq.
@@ -1087,7 +1087,7 @@ Section bown_obs.
       have ?: Sized 𝔅 := Hsz. apply pbrel_array_of_slice.
       rewrite -(prfn_den_arr_split (inr rs)). exact Hp.
     - (* UnionLty: the valid fields at their byte states, the rest from the storage *)
-      iEval (cbn [ltype_obownb]) in "H".
+      iEval (cbn [ltype_obowncb]) in "H".
       iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obownb bk' o false false false lt m) with "H")
         as (rc rs γ fbs tπs ->) "[%Hf C]".
       destruct Hf as (Hpat & Hlen & Htp & Hfr & Hcp & _).
@@ -1276,7 +1276,7 @@ Section bown_dep.
       try specialize (IHc o); try specialize (IHo o); try specialize (IHa o);
       try (have {}IH := HForall_impl _ _ _ (λ _ _ H, H o) IH);
       try shrblk_ccase ltac:(fun Hn => destruct c;
-        [iEval (cbn [ltype_obownb]; rewrite Hn /=) in "H"; iDestruct "H" as "[_ H]"; by iApply (IHc with "H")
+        [iEval (cbn [ltype_obowncb]; rewrite Hn /=) in "H"; iDestruct "H" as "[_ H]"; by iApply (IHc with "H")
         |by iDestruct (ltype_bown_shrblk_facts with "H") as "(_ & $ & _)"]);
       try (destruct v; [by iApply (rleaf_bown_dep with "H")|by iApply (leaf_bown_dep with "H")]).
     - (* UniqLty: the pointer *)
@@ -1295,7 +1295,7 @@ Section bown_dep.
         (λ π, (λ tπ, tπ π) <$> tπs)), proph_dep_fmap_list. by apply HF.
     - (* SumLty *)
       destruct r as [lr|s]; [by iDestruct "H" as "[]"|].
-      iEval (cbn [ltype_obownb]; rewrite /sum_bnodeb) in "H".
+      iEval (cbn [ltype_obowncb]; rewrite /sum_bnodeb) in "H".
       destruct (psum_proj i s) as [r'|] eqn:Hs; last first.
       { iDestruct "H" as "[]". }
       iDestruct "H" as (b1 b2 tπ' Htπ) "[_ C]". iDestruct (IH with "C") as %Hd.
@@ -1341,7 +1341,7 @@ Section bown_dep.
       iPureIntro. intros ζl Hr. apply Hd. simpl.
       apply prfn_rsv_struct, (pforall_parray_to_list (λ _ r, prfn_rsv r ζl)) in Hr. done.
     - (* UnionLty: the tree depends on those of the valid fields ([union_tdep]) *)
-      iEval (cbn [ltype_obownb]) in "H".
+      iEval (cbn [ltype_obowncb]) in "H".
       iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obownb bk' o c false false lt m) with "H")
         as (rc rs γ fbs tπs ->) "[%Hf C]".
       destruct Hf as (Hpat & _ & _ & _ & _ & Hdep & _).
@@ -1742,7 +1742,7 @@ Section bown_pins.
         * by apply prfn_bpins_t_struct_fill.
     - (* SumLty *)
       destruct r as [lr|s]; [by iDestruct "H" as "[]"|].
-      iEval (cbn [ltype_obownb]; rewrite /sum_bnodeb) in "H".
+      iEval (cbn [ltype_obowncb]; rewrite /sum_bnodeb) in "H".
       destruct (psum_proj i s) as [r'|] eqn:Hs; last first.
       { iDestruct "H" as "[]". }
       iDestruct "H" as (b1 b2 tπ' Htπ) "[R C]". rewrite enum_rest_atb_eq. iDestruct "R" as "(_ & _ & %Hrest & _)".
@@ -1832,7 +1832,7 @@ Section bown_pins.
         rewrite (Hl (or_introl Hsz)) length_parray_to_list syn_bsize_array. done.
       + by apply prfn_bpins_t_asslice.
     - (* UnionLty: the valid fields at their byte states *)
-      iEval (cbn [ltype_obownb]) in "H".
+      iEval (cbn [ltype_obowncb]) in "H".
       iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obownb bk' o false false false lt m) with "H")
         as (rc rs γ fbs tπs ->) "[%Hf C]".
       destruct Hf as (Hpat & Hlen & Htp & _ & _ & _).
@@ -2043,14 +2043,14 @@ Section bown_len.
       shrblk_ccase ltac:(fun Hn => idtac).
       { destruct v; [by iApply (rleaf_bown_len with "H")|by iDestruct (leaf_bown_len with "H") as %[_ ?]]. }
       destruct c.
-      + iEval (cbn [ltype_obownb]; rewrite Hn) in "H". iDestruct "H" as "[_ H]".
+      + iEval (cbn [ltype_obowncb]; rewrite Hn) in "H". iDestruct "H" as "[_ H]".
         by iApply (IHs with "H").
       + iDestruct (ltype_bown_shrblk_facts with "H") as "([_ [Hi _]] & _ & %Hlp & _)"; [done|].
         iDestruct "Hi" as %Hi. iPureIntro. intros π. eapply prfn_blen_vbsize; [done|exact Hv|].
         apply Hlp.
     - (* SumLty: the payload is sized *)
       destruct r as [lr|s]; [by iDestruct "H" as "[]"|].
-      iEval (cbn [ltype_obownb]; rewrite /sum_bnodeb) in "H".
+      iEval (cbn [ltype_obowncb]; rewrite /sum_bnodeb) in "H".
       destruct (psum_proj i s) as [r'|] eqn:Hs; last first.
       { iDestruct "H" as "[]". }
       iDestruct "H" as (b1 b2 tπ' Htπ) "[R C]". rewrite enum_rest_atb_eq. iDestruct "R" as "(_ & _ & %Hrest & _)".
@@ -2125,7 +2125,7 @@ Section bown_len.
       iPureIntro. intros π. rewrite Hc vbsize_wit_slice length_parray_to_list syn_vbsize_struct.
       by rewrite syn_bsize_array.
     - (* UnionLty: the tree has the bytes of the union *)
-      iEval (cbn [ltype_obownb]) in "H".
+      iEval (cbn [ltype_obowncb]) in "H".
       iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obownb bk' o c false false lt m) with "H")
         as (rc rs γ fbs tπs ->) "[%Hf _]".
       destruct Hf as (_ & Hlen & Htp & _). iPureIntro. intros π. destruct (Htp π) as [Hl _].

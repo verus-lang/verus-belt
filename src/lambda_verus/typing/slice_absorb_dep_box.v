@@ -116,7 +116,7 @@ Section absorb_dep_box.
         ∃ tπ', ltype_obownb [] false false false iv (SliceLty lt') m (lty_pat (SliceLty lt'))
           (lty_rfn (SliceLty lt') ys (col_entries (pctx_path Ke []) q k ξs ++ ζm) q) tπ' d g tid l.
   Proof.
-    intros lt lt' k HK Hc Hvl. subst lt lt' k. cbn [ltype_obownb lty_pat lty_rfn].
+    intros lt lt' k HK Hc Hvl. subst lt lt' k. cbn [ltype_obowncb lty_pat lty_rfn].
     rewrite /slice_bnode /sliceat_bnode /elems_bnode /pat_nth /=.
     iIntros "([_ %Hk] & %tπs & %Ht & B)". rewrite length_imap in Hk.
     rewrite big_sepL2_imap_l'.
@@ -570,7 +570,7 @@ Section absorb_dep_box.
       then lty_rfn (pctx_plug Ke (UniqBlocked ty α)) x ζm (fcode j ++ q)
       else lty_rfn (pctx_plug Ke (OfTy ty)) x ζm (fcode j ++ q).
     set f' := λ (j: nat) (x: ~~𝔄), lty_rfn (pctx_plug Ke (UniqBlocked ty α)) x ζm' (fcode j ++ q).
-    cbn [ltype_obownb lty_pat lty_rfn].
+    cbn [ltype_obowncb lty_pat lty_rfn].
     rewrite /slice_bnode /sliceat_bnode /elems_bnode /pat_nth /=.
     iIntros "([_ %Hk] & %tπs & %Ht & B)". rewrite length_imap in Hk.
     rewrite big_sepL2_imap_l'.

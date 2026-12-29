@@ -647,7 +647,7 @@ Section lty_mem.
     - (* MaybeMoved: the leaf of the value of its flag *)
       rewrite ltype_own_maybe_moved. iIntros "(%b & _ & O)". destruct b.
       + iApply (IHMo o iv v m r d g l with "O").
-      + destruct r as [lr|]; [|by iDestruct "O" as "[]"]. cbn [ltype_own_ogcp lty_omem_gen].
+      + destruct r as [lr|]; [|by iDestruct "O" as "[]"]. cbn [ltype_own_cogcp lty_omem_gen].
         rewrite /moved_leaf. iDestruct "O" as "(Pt & %Hal & %Hs & _)".
         rewrite prfn_pmeta_inl syn_vsized_sized' // syn_msize_sized //. iSplit.
         * iApply pad_cell_mem_cell. iDestruct "Pt" as (bs) "(Hbs & %Hl & _)". iExists bs.
@@ -1846,7 +1846,7 @@ Section oplace.
     set 𝔅' := uninitₛ (lty_size lt) (lty_align lt).
     iAssert (ltype_own_ogcp false false true false (OfTy (↯{lty_align lt} (lty_size lt))) (Owned 1)
       PatLeaf (inl (PlaceIn (() : ~~ 𝔅'))) d g tid l)%I with "[Pt]" as "H".
-    { rewrite (ltype_own_gcp_sized (𝔄:=𝔅')). cbn [ltype_own_ogcp].
+    { rewrite (ltype_own_gcp_sized (𝔄:=𝔅')). cbn [ltype_own_cogcp].
       rewrite /leaf_own /leaf_owned_s /leaf_owned /ofty_owned.
       iExists (). iSplit; [done|]. iSplitL; [|iNext; by rewrite /= /syn_vtable_own /=].
       iApply (bytes_own_of_bytes with "Pt").

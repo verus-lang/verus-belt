@@ -862,7 +862,7 @@ Section shrin_share.
     set r' := lty_rfn lt' x0 ζm (false :: q). set ty := lty_fold lt'.
     have Hrsv : prfn_rsv r' [] by apply lty_rfn_ushrin_rsv.
     iIntros "#LFT #PROPH #UNIQ #W [#Hf #Hfβ] £ Own".
-    iEval (cbn [ltype_obownb lty_pat lty_rfn pat_uniq]; rewrite /uniq_bnodeb /uown_t /= Hn) in "Own".
+    iEval (cbn [ltype_obowncb lty_pat lty_rfn pat_uniq]; rewrite /uniq_bnodeb /uown_t /= Hn) in "Own".
     iDestruct "Own" as (tπ') "((%bs & %Hbs & Cell) & %Hvv & #Vu & ⧗ & #TIME & T & Body)".
     iMod (ptr_vcell_lend _ α with "LFT W Cell") as "[#GC InhC]"; [done|].
     iModIntro. iApply step_fupdN_intro; [done|]. iNext.
@@ -907,7 +907,7 @@ Section shrin_share.
       { apply not_true_iff_false=> Hsh. by eapply lty_ushapeb_sized. }
       cbn. by rewrite Hsh. }
     iDestruct (cpd_contents_agree _ _ _ _ _ _ tπ' with "C") as "C"; [done|].
-    iEval (cbn [ltype_obownb]; rewrite Hn /=) in "C".
+    iEval (cbn [ltype_obowncb]; rewrite Hn /=) in "C".
     iMod (fupd_mask_mono (↑Nllft) F (idx_bor_tok idx ∗ fractional.half γh)%I with "[Back Pc Gh' C]") as "[It H1]"; [done| |].
     { iApply "Back". iNext. iExists _, wπ. iFrame "Pc". iLeft. rewrite cpd_body_cell.
       iExists _, _, tπ'. iFrame "Ok Gh' C". done. }
@@ -940,7 +940,7 @@ Section shrin_share.
       iMod ("InhC" with "†α") as "Cell".
       iMod (fupd_mask_mono with "(InhT †α)") as "(>Tok & >Gh & >Tf)"; [apply lazyB_Nllft|].
       iModIntro.
-      iEval (cbn [ltype_obownb lty_pat lty_rfn pat_uniq]; rewrite /uniq_bnodeb /uown_t /= Hn).
+      iEval (cbn [ltype_obowncb lty_pat lty_rfn pat_uniq]; rewrite /uniq_bnodeb /uown_t /= Hn).
       iExists tπ'. iFrame "⧗ TIME T".
       iSplitL "Cell"; [iExists bs; by iFrame|].
       iSplit; [done|]. iSplit; [iExact "Vu"|]. iNext. iFrame "Incl". iExists d', g'. iSplit; [done|]. iSplit; [done|].
@@ -1025,7 +1025,7 @@ Section shrin_share.
       iIntros "#LFT #PROPH #UNIQ #W #Hf £ Own". iDestruct (lc_split 1 with "£") as "[_ £]".
       destruct y as [[l' bs0] y0]. set r' := lty_rfn lt y0 ζm (false :: q).
       have Hpm0 : prfn_pmeta r' = syn_pmeta y0 by apply lty_box_rfn_pmeta.
-      iEval (cbn [ltype_obownb lty_pat lty_rfn pat_own]; rewrite /own_bnodeb) in "Own".
+      iEval (cbn [ltype_obowncb lty_pat lty_rfn pat_own]; rewrite /own_bnodeb) in "Own".
       iDestruct "Own" as (tπ') "((%bs & %Htr & Cell) & %Hok & #Vp & %Hd & Fr & %Hpin & %Hpin2 & Own)".
       iEval (rewrite (ltype_bown_vsized true lt) //) in "Own".
       iMod (ptr_vcell_lend _ α with "LFT W Cell") as "[#GC InhC]"; [done|].
@@ -1049,7 +1049,7 @@ Section shrin_share.
       iModIntro. iSplitL.
       + iIntros "#†α". iMod ("InhC" with "†α") as "Cell".
         iMod ("Inh" with "†α") as "Own". iModIntro.
-        cbn [ltype_obownb lty_pat lty_rfn pat_own]. rewrite /own_bnodeb. iExists tπ'.
+        cbn [ltype_obowncb lty_pat lty_rfn pat_own]. rewrite /own_bnodeb. iExists tπ'.
         iFrame "Fr". iSplitL "Cell"; [iExists bs; by iFrame|]. iSplit; [done|]. iSplit; [iExact "Vp"|].
         iSplit; [done|]. iSplit; [done|]. iSplit; [done|]. by rewrite (ltype_bown_vsized true lt).
       + iExists ((l', bs0), y'), (inr <$> bs). iSplit; [iPureIntro; by apply prfn_sval_box|].
@@ -1109,7 +1109,7 @@ Section shrin_share.
         * iApply (shr_view_lft_mono with "Inclα"). rewrite shr_view_sized. iFrame "Shr".
           iApply (bytes_xgrd_grd_mono with "GPt"). lia.
         * by iApply (bytes_xgrd_trans_r with "Inclα").
-      + iEval (cbn [ltype_obownb lty_pat]; rewrite Hn /=) in "Own".
+      + iEval (cbn [ltype_obowncb lty_pat]; rewrite Hn /=) in "Own".
         iDestruct "Own" as "(#Fa & #V & Inh)".
         iApply (keep_share with "[Inh]"); [rewrite /= Hn /=; by iFrame "Fa V Inh"|].
         iDestruct "V" as (y' fbs Hy' Hfb) "[V' Z']". iExists y', fbs. iSplit; [done|].
@@ -1125,7 +1125,7 @@ Section shrin_share.
       cbn [lty_rfn]. destruct (psum_proj i y) as [y0|] eqn:Hy; last first.
       { rewrite /prfn_dummy. by iDestruct "Own" as "[]". }
       have Hy' := psum_proj_Some _ _ _ Hy. subst y.
-      iEval (cbn [ltype_obownb lty_pat]; rewrite /sum_bnodeb /prfn_sum psum_proj_pinj) in "Own".
+      iEval (cbn [ltype_obowncb lty_pat]; rewrite /sum_bnodeb /prfn_sum psum_proj_pinj) in "Own".
       iDestruct "Own" as (b1 b2 tπ' Htπ) "[Rest Own]".
       iAssert ⌜enum_rest_ok EL 𝔄l i b1 b2⌝%I as %Hrok.
       { destruct bk; iDestruct "Rest" as "(_ & _ & % & _)"; done. }
@@ -1142,7 +1142,7 @@ Section shrin_share.
       iApply (shr_proc_wand with "Own"). iIntros "[I #V] !>". iSplitL.
       + iIntros "#†α". iMod ("I" with "†α") as "Own".
         iMod (fupd_mask_mono with "(Inh †α)") as ">Rest"; [apply lazyB_Nllft|].
-        iModIntro. iEval (cbn [ltype_obownb lty_pat]; rewrite /sum_bnodeb /prfn_sum psum_proj_pinj).
+        iModIntro. iEval (cbn [ltype_obowncb lty_pat]; rewrite /sum_bnodeb /prfn_sum psum_proj_pinj).
         iExists b1, b2, tπ'. by iFrame.
       + iDestruct "V" as (y' fb Hy' Hfb) "[V Z]". iExists (pinj i y'), ((inr <$> b1) ++ fb ++ (inr <$> b2)).
         iSplit; [iPureIntro; apply prfn_sval_sum; by exists y'|].
@@ -1173,12 +1173,12 @@ Section shrin_share.
         have ? : Sized 𝔄 := Hzr; rewrite syn_vbsize_sized // in Hv.
       + iIntros "#LFT #PROPH #UNIQ #W [#Hf _] _ Own". destruct y as [[[[[l' x0] ξi] dy] gy] idy].
         destruct lt; simpl in Hl; try done; try (by destruct (lty_ofty _));
-          cbn [ltype_obownb lty_rfn lty_fold lty_ruleaf lty_pat uniq_bor_thin_ptr uniq_bor_current uniq_bor_ξi].
+          cbn [ltype_obowncb lty_rfn lty_fold lty_ruleaf lty_pat uniq_bor_thin_ptr uniq_bor_current uniq_bor_ξi].
         * by iApply (res_bnode_share with "LFT W Hf Own").
         * by iApply (res_bnode_share with "LFT W Hf Own").
       + iIntros "#LFT #PROPH #UNIQ #W [#Hf #Hr] _ Own". destruct y as [[[[[l' x0] ξi] dy] gy] idy].
         iEval (rewrite (lty_ruleaf_cpd lt Hc)) in "Hr".
-        cbn [ltype_obownb lty_rfn lty_fold lty_pat uniq_bor_thin_ptr uniq_bor_current uniq_bor_ξi pat_uniq].
+        cbn [ltype_obowncb lty_rfn lty_fold lty_pat uniq_bor_thin_ptr uniq_bor_current uniq_bor_ξi pat_uniq].
         rewrite (lty_ruleaf_cpd lt Hc).
         by iApply (res_bnode_cpd_share with "LFT W Hf Hr Own").
     - (* A slice of folded elements: each is shared, in parallel; one credit pays for the
@@ -1186,7 +1186,7 @@ Section shrin_share.
       destruct (lty_ofty_case lte) as [[ty ->]|Hn]; [|by rewrite Hn in Hs].
       have Hz' := He 𝔄 eq_refl. have Hsz : Sized 𝔄 by done.
       iIntros "#LFT #PROPH #UNIQ #W #Hf £ Own".
-      iEval (rewrite lty_rfn_slice_ofty; cbn [ltype_obownb lty_pat]; rewrite /slice_bnode) in "Own".
+      iEval (rewrite lty_rfn_slice_ofty; cbn [ltype_obowncb lty_pat]; rewrite /slice_bnode) in "Own".
       iDestruct "Own" as (tπs Htπ) "Own". iEval (rewrite /elems_bnode big_sepL2_fmap_l) in "Own".
       iDestruct (big_sepL2_length with "Own") as %Hl.
       iMod (big_sepL2_shr_proc _ α m d _ (λ j x tπ',
@@ -1216,7 +1216,7 @@ Section shrin_share.
         { iApply (big_sepL2_impl with "I"). iIntros "!>" (j x tπ' _ _) "I". by iApply "I". }
         iMod (big_sepL2_fupd with "I") as "I". iDestruct (big_sepL2_later_2 with "I") as "I".
         iMod (lc_fupd_elim_later with "£ I") as "I". iModIntro.
-        rewrite lty_rfn_slice_ofty. cbn [ltype_obownb lty_pat]. rewrite /slice_bnode. iExists tπs. iSplit; [done|].
+        rewrite lty_rfn_slice_ofty. cbn [ltype_obowncb lty_pat]. rewrite /slice_bnode. iExists tπs. iSplit; [done|].
         by rewrite /elems_bnode big_sepL2_fmap_l.
       + iExists y, (concat ((λ tπ', bt_bytes (tπ' inhabitant)) <$> tπs)). iSplit.
         { iPureIntro. rewrite lty_rfn_slice_ofty. apply Forall2_fmap_l, Forall_Forall2_diag, Forall_forall.
@@ -1233,7 +1233,7 @@ Section shrin_share.
     - (* An array of elements: each is shared, in parallel. *)
       have Hz' := He 𝔄 eq_refl. have Hsz : Sized 𝔄 by done.
       iIntros "#LFT #PROPH #UNIQ #W #Hf £ Own".
-      iEval (cbn [ltype_obownb]; rewrite (array_bnode_rfn n lt (λ p, ltype_obownb bk true false false iv lt m p) y ζm q tπ d g tid l)) in "Own".
+      iEval (cbn [ltype_obowncb]; rewrite (array_bnode_rfn n lt (λ p, ltype_obownb bk true false false iv lt m p) y ζm q tπ d g tid l)) in "Own".
       iDestruct "Own" as (Hn tπs Htπ) "Own". subst n.
       iDestruct (big_sepL2_length with "Own") as %Hl.
       iDestruct (lc_big_sepL2 (lty_scnt lt) y tπs Hl with "£") as "£s".
@@ -1272,7 +1272,7 @@ Section shrin_share.
           (lty_rfn lt x ζm (fcode j ++ q)) tπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat))%I
           with "[I]" as "I".
         { iApply (big_sepL2_impl with "I"). iIntros "!>" (j x tπ' _ _) "I". by iApply "I". }
-        iMod (big_sepL2_fupd with "I") as "I". iModIntro. cbn [ltype_obownb].
+        iMod (big_sepL2_fupd with "I") as "I". iModIntro. cbn [ltype_obowncb].
         rewrite (array_bnode_rfn (length y) lt (λ p, ltype_obownb bk true false false iv lt m p) y ζm q tπ d g tid l).
         iSplit; [done|]. iExists tπs. by iFrame "I".
       + iExists y, (concat ((λ tπ', bt_bytes (tπ' inhabitant)) <$> tπs)). iSplit.
@@ -1294,7 +1294,7 @@ Section shrin_share.
         [by apply syn_sized_slice in Hz|].
       have Hz' := He 𝔄 eq_refl. have ? : Sized 𝔄 by done.
       iIntros "#LFT #PROPH #UNIQ #W [#Hf1 #Hf2] £ Own".
-      iEval (cbn [ltype_obownb]; rewrite (concat_bnode_rfn lt1 lt2 px _ _ y ζm q tπ d g tid l) //) in "Own".
+      iEval (cbn [ltype_obowncb]; rewrite (concat_bnode_rfn lt1 lt2 px _ _ y ζm q tπ d g tid l) //) in "Own".
       iDestruct "Own" as (Hpx tπ1 tπ2 Htπ) "(Own1 & Own2)". destruct Hpx as [Hok Hk].
       have F1 : lty_fatb lt1 = false by apply lty_sshapeb_fatb, lty_sshapeb_sshape.
       have F2 : lty_fatb lt2 = false by apply lty_sshapeb_fatb, lty_sshapeb_sshape.
@@ -1317,7 +1317,7 @@ Section shrin_share.
       have ? := lty_rfn_sval_exact lt2 Hs2 (or_intror Hsh2) He _ _ _ _ Hy2. subst y1 y2.
       iSplitL "I1 I2".
       + iIntros "#†α". iMod ("I1" with "†α") as "Own1". iMod ("I2" with "†α") as "Own2".
-        iModIntro. cbn [ltype_obownb]. rewrite (concat_bnode_rfn lt1 lt2 px _ _ y ζm q tπ d g tid l) //.
+        iModIntro. cbn [ltype_obowncb]. rewrite (concat_bnode_rfn lt1 lt2 px _ _ y ζm q tπ d g tid l) //.
         iSplit; [done|]. iExists tπ1, tπ2.
         rewrite (ltype_bown_nonleaf false lt1 F1) (ltype_bown_nonleaf false lt2 F2). by iFrame.
       + iExists y, (fb1 ++ fb2). iSplit.
@@ -1376,7 +1376,7 @@ Section shrin_share.
       have HT : ∀ j lt, lts +!! j = Some lt → Tl +!! j = lty_fold lt.
       { intros j lt Hj. by rewrite /Tl uftys_hlookup hmap_hlookup Hj. }
       destruct y as [rc ys]. rewrite lty_rfn_union. case_decide as Hpx; last first.
-      { iEval (cbn [ltype_obownb]; rewrite /union_cnode /prfn_dummy) in "Own". by iDestruct "Own" as "[]". }
+      { iEval (cbn [ltype_obowncb]; rewrite /union_cnode /prfn_dummy) in "Own". by iDestruct "Own" as "[]". }
       cbn [fst snd] in Hpx |- *.
       set rs := uentries_rfn lts ζm q ys.
       have Hrs : ∀ j, rs -!! j = match lts +!! j, ys -!! j with
@@ -1403,7 +1403,7 @@ Section shrin_share.
         apply Forall_lookup_2. intros k' ks Hks. apply hcmap_lookup_inv in Hks as (j & <- & ->).
         have Hsj := Hs j. destruct (lts +!! j) as [lt|] eqn:Ej; [|done].
         destruct Hsj as [_ Hsj]. by apply (lty_shrinb_excl lt true). }
-      iEval (cbn [ltype_obownb]) in "Own". iEval (rewrite /union_cnode) in "Own".
+      iEval (cbn [ltype_obowncb]) in "Own". iEval (rewrite /union_cnode) in "Own".
       iDestruct "Own" as (Hpat Hap γ fbs tπs (Hlen & Hal & Htp & Hfr & Hcp & Htd & Hms & Hxnd) Hγ)
         "(#S & Sl & Cs)".
       rewrite -/cs -/vm in Hpat Hap Htp Hfr Htd Hxnd.
@@ -1568,7 +1568,7 @@ Section shrin_share.
           (pat_nth p j) (rs -!! j) (tπs j) d g tid (l +ₗ union_offset UL 𝔄l j))%I with "[Inh]" as ">Cs".
         { iApply big_sepL_fupd. iApply (big_sepL_impl with "Inh"). iIntros "!>" (k j _) "I".
           by iApply "I". }
-        iModIntro. cbn [ltype_obownb]. rewrite /union_cnode. iSplit; [done|]. iSplit; [done|].
+        iModIntro. cbn [ltype_obowncb]. rewrite /union_cnode. iSplit; [done|]. iSplit; [done|].
         iExists γ, fbs, tπs. iFrame "S Sl Cs". iPureIntro. done.
       + iExists (rc, ys'), FB. iSplit.
         { iPureIntro. apply prfn_sval_union_entries. intros j. have Hj := Hws j.
@@ -2133,7 +2133,7 @@ Section share_comp.
     iDestruct (lc_split 1 with "£") as "[_ £]". iDestruct (lc_split with "£") as "[£b £t]".
     iEval (cbn [lty_cfacts]; rewrite ltys_cfacts_app) in "Hfs". iDestruct "Hfs" as "[Hfb [Hft _]]".
     rewrite lty_rfn_struct fields_rfn_app.
-    iEval (cbn [ltype_obownb lty_pat pat_struct]) in "Own".
+    iEval (cbn [ltype_obowncb lty_pat pat_struct]) in "Own".
     iDestruct "Own" as (tπs bs Htπ) "[Fs Pd]".
     rewrite (hmap_lastb_const (λ _ lt, ltype_obown true false false iv lt m)) hmap_app hcmap_app fields_bnode_app_gen.
     change (struct_goffsets L true ?A ?pm) with (tstruct_goffsets L A pm). rewrite tstruct_goffsets_snoc ?tail_align_slice.
@@ -2190,7 +2190,7 @@ Section share_comp.
     iIntros "[[Ih #Vh] [It #Vtable]] !>". iSplitL "Ih It Inh".
     - iIntros "#†α". iMod ("Ih" with "†α") as "Fh". iMod ("It" with "†α") as "Ft".
       iMod (fupd_mask_mono with "(Inh †α)") as ">Pd"; [apply lazyB_Nllft|]. iModIntro.
-      cbn [ltype_obownb lty_pat pat_struct]. iExists tπs, bs. iSplit; [done|]. iFrame "Pd".
+      cbn [ltype_obowncb lty_pat pat_struct]. iExists tπs, bs. iSplit; [done|]. iFrame "Pd".
       rewrite (hmap_lastb_const (λ _ lt, ltype_obown true false false iv lt m)) hmap_app hcmap_app
         fields_bnode_app_gen.
       change (struct_goffsets L true ?A ?pm) with (tstruct_goffsets L A pm). rewrite tstruct_goffsets_snoc ?tail_align_slice.
@@ -2974,7 +2974,7 @@ Section cunblk.
       by eapply lty_shrin_otoks.
     - intros 𝔄 lt _ bk iv v m r tπ d g tid l _. by iIntros "_ $".
     - intros 𝔄l Ly lts lts' _ [IH _] bk iv v m r tπ d g tid l _. iIntros "#†α H".
-      destruct r as [|rs]; [done|]. cbn [ltype_obownb lty_pat pat_struct].
+      destruct r as [|rs]; [done|]. cbn [ltype_obowncb lty_pat pat_struct].
       destruct v; cbn [andb]; rewrite !(hmap_lastb_const (λ _ lt, ltype_obownb bk false false false iv lt m));
         iDestruct "H" as (tπs bs Htπ) "[F Pd]"; iMod (IH with "†α F") as "F";
         iModIntro; iExists tπs, bs; by iFrame.
@@ -2987,7 +2987,7 @@ Section cunblk.
       iMod (IH [] false true with "†α C") as "C"; [done|]. iModIntro. iExists tπ'. by iFrame.
     - intros 𝔄l EL lts lts' _ Hcu [_ IH] bk iv v m r tπ d g tid l _. iIntros "#†α H".
       destruct (prfn_enum_cases r) as [[? ->]|(j & r' & ->)].
-      { iEval (cbn [ltype_obownb]; rewrite /sum_any_bnodeb) in "H". by iDestruct "H" as "[]". }
+      { iEval (cbn [ltype_obowncb]; rewrite /sum_any_bnodeb) in "H". by iDestruct "H" as "[]". }
       rewrite !ltype_obown_sumany_pinj !pat_nth_sumany.
       iDestruct "H" as (b1 b2 tπ' Htπ) "(R & %Ho & C)".
       iMod (IH j bk true false with "†α C") as "C"; [done|].
@@ -3001,20 +3001,20 @@ Section cunblk.
       simpl. iDestruct "H" as "[F Fs]".
       iMod (IH bk iv false with "†α F") as "$"; [done|]. by iMod (IHs with "†α Fs") as "$".
     - intros 𝔄 n lt lt' _ IH bk iv v m r tπ d g tid l. iIntros "#†α H".
-      destruct r as [|es]; [done|]. cbn [ltype_obownb]. rewrite /array_bnode /elems_bnode.
+      destruct r as [|es]; [done|]. cbn [ltype_obowncb]. rewrite /array_bnode /elems_bnode.
       iDestruct "H" as "[%Hn (%tπs & %Htπ & H)]". iSplitR; [done|]. iExists tπs. iSplitR; [done|].
       iApply big_sepL2_fupd. iApply (big_sepL2_impl with "H"). iIntros "!>" (j e tπj Hj _) "H".
       have Hj' : j < n by rewrite -Hn; eapply lookup_lt_Some.
       rewrite !pat_nth_replicate //. by iApply (IH bk iv false with "†α H").
     - intros 𝔄 l r l' r' px Hc1 IH1 Hc2 IH2 bk iv v m rr tπ d g tid lc. iIntros "#†α H".
-      destruct rr as [|es]; [done|]. cbn [ltype_obownb]. rewrite /concat_bnode.
+      destruct rr as [|es]; [done|]. cbn [ltype_obowncb]. rewrite /concat_bnode.
       destruct (slty_cunblk_rshape _ _ _ Hc1) as [-> ->].
       destruct (slty_cunblk_rshape _ _ _ Hc2) as [-> ->].
       iDestruct "H" as "($ & %tπ1 & %tπ2 & %Htπ & H1 & H2)".
       iMod (IH1 bk iv true with "†α H1") as "H1". iMod (IH2 bk iv true with "†α H2") as "H2".
       iModIntro. iExists tπ1, tπ2. by iFrame.
     - intros 𝔄 lt lt' Hc Hc' _ IH bk iv v m r tπ d g tid l. iIntros "#†α H".
-      destruct r as [|es]; [done|]. cbn [ltype_obownb lty_pat]. rewrite /slice_bnode /elems_bnode.
+      destruct r as [|es]; [done|]. cbn [ltype_obowncb lty_pat]. rewrite /slice_bnode /elems_bnode.
       iDestruct "H" as "(%tπs & %Htπ & H)". iExists tπs. iSplitR; [done|].
       iApply big_sepL2_fupd. iApply (big_sepL2_impl with "H"). iIntros "!>" (j e tπj _ _) "H".
       rewrite /pat_nth /=.

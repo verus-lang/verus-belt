@@ -467,7 +467,7 @@ Section typing.
   Lemma ltype_obown_ofty_nomarks {iv: bool} {o} b {𝔄} (ty: type 𝔄) m p r tπ d g tid l :
     ltype_obown o false b iv (OfTy ty) m p r tπ d g tid l ⊢
     ⌜∀ π, bt_marks (tπ π) = replicate (length (bt_bytes (tπ π))) None⌝.
-  Proof. cbn [ltype_obownb]. iIntros "(%bπ & %Ht & _)". iPureIntro. intros π. by rewrite Ht bt_marks_leaf. Qed.
+  Proof. cbn [ltype_obowncb]. iIntros "(%bπ & %Ht & _)". iPureIntro. intros π. by rewrite Ht bt_marks_leaf. Qed.
 
   (** A conversion of a hole as [hole_bconv] that takes the resource [R] and gives [R'] (e.g. the
       token of a drop flag, [typing/maybe_moved.v]). *)
@@ -837,7 +837,7 @@ Section typing.
     set lK := pctx_vloc (POwn n K) (lty_size (UniqBlocked ty α)) x.
     have Hmh : mh = pctx_dlev (POwn n K) by rewrite /mh pctx_hmode_owned.
     (* The byte state of the leaf and its inheritance, at a fat position or not. *)
-    iEval (cbn [hole_bown ltype_obownb lty_pat lty_rfn]) in "H". iDestruct "H" as (bπ Htπh) "L1".
+    iEval (cbn [hole_bown ltype_obowncb lty_pat lty_rfn]) in "H". iDestruct "H" as (bπ Htπh) "L1".
     iAssert (⌜place_rfn_bpin (blk_rfn y ζm (pctx_vpath (POwn n K))) bπ⌝ ∗
       ⌜place_rfn_bdep (blk_rfn y ζm (pctx_vpath (POwn n K))) bπ⌝ ∗ ⌜∀ π, length (bπ π) = syn_vbsize y⌝ ∗
       ⌜pctx_vfat (POwn n K) = false → syn_sized 𝔅⌝ ∗
@@ -888,7 +888,7 @@ Section typing.
       rewrite !prfn_den_inl /=. f_equal. symmetry. exact Heq1. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }
-    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obownb lty_pat lty_rfn].
+    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obowncb lty_pat lty_rfn].
       iExists (λ _, fbs). iSplit; [done|].
       destruct (pctx_vfat (POwn n K)) eqn:Hhf; cbn [rleaf_bown leaf_bownb].
       - iExists y1, fbs. iSplit; [done|]. iSplit; [iPureIntro; by rewrite Hpm1|].
@@ -985,7 +985,7 @@ Section typing.
     destruct Hdh as (Hdh & Hgh & Hin).
     iEval (rewrite (pctx_kind_owned (POwn n K)) //) in "H".
     iEval (rewrite /pctx_vbcloser_gen (pctx_kind_owned (POwn n K)) //) in "Cl".
-    iEval (cbn [hole_bown ltype_obownb lty_pat lty_rfn]) in "H".
+    iEval (cbn [hole_bown ltype_obowncb lty_pat lty_rfn]) in "H".
     iDestruct "H" as (fbs Htπ Hw) "((#GC & £ & Inh) & %Hal & %Hs)".
     iMod (fupd_mask_mono with "(Inh †α)") as "M"; [solve_ndisj|].
     iModIntro. iExists dT, ((x, ζm) -:: xl'). iSplitR; [done|].
@@ -1008,7 +1008,7 @@ Section typing.
     { by iApply proph_obs_true. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }
-    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obownb lty_pat lty_rfn].
+    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obowncb lty_pat lty_rfn].
       iExists bs', fbs. iFrame "Hbs". iPureIntro. rewrite ?ty_bsize_eq.
       split_and!; try done. by destruct (pctx_hinv (POwn n K) false). }
     iModIntro. iApply (step_fupdN_wand with "ToT'"). iIntros ">($ & T' & Obs) !>".
@@ -1081,7 +1081,7 @@ Section typing.
     iEval (rewrite (pctx_kind_owned K) //) in "H".
     iEval (rewrite /pctx_vbcloser_gen (pctx_kind_owned K) //) in "Cl".
     have Hm := pctx_hmode_le K 0. set mh := pctx_hmode K 0.
-    iEval (cbn [hole_bown ltype_obownb lty_pat lty_rfn leaf_bownb]) in "H".
+    iEval (cbn [hole_bown ltype_obowncb lty_pat lty_rfn leaf_bownb]) in "H".
     iDestruct "H" as (bπ Htπh ? fbs0 -> Hb) "[Pt1 Gho1]".
     iDestruct (lc_weaken mh with "£") as "£"; [lia|].
     iMod (lc_fupd_elim_laterN with "£ Gho1") as "Gho1".
@@ -1113,7 +1113,7 @@ Section typing.
     { iApply prfn_sem_sized. apply sized. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }
-    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obownb]. rewrite /moved_bleafb.
+    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obowncb]. rewrite /moved_bleafb.
       iExists bs, fbs0. iSplit; [iPureIntro; intros π; by rewrite Htπh Hb|].
       iSplit; [done|]. iSplitL "Hbs"; [by iFrame|]. iPureIntro.
       split_and!; [done|apply sized|]. by destruct (pctx_hinv K false). }

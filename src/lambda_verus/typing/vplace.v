@@ -495,7 +495,7 @@ Section asarray.
       (lt: lty (arrayₛ k 𝔄)) m p r tπ d g tid l :
     ltype_obownb bk o c v iv (AsArrayLty k ty w lt) m p r tπ d g tid l ⊢ ⌜0 < k⌝.
   Proof.
-    cbn [ltype_obownb]. rewrite /asarray_bnode. destruct r; [by iIntros "[]"|]. by iIntros "[[% _] _]".
+    cbn [ltype_obowncb]. rewrite /asarray_bnode. destruct r; [by iIntros "[]"|]. by iIntros "[[% _] _]".
   Qed.
 
   Lemma ltype_obownb_asarray {iv: bool} {o 𝔄} bk c v k `{!ArrayLen k} (ty: type 𝔄) w
@@ -506,7 +506,7 @@ Section asarray.
     ⌜length ys = k⌝ ∗ ltype_obownb bk o c false iv lt m p
       (lty_rfn lt (parray_set k w ys) ζm (fcode 0 ++ q)) tπ d g tid l.
   Proof.
-    intros Hk. cbn [ltype_obownb lty_rfn]. rewrite /asarray_bnode /pat_nth /=.
+    intros Hk. cbn [ltype_obowncb lty_rfn]. rewrite /asarray_bnode /pat_nth /=.
     destruct (decide (length ys = k)) as [Hl|Hl].
     - rewrite arr_rfn_len // arr_join_split; [|apply lty_rshape_array|by intros|apply lty_rfn_lshape].
       rewrite !(bi.pure_True (_ ∧ _)) // !(bi.pure_True (_ = _)) //.

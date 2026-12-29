@@ -2256,7 +2256,7 @@ Section place_fat.
       ltac:(by rewrite lty_pmok_struct ltys_lpmok_app_last).
     have Hpm2 := lty_rfn_pmeta (GStructLty L true (lb h++ +[SliceLty (OfTy ty)])) x ζm q
       ltac:(by rewrite lty_pmok_struct ltys_lpmok_app_last).
-    cbn [ltype_obownb lty_pat pat_struct].
+    cbn [ltype_obowncb lty_pat pat_struct].
     rewrite {1}lty_rfn_struct /struct_bnodeb -(lty_rfn_struct _ _) Hpm1.
     rewrite Hpm2 lty_rfn_struct. cbv beta iota.
     rewrite !fields_rfn_app !hmap_lastb_app_last !hcmap_app.
@@ -2306,7 +2306,7 @@ Section place_fat.
       ltac:(by rewrite lty_pmok_struct ltys_lpmok_app_last).
     have Hpm2 := lty_rfn_pmeta (GStructLty L true (lb h++ +[SliceLty (OfTy ty)])) x ζm q
       ltac:(by rewrite lty_pmok_struct ltys_lpmok_app_last).
-    cbn [ltype_obownb lty_pat pat_struct].
+    cbn [ltype_obowncb lty_pat pat_struct].
     rewrite {1}lty_rfn_struct /struct_bnodeb -(lty_rfn_struct _ _) Hpm2.
     rewrite Hpm1 lty_rfn_struct. cbv beta iota.
     rewrite !fields_rfn_app !hmap_lastb_app_last !hcmap_app.

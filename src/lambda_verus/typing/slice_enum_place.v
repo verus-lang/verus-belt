@@ -41,14 +41,14 @@ Section slice_enum_place.
   Proof.
     destruct (pinj_cases x) as (j & a & ->). rewrite lty_rfn_sumany_pinj ltype_obown_sumany_pinj.
     rewrite pat_nth_sumany hmap_hlookup.
-    iEval (cbn [ltype_obownb lty_pat]; rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb).
+    iEval (cbn [ltype_obowncb lty_pat]; rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb).
     iIntros "(%bπ & %Ht & %x' & %fbs & %Hx & %Hb & B & G)". simpl in Hx. subst x'.
     rewrite (bkfrz_sum _ _ j (tyl +!! j)) enum_gho_own_pinj.
     iDestruct "B" as (b1 b2 fp ->) "[Rest B]".
     iExists b1, b2, (λ _, bt_leaf fp). iSplit.
     { iPureIntro. intros π. by rewrite Ht Hb bt_mid_leaf. }
     iFrame "Rest". iSplit; [done|].
-    cbn [ltype_obownb lty_pat lty_rfn]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb.
+    cbn [ltype_obowncb lty_pat lty_rfn]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb.
     iExists (λ _, fp). iSplit; [done|]. iExists a, fp. iFrame. done.
   Qed.
 
@@ -63,9 +63,9 @@ Section slice_enum_place.
     destruct (pinj_cases x) as (j & a & ->). rewrite lty_rfn_sumany_pinj ltype_obown_sumany_pinj.
     rewrite pat_nth_sumany hmap_hlookup.
     iIntros "(%b1 & %b2 & %tπ' & %Ht & Rest & _ & H)".
-    iEval (cbn [ltype_obownb lty_pat lty_rfn]; rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb) in "H".
+    iEval (cbn [ltype_obowncb lty_pat lty_rfn]; rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb) in "H".
     iDestruct "H" as (bπ Ht' x' fp Hx Hb) "[B G]". simpl in Hx. subst x'.
-    cbn [ltype_obownb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb.
+    cbn [ltype_obowncb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb.
     iExists (λ _, (inr <$> b1) ++ fp ++ (inr <$> b2)). iSplit.
     { iPureIntro. intros π. by rewrite Ht Ht' Hb bt_mid_leaf. }
     iExists (pinj j a), _. iSplit; [done|]. iSplit; [done|].
@@ -542,7 +542,7 @@ Section slice_enum_place.
         (lty_rfn (SliceLty ltS') ys ζm q) tπ d g tid l.
     Proof.
       intros HK HKc Hi Hj Hcs Hc Hn. rewrite (lty_rfn_absorb_sumany px ys ζm q Hi Hj Hn).
-      cbn [ltype_obownb lty_pat lty_rfn].
+      cbn [ltype_obowncb lty_pat lty_rfn].
       rewrite /slice_bnode /sliceat_bnode /elems_bnode /pat_nth /=.
       iIntros "#⧖ (_ & %tπs & %Ht & B)". iExists tπs. iSplit; [done|].
       iApply (big_sepL2_impl with "B"). iIntros "!>" (j' e tπ' He _) "H".
@@ -730,7 +730,7 @@ Section slice_enum_place.
         (lty_rfn (SliceLty ltS') ys ζm q) tπ d g tid l.
     Proof.
       intros HK HKc Hi Hj Hcs Hn. rewrite (lty_rfn_freeze_sumany ys ζm q Hi Hj Hn).
-      cbn [ltype_obownb lty_pat lty_rfn].
+      cbn [ltype_obowncb lty_pat lty_rfn].
       rewrite /slice_bnode /elems_bnode /pat_nth /=.
       iIntros "#⧖ (%tπs & %Ht & B)". iExists tπs. iSplit; [done|].
       iApply (big_sepL2_impl with "B"). iIntros "!>" (j' e tπ' He _) "H".

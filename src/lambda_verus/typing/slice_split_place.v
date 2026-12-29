@@ -328,7 +328,7 @@ Section slice_split_place.
     ∃ tπs, ⌜∀ π, tπ π = elems_tree tπs π⌝ ∗
       [∗ list] j ↦ e; tπ' ∈ es; tπs, ltype_obownb bk true false false iv lt m (lty_pat lt) e tπ' d g tid
         (l +ₗ (j * syn_bsize 𝔄)%nat).
-  Proof. cbn [ltype_obownb lty_pat]. by rewrite /slice_bnode /elems_bnode /pat_nth /=. Qed.
+  Proof. cbn [ltype_obowncb lty_pat]. by rewrite /slice_bnode /elems_bnode /pat_nth /=. Qed.
 
   Lemma slice_split_rfn_bconv {iv: bool} {bk 𝔄} (lt: lty 𝔄) px m E ζm ζm' ys q tπ d g tid l :
     px_ok px ∧ px_len px (length ys) ≤ length ys →

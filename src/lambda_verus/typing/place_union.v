@@ -805,7 +805,7 @@ Section union_rules.
     { rewrite (pctx_kind_owned K) //. cbn [hole_bown].
       iMod (union_uofty_unfold_b _ bkh false false (pctx_hinv K false) _ tyl (usel tyl vm) y ζm
         (pctx_vpath K) with "Wf [H]") as "H"; [etrans; [apply bkN_lazyE|done]|done|done| |].
-      { rewrite uftys_usel. iEval (cbn [ltype_obownb]) in "H". iExact "H". }
+      { rewrite uftys_usel. iEval (cbn [ltype_obowncb]) in "H". iExact "H". }
       iModIntro. iFrame "G H". iPureIntro. rewrite /uleaves Hr.
       apply hole_keep_ok, hole_keep_bytes; [done| |by apply hole_rpin_same_marks].
       intros n' π. by rewrite prfn_bmask_uin prfn_bmask_inl. }
@@ -1097,7 +1097,7 @@ Section union_rules.
       { iPureIntro. apply hole_keep_ok, hole_keep_bytes; [done| |by apply hole_rpin_same_marks].
         intros n' π. by rewrite !prfn_bmask_inl. }
       iSplitR; [done|]. iIntros "_ !>". iFrame "G".
-      iEval (cbn [ltype_obownb lty_pat lty_rfn]) in "H". iEval (cbn [ltype_obownb lty_pat lty_rfn]).
+      iEval (cbn [ltype_obowncb lty_pat lty_rfn]) in "H". iEval (cbn [ltype_obowncb lty_pat lty_rfn]).
       by iApply union_leaf_drop_b. }
     apply vplace_conv_of_uniq; [by eexists|]. apply vplace_uconv_sized.
     iIntros (x ζm dh gh D tid lh G E ? HE ???) "#LFT #PROPH #UNIQ _ #Gk G _ _ _ H".
@@ -1302,7 +1302,7 @@ Section union_rules.
       { iPureIntro. apply hole_keep_ok, hole_keep_bytes; [done| |by apply hole_rpin_same_marks].
         intros n' π. by rewrite !prfn_bmask_inl. }
       iSplitR; [done|]. iIntros "_ !>". iFrame "G".
-      iEval (cbn [ltype_obownb lty_pat lty_rfn]) in "H". iEval (cbn [ltype_obownb lty_pat lty_rfn]).
+      iEval (cbn [ltype_obowncb lty_pat lty_rfn]) in "H". iEval (cbn [ltype_obowncb lty_pat lty_rfn]).
       iApply (union_leaf_set_b with "H"); [done|intros; apply Hz|done]. }
     apply vplace_conv_of_uniq; [by eexists|]. apply vplace_uconv_sized.
     iIntros (x ζm dh gh D tid lh G E ? HE ???) "#LFT #PROPH #UNIQ _ #Gk G _ _ _ H".
@@ -1566,7 +1566,7 @@ Section union_rules.
     have Hvm' : hcmap (λ _ ol, bool_decide (is_Some ol)) (hlist_set lts j None) =
       <[fin_to_nat j := false]> vm by rewrite hcmap_hlist_set.
     destruct (decide (upat_p ys = vm)) as [Hp|Hn]; last first.
-    { iEval (cbn [ltype_obownb fst snd]; rewrite /union_cnode decide_False //) in "N".
+    { iEval (cbn [ltype_obowncb fst snd]; rewrite /union_cnode decide_False //) in "N".
       by iDestruct "N" as "[]". }
     have Hp2 : upat_p (pset ys j None) = hcmap (λ _ ol, bool_decide (is_Some ol)) (hlist_set lts j None).
     { etrans; [apply (upat_p_pset_none ys j)|]. by rewrite Hp /vm hcmap_hlist_set. }
@@ -1582,7 +1582,7 @@ Section union_rules.
     { intros a π. rewrite Hrj. intros [= <-]. apply prfn_bmask_inl. }
     have Hx : ults_excl (hlist_set lts j None) = ults_excl lts.
     { rewrite /ults_excl hcmap_hlist_set list_insert_id //. by rewrite hcmap_lookup Hj. }
-    cbn [ltype_obownb]. rewrite /union_cnode.
+    cbn [ltype_obowncb]. rewrite /union_cnode.
     change (hmap _ lts) with (ults_bcs o c m lts).
     change (hmap _ (hlist_set lts j None)) with (ults_bcs o c m (hlist_set lts j None)).
     rewrite !ults_bcs_vm Hvm' -/vm Hx.
@@ -1591,7 +1591,7 @@ Section union_rules.
     iSplitR; [iPureIntro; split; [done|apply Hcp]|].
     rewrite (big_sepL_fin_enum_split j). iDestruct "F" as "[Cj F]".
     rewrite /uchild {1}/ults_bcs hmap_hlookup Hj Hrj (pat_nth_union _ _ _ _ _ Hj).
-    cbn [ltype_obownb leaf_bownb lty_pat].
+    cbn [ltype_obowncb leaf_bownb lty_pat].
     iDestruct "Cj" as (bπ Ht x fbj ->) "(%Hb & B & _)".
     rewrite /ofty_owned_atb bkfrz_b bytes_frz_b_g. iDestruct "B" as "[T Fz]".
     iDestruct (bytes_frz_g_nocell_plain with "Fz") as %Hpj; [done|].

@@ -304,7 +304,7 @@ Section slice_unblock_own.
     iDestruct (pctx_obgown_self Ke with "[%] Fr") as %Hself; [exact Hpmx|].
     iEval (rewrite (pctx_fields_hfat Ke HK) (pctx_fields_hinv Ke iv HK) (pctx_fields_mode Ke m HK)
       (pctx_fields_depth Ke d HK)) in "H".
-    iEval (cbn [ltype_obownb lty_pat]; rewrite /bleaf /leaf_bownb) in "H".
+    iEval (cbn [ltype_obowncb lty_pat]; rewrite /bleaf /leaf_bownb) in "H".
     iDestruct "H" as (bπ Htπh) "(_ & _ & %Hbl & %Hpin & Inh)".
     iMod (fupd_mask_mono with "(Inh †)") as (fv fbs) "[B U]"; [done|].
     have Hreg : pctx_in_region Ke by rewrite pctx_fields_region.
@@ -341,7 +341,7 @@ Section slice_unblock_own.
       (inl (PlaceIn x')) y ζm q (λ _, bt_leaf fbs) [] tπ' _ _ tid l Hsh' (eq_trans Hpm' Hpmx)).
     rewrite (pctx_fields_hfat Ke HK) (pctx_fields_hinv Ke iv HK) (pctx_fields_mode Ke m HK)
       (pctx_fields_depth Ke _ HK) Hpm'. iSplitR "Fr"; [|iExact "Fr"].
-    cbn [ltype_obownb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz.
+    cbn [ltype_obowncb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz.
     iExists (λ _, fbs). iSplit; [done|]. iExists x', fbs. iSplit; [done|]. iSplit; [done|].
     rewrite vbytes_frz_sized. iFrame "Pt1".
     iApply (bi.laterN_mono with "Gho"). iIntros "G".
@@ -453,7 +453,7 @@ Section slice_unblock_own.
           (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) (zip_with (pctx_set Ke) ys xs) ζm q)
           (elems_tree tπs') d' g' tid l).
   Proof.
-    iIntros (HK Hl) "#† #⧖ H". cbn [ltype_obownb lty_pat lty_rfn].
+    iIntros (HK Hl) "#† #⧖ H". cbn [ltype_obowncb lty_pat lty_rfn].
     rewrite /slice_bnode /elems_bnode /pat_nth /=.
     iDestruct "H" as (tπs Ht) "H". rewrite big_sepL2_imap_l'.
     iDestruct (big_sepL2_length with "H") as %Hlt.
