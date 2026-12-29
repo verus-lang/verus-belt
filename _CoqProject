@@ -558,6 +558,7 @@ src/lambda_verus/typing/examples/slice_absorb_dep_own.v
 src/lambda_verus/typing/examples/slice_freeze.v
 src/lambda_verus/typing/examples/slice_share.v
 src/lambda_verus/typing/examples/slice_box.v
+src/lambda_verus/typing/examples/slice_box_drop.v
 src/lambda_verus/typing/examples/box_fat_nodes.v
 src/lambda_verus/typing/examples/box_conv.v
 src/lambda_verus/typing/examples/box_conv_tail.v
