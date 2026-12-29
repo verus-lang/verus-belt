@@ -33,6 +33,11 @@ borrow; at the end of the lifetime the column is unblocked through the boxes
 the bytes written into the box of the element [i]), the boxes and the elements are folded, and
 [a] is returned.
 
+[set_box2] is [set_box] for [b: &mut Box<[(Box<u64>, u64)]>]: the slice place is the pointee of
+the box below the borrow, in [Owned] mode, and the column is unblocked through the boxes there
+([unblock_tctx_vplace_slice_col_cpos_own]: the bytes of the slice do not change); the boxes, the
+elements and the box [*b] are folded, and [b] is returned.
+
 Rust rejects [&mut *a[j].0] or [&a[j].0] while [*a[i].0] is borrowed (E0499, E0502): here the
 pointee of the box of every element is blocked, so it is neither borrowed again nor folded. *)
 
@@ -448,5 +453,140 @@ Section slice_box.
         cbn [blk_lookup_opt] in Hzv. rewrite decide_True // in Hzv. simpl in Hzv.
         rewrite Hzv (uniq_prvar_app_irrel (𝔄:=u64ₛ) y0 v) Hres'. done.
     - rewrite !uniq_bor_future_eq. apply (uniq_prvar_app_irrel (𝔄:=sliceₛ Pₛ)).
+  Qed.
+
+  (** ** The column unblocked through the boxes in [Owned] mode: [set_box2] *)
+
+  (*
+  ```
+  fn set_box2<'a>(b: &'a mut Box<[(Box<u64>, u64)]>, i: usize, v: u64) -> &'a mut Box<[(Box<u64>, u64)]> {
+      { let r = &mut *b[i].0; *r = v; }
+      b
+  }
+  ```
+  *)
+  Definition set_box2 : expr := (
+    Skip;;                                                           (* b as a place *)
+    Seq Skip Skip;;                                                  (* the box *b unfolded *)
+    Seq Skip Skip;;                                                  (* its pointee as a slice place *)
+    Seq Skip Skip;;                                                  (* the elements unfolded *)
+    Seq Skip Skip;;                                                  (* the boxes b[_].0 unfolded *)
+    Seq Skip Skip;;                                                  (* focus on b[i] *)
+    Newlft;;                                                         (* β *)
+    let: "r" := &ᵘ (pe_ptr (fstbb "b" "i")) in                       (* &mut *b[i].0, at β *)
+    Seq Skip Skip;;                                                  (* absorb *)
+    Skip;;                                                           (* r as a place *)
+    pe_addr ((PEVal "r") .*{u64ₛ}) <-{MInt u64} "v";;                (* *r = v *)
+    Skip;;                                                           (* drop r *)
+    Endlft;;                                                         (* end β: unblock the column *.0 *)
+    Seq Skip Skip;;                                                  (* the boxes folded *)
+    Seq Skip Skip;;                                                  (* the elements folded *)
+    Seq Skip Skip;;                                                  (* the pointee as a slice *)
+    Seq Skip Skip;;                                                  (* the box folded *)
+    jump: "return" ["b"])%E.
+
+  Definition ret_b : predl_trans' [uniq_borₛ (boxₛ (sliceₛ Pₛ))] (uniq_borₛ (boxₛ (sliceₛ Pₛ))) :=
+    λ post '-[b], post b.
+
+  (** RustHorn's specification on the values as Rust sees them: the returned borrow has the
+      current value of [b] with the pointee of the box of the element [i] at [v], and the final
+      value of [b]. *)
+  Definition set_box2_spec :
+      predl_trans' [uniq_borₛ (boxₛ (sliceₛ Pₛ)); intₛ usize; u64ₛ] (uniq_borₛ (boxₛ (sliceₛ Pₛ))) :=
+    λ post '-[b; i; v], λ mask π, (Z.to_nat i < length (uniq_bor_current b).2)%nat ∧
+      ∀ b': ~~ (uniq_borₛ (boxₛ (sliceₛ Pₛ))),
+        vals (uniq_bor_current b').2 = imap (λ j (x: Z * Z), if decide (j = Z.to_nat i)
+          then (v, x.2) else x) (vals (uniq_bor_current b).2) →
+        uniq_bor_future b π = uniq_bor_future b' π →
+        post b' mask π.
+
+  Lemma set_box2_type ϝ α (kr vb vi vv: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [kr ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} (own_slice Pt)] } ret_b]
+        +[vb ◁ᵥ &uniq{α} (own_slice Pt); vi ◁ᵥ int_ty usize; vv ◁ᵥ u64t]
+        (subst "return" kr (subst "b" vb (subst "i" vi (subst "v" vv set_box2)))) set_box2_spec.
+  Proof.
+    rewrite /set_box2. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      (* b as a place; the box unfolded; its pointee as a slice place; the elements unfolded; the
+         boxes of the column .0 unfolded; the element i focused *)
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α (own_slice Pt)). }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_own_any_instr _ _ _ vb (PUniq α PHole) 0 (slice_ty Pt));
+          [by right|solve_typing]).
+      tyseq (apply (type_vplace_ofty_to_slice_instr _ _ _ vb (Kb α) Pt); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ vb PL (Kb α)
+          (+[bxt; u64t] : typel Pl)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_unfold_own_at_instr _ _ _ vb (ty_bsize u64t) Kf0 (Kb α) u64t);
+          [by left|done|done|done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vb (Kb α) PHole P1 vi);
+          [done|done|by intros|done|done|done|solve_typing]).
+      cbn [pctx_plug].
+      tyapply (type_newlft [α]). iIntros (β).
+      (* &mut *b[i].0, at β; the element i absorbed below the box, in Owned mode *)
+      tylet (rewrite -(Kel_box_vptr α vb vi);
+        apply (type_borrow_place_instr _ _ _ vb (PUniq α (POwn 0 (Kel vi))) β u64t);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vr); pe_simpl_subst.
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_absorb_instr _ _ _ vb (Kb α) Kb0 u64t β (VariableLength vi));
+          [done|done|done|done|right; done|solve_typing]).
+      (* r as a place, *r = v, r as a borrow, r dropped *)
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr β u64t). }
+      { solve_typing. } { reflexivity. }
+      tyapply type_seq.
+      { eapply (type_write_place_instr _ _ _ vr vv (PUniq β PHole) (OfTy u64t) u64t);
+          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
+      { solve_typing. } { simpl. reflexivity. }
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
+      tyapply type_seq.
+      { apply (type_resolve_val_instr vr (&uniq{β} u64t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      (* end β: unblock the column *.0 through the boxes, in Owned mode *)
+      tyapply (type_endlft _ _ _ _ β).
+      { solve_typing. }
+      { simpl. eapply unblock_tctx_impl; last first.
+        { apply (unblock_tctx_vplace_slice_col_cpos_own _ (Kb α) Kb0 u64t β);
+            [done|done|done|done|solve_typing|]. apply unblock_tctx_nil. }
+        intros π xl xl' H. exact H. }
+      (* the boxes and the elements folded; the pointee as a slice; the box folded; b as a borrow *)
+      tyseq (apply (type_vplace_slice_fold_own_at_instr _ _ _ vb (ty_bsize u64t) Kf0 (Kb α) u64t);
+          [done|done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_fold_struct_instr _ _ _ vb PL (Kb α)
+          (+[bxt; u64t] : typel Pl)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_to_ofty_instr _ _ _ vb (Kb α) Pt); [done|solve_typing]).
+      tyapply type_seq.
+      { apply (type_fold_vplace_own_any_instr _ _ _ vb (PUniq α PHole) 0 (slice_ty Pt)).
+        solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyapply typed_body_tctx_incl.
+      { apply tctx_vplace_to_uniq. }
+      ty_jump_ret.
+    }
+    intros post [b [i [v []]]] mask π. simpl.
+    rewrite /trans_upper /trans_tail /ret_b /=.
+    intros [Hi Hspec]. split; [exact Hi|].
+    set kk := match eval_path vi with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    intros Hk m1 Hm1 _ fb _ d g idx Hres [x' []] (Hζ & (zs & Hl & Hx' & Hz) & _) d0 g0 idx0.
+    destruct m1 as [[[[[l1 y1] ζ1] d1] g1] idx1]. cbn [uniq_bor_ξi uniq_bor_current] in *.
+    (* r was resolved: its final value is v. *)
+    have Hres' : (π (uniq_prvar (𝔄:=u64ₛ) v ζ1)).1 = v := Hres.
+    destruct b as [[[[[lb [[l0 bs0] ys]] ξb] db] gb] idxb]. cbn [uniq_bor_current] in *.
+    destruct x' as [b' ζm']. simpl in Hx'. subst b'.
+    apply Hspec.
+    - rewrite /vals imap_fmap. apply zip_with_fmap_imap; [done|]. intros j y z Hy Hzj.
+      have Hzv := Hz j y z Hy Hzj. destruct y as [[[yl yb] y0] [y1' []]].
+      have Hpa : ∀ n, false :: false :: false :: replicate n true ++ [false] = [false; false] ++ fcode n ++ [false]
+        by done.
+      rewrite !Hpa /blk_rfn blk_lookup_opt_col_filter in Hzv.
+      case_decide as Hc; rewrite col_path_elem in Hc.
+      + simpl. rewrite decide_False; [|intros ->; apply Hc; by rewrite Hk]. simpl in Hzv. by rewrite Hzv.
+      + have Hj : j = kk by destruct (decide (j = kk)); [|exfalso; apply Hc; congruence].
+        subst j. simpl. rewrite decide_True; [|by rewrite Hk].
+        cbn [blk_lookup_opt] in Hzv. rewrite decide_True // in Hzv. simpl in Hzv.
+        rewrite Hzv (uniq_prvar_app_irrel (𝔄:=u64ₛ) y0 v) Hres'. done.
+    - rewrite !uniq_bor_future_eq. apply (uniq_prvar_app_irrel (𝔄:=boxₛ (sliceₛ Pₛ))).
   Qed.
 End slice_box.
