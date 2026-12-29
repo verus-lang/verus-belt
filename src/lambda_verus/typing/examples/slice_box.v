@@ -23,6 +23,10 @@ of the slice is its current value with [.1] of the element [k] incremented and t
 box of the element [i] at the final value of the result (the recorded bytes of that box are the
 bytes of its final pointee, left abstract in the specification).
 
+[get_incr_box2] is the same for [b: &mut Box<[(Box<u64>, u64)]>] (design b1): the slice place is
+the pointee of the box below the borrow, in [Owned 1] mode, where the column box unfold and the
+absorb hold as well.
+
 Rust rejects [&mut *a[j].0] or [&a[j].0] while [*a[i].0] is borrowed (E0499, E0502): here the
 pointee of the box of every element is blocked, so it is neither borrowed again nor folded. *)
 
@@ -129,7 +133,7 @@ Section slice_box.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
           (+[bxt; u64t] : typel Pl)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_unfold_own_at_instr _ _ _ va (ty_bsize u64t) Kf0 (PUniq α PHole) u64t);
-          [by left|done|done|done|by eexists|solve_typing]).
+          [by left|done|done|done|done|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P1 vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
@@ -178,6 +182,125 @@ Section slice_box.
     rewrite list_insert_insert. destruct p as [p0 [p1 []]]. cbn [phd ptl].
     rewrite /vals -list_fmap_compose fmap_imap imap_fmap. apply imap_ext=> j x Hx.
     have Hpa : ∀ n, false :: false :: false :: replicate n true ++ [] = [false; false] ++ fcode n ++ [] by done.
+    rewrite !Hpa /blk_rfn blk_lookup_opt_col_filter.
+    case_decide as Hc; rewrite col_path_elem in Hc.
+    - simpl. rewrite decide_False; [|intros ->; apply Hc; by rewrite Hii].
+      destruct x as [[[xl xb] x0] [x1 []]]. simpl. done.
+    - have -> : j = ii by destruct (decide (j = ii)); [|exfalso; apply Hc; congruence].
+      rewrite /= decide_True // decide_True //.
+      destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. rewrite uniq_bor_future_eq.
+      destruct x as [[[xl xb] x0] [x1 []]]. simpl. by rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) x0 y1).
+  Qed.
+
+  (** The root box below the borrow, the pointee of the box [.0] of the element [i] of its slice. *)
+  Notation Kb α := (PUniq α (POwn 0 PHole)).
+  Notation fstbb b i := ((((PEIndex (VariableLength i) (syn_bsize Pₛ)
+    ((PEVal b) .*{boxₛ (sliceₛ Pₛ)} .*{sliceₛ Pₛ})) .[struct_offset PL Pl 0]) .*{u64ₛ})).
+  Notation sndb b k := ((PEIndex (VariableLength k) (syn_bsize Pₛ)
+    ((PEVal b) .*{boxₛ (sliceₛ Pₛ)} .*{sliceₛ Pₛ})) .[struct_offset PL Pl 1]).
+
+  Lemma Kel_box_vptr α (vb vi: val) : pctx_vptr (PUniq α (POwn 0 (Kel vi))) vb = pe_ptr (fstbb vb vi).
+  Proof. done. Qed.
+
+  Lemma Kel1_box_vexpr α (vb vk: val) : pctx_vexpr (PUniq α (POwn 0 (Kel1 α vk))) vb = pe_addr (sndb vb vk).
+  Proof. done. Qed.
+
+  (*
+  ```
+  fn get_incr_box2<'a>(b: &'a mut Box<[(Box<u64>, u64)]>, i: usize, k: usize) -> &'a mut u64 {
+      let r = &mut *b[i].0;
+      b[k].1 = b[k].1.wrapping_add(1);
+      r
+  }
+  ```
+  *)
+  Definition get_incr_box2 : expr := (
+    Skip;;                                                           (* b as a place *)
+    Seq Skip Skip;;                                                  (* the box *b unfolded *)
+    Seq Skip Skip;;                                                  (* its pointee as a slice place *)
+    Seq Skip Skip;;                                                  (* the elements unfolded *)
+    Seq Skip Skip;;                                                  (* the boxes b[_].0 unfolded *)
+    Seq Skip Skip;;                                                  (* focus on b[i] *)
+    let: "r" := &ᵘ (pe_ptr (fstbb "b" "i")) in                       (* &mut *b[i].0 *)
+    Seq Skip Skip;;                                                  (* absorb *)
+    skips 2 (Seq Skip Skip);;                                        (* focus on b[k] *)
+    let: "t" := !ᶜ{MInt u64} (pe_addr (sndb "b" "k")) in let: "one" := MLit (VInt 1) in
+    let: "u" := BinOp (IntOp IAdd u64) "t" "one" in pe_addr (sndb "b" "k") <-{MInt u64} "u";;
+    Seq Skip Skip;;                                                  (* unfocus *)
+    jump: "return" ["r"])%E.
+
+  Definition get_incr_box2_spec :
+      predl_trans' [uniq_borₛ (boxₛ (sliceₛ Pₛ)); intₛ usize; intₛ usize] (uniq_borₛ u64ₛ) :=
+    λ post '-[b; i; k], λ mask π, (Z.to_nat i < length (uniq_bor_current b).2)%nat ∧
+      (Z.to_nat k < length (uniq_bor_current b).2)%nat ∧
+      ∀ r: ~~ (uniq_borₛ u64ₛ),
+        uniq_bor_current r = (phd (nth (Z.to_nat i) (uniq_bor_current b).2 dflt)).2 →
+        vals (uniq_bor_future b π).2 = imap (λ j (v: Z * Z), if decide (j = Z.to_nat i)
+          then (uniq_bor_future r π, v.2) else v) (vals (incr_at (uniq_bor_current b).2 (Z.to_nat k))) →
+        post r mask π.
+
+  Lemma get_incr_box2_type ϝ α (kr vb vi vk: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [kr ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} u64t] } ret_r]
+        +[vb ◁ᵥ &uniq{α} (own_slice Pt); vi ◁ᵥ int_ty usize; vk ◁ᵥ int_ty usize]
+        (subst "return" kr (subst "b" vb (subst "i" vi (subst "k" vk get_incr_box2)))) get_incr_box2_spec.
+  Proof.
+    rewrite /get_incr_box2. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vb α (own_slice Pt)). }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_unfold_vplace_own_any_instr _ _ _ vb (PUniq α PHole) 0 (slice_ty Pt));
+          [by right|solve_typing]).
+      tyseq (apply (type_vplace_ofty_to_slice_instr _ _ _ vb (Kb α) Pt); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ vb PL (Kb α)
+          (+[bxt; u64t] : typel Pl)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_unfold_own_at_instr _ _ _ vb (ty_bsize u64t) Kf0 (Kb α) u64t);
+          [by left|done|done|done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vb (Kb α) PHole P1 vi);
+          [done|done|by intros|done|done|done|solve_typing]).
+      cbn [pctx_plug].
+      tylet (rewrite -(Kel_box_vptr α vb vi);
+        apply (type_borrow_place_instr _ _ _ vb (PUniq α (POwn 0 (Kel vi))) α u64t);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vr); pe_simpl_subst.
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_absorb_instr _ _ _ vb (Kb α) Kb0 u64t α (VariableLength vi));
+          [done|done|done|done|right; done|solve_typing]).
+      tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ vb (Kb α) PHole (S1 α) vk);
+          [done|done|done|right; done|done|solve_typing]).
+      cbn [pctx_plug].
+      tylet (rewrite -(Kel1_box_vexpr α); apply (type_read_place_instr _ _ _ vb (PUniq α (POwn 0 (Kel1 α vk))) (OfTy u64t) u64t static);
+        [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vt); pe_simpl_subst.
+      tylet (apply (type_val_int_instr u64); apply (bool_decide_unpack _); by vm_compute).
+      iIntros (v1); pe_simpl_subst.
+      tylet (apply (type_add_instr u64 vt v1)).
+      iIntros (vu); pe_simpl_subst.
+      tyseq (rewrite -(Kel1_box_vexpr α); eapply (type_write_place_instr _ _ _ vb vu (PUniq α (POwn 0 (Kel1 α vk))) (OfTy u64t) u64t);
+        [by apply pctx_wty_same|apply resolve_just|solve_typing]).
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_unfocus_blk_instr _ _ _ vb (Kb α) PHole (S1 α) (VariableLength vk));
+          [done|done|done|right; done|solve_typing]).
+      tyapply typed_body_tctx_incl.
+      { apply (tctx_incl_frame_r +[_] +[]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
+      ty_jump_ret.
+    }
+    intros post [b [i [k []]]] mask π. simpl.
+    intros (Hi & Hk & Hspec). rewrite /trans_upper /trans_tail /ret_r /=.
+    set ii := match eval_path vi with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    set kk := match eval_path vk with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    split; [exact Hi|]. intros Hii m1 Hm1. split; [exact Hk|]. intros Hkk _ fb _ Hfin.
+    apply Hspec; [by rewrite Hm1 Hii|].
+    destruct b as [[[[[lb [[l0 bs0] ys]] ξb] db] gb] ib]. cbn [uniq_bor_current uniq_bor_set_current] in *.
+    rewrite uniq_bor_future_eq in Hfin. rewrite (uniq_prvar_app_irrel (𝔄:=boxₛ (sliceₛ Pₛ)) _ ((l0, bs0), ys)) in Hfin.
+    rewrite uniq_bor_future_eq Hfin /=.
+    destruct (lookup_lt_is_Some_2 ys (Z.to_nat k) Hk) as [p Hp].
+    rewrite /incr_at Hp Hkk (nth_lookup_Some _ _ _ _ Hp) nth_list_insert; [|done].
+    rewrite list_insert_insert. destruct p as [p0 [p1 []]]. cbn [phd ptl].
+    rewrite /vals -list_fmap_compose fmap_imap imap_fmap. apply imap_ext=> j x Hx.
+    have Hpa : ∀ n, false :: false :: false :: replicate n true ++ [false] = [false; false] ++ fcode n ++ [false]
+      by done.
     rewrite !Hpa /blk_rfn blk_lookup_opt_col_filter.
     case_decide as Hc; rewrite col_path_elem in Hc.
     - simpl. rewrite decide_False; [|intros ->; apply Hc; by rewrite Hii].

@@ -5,9 +5,9 @@ The boxes at a position [Ke] of every element of a uniform slice place (reached 
 [SliceLty (pctx_plug Ke (OwnPtrLty n (OfTy ty)))], and folded back, with the value unchanged:
 the column form of [ghost_unfold_vplace_own_any] and [ghost_fold_vplace_own_any]. The unfold of a
 box strips the later in front of the points-to of its pointee, so it is stated where the elements
-are at [Owned 0] (the whole referent of a unique borrow, [is_Some (pctx_uend K)]) or at [Owned 1]
-(the pointee of the root box of an owned place, [pctx_mode K 1 = 1]); the fold holds at any
-hole. After the unfold, a position below the boxes is a column position ([pctx_cpos]), which the
+are at [Owned 0] (the whole referent of a unique borrow) or at [Owned 1] (the pointee of a box:
+of the root box of an owned place, [pctx_mode K 1 = 1], or of the referent of a unique borrow,
+[pctx_hmode K 0 = 1]); the fold holds at any hole. After the unfold, a position below the boxes is a column position ([pctx_cpos]), which the
 absorb ([type_vplace_slice_absorb_instr]) blocks. See [design_docs/slice-unfold-d8-design.md],
 §3. *)
 
@@ -211,16 +211,72 @@ Section slice_box_place.
     by eapply slice_elem_convU_bconv.
   Qed.
 
-  (** In [Uniq] mode at the whole referent of a unique borrow. *)
+  (** As [vhole_conv], with the [Owned] case at the mode of the hole only ([pctx_hmode K 0], the
+      mode at which [vplace_conv_gen] opens it). *)
+  Definition vhole_convh {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (Q: plist (~~) ℭl → Prop)
+      (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
+    (∀ κ, pctx_uend K = Some κ → uniq_hole_conv κ lt lt' Q P R) ∧
+    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ lty_excl lt' = lty_excl lt ∧
+      ∀ xl, Q xl → ∀ bk E ζm y q tπ d g tid l, P y xl →
+      ltype_obownb bk false false false (pctx_hinv K false) lt (pctx_hmode K 0) (lty_pat lt)
+        (lty_rfn lt y ζm q) tπ d g tid l ={E}=∗
+      ⌜R⌝ ∗ ltype_obownb bk false false false (pctx_hinv K false) lt' (pctx_hmode K 0) (lty_pat lt')
+        (lty_rfn lt' y ζm q) tπ d g tid l).
+
+  Lemma vplace_conv_gen_hole_rfnh {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
+    (∀ xl y ζm q, Q xl → P y xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
+    vhole_convh K lt lt' Q P R → vplace_conv_gen K lt lt' Q P R.
+  Proof.
+    intros Hr [Hcu Hco]. destruct (pctx_uend K) as [κ|] eqn:Hu.
+    { apply (vplace_conv_gen_hole_rfn K lt lt' Q P R Hr). split; [intros κ' Hκ'; apply Hcu; congruence|]. intros Hn. by rewrite Hu in Hn. }
+    destruct (Hco eq_refl) as (Hn & Hn' & Hx & Hc).
+    change (vplace_conv_genmF K lt lt' (λ y ζm, ζm) Q (λ y ζm xl, P y xl) R). split; [first [done|by intros _|by intros ? _]|].
+    iIntros (_ xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE Hdl [Hdh Hgh] Hvf ?)
+      "_ _ _ #TIME _ _ G #⧖ _ ⧗ H".
+    destruct (Hr xl _ ζm (pctx_vpath K) HQ HP) as (_ & Hden & Hrsv & Hmk).
+    have Hk : hole_keep (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K))
+      (lty_rfn lt' (pctx_get K x) ζm (pctx_vpath K)) tπh tπh.
+    { apply hole_keep_bytes; [done| |apply hole_rpin_same]. intros n π. apply Hmk. }
+    rewrite (pctx_kind_owned K) //. cbn [hole_bown hole_ok].
+    destruct (pctx_vfat K); rewrite ?(ltype_bown_nonleaf false lt Hn) ?(ltype_bown_nonleaf false lt' Hn');
+    (iMod (Hc xl HQ bkh E ζm (pctx_get K x) (pctx_vpath K) tπh dh gh tid lh HP with "H") as "[$ H]";
+     iModIntro; iExists [], 1%Qp, tπh;
+     iSplitR; [iApply prfn_sem_den; intros π; by rewrite Hden|];
+     iSplit; [iPureIntro; intros ζl; rewrite app_nil_r; apply Hrsv|];
+     iSplit; [iPureIntro; split; [by apply hole_keep_cond|by apply hole_keep_ucond]|];
+     iSplitR; [done|]; iIntros "_ !>"; by iFrame).
+  Qed.
+  Lemma vplace_ghost_change_hole_rfnh {𝔅 𝔄 ℭl ℭl'} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
+      `{!PctxVRoot K} (lt lt': lty 𝔅) (T: tctx ℭl) (T': tctx ℭl') (f: plist (~~) ℭl')
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) :
+    lctx_lft_alive E L (pctx_lft K) →
+    lty_fold lt' = lty_fold lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
+    lty_blk_ok E L K lt lt' → pctx_hnsl K → (∀ xl, Q xl → lty_wf_to (pctx_pos K) lt lt') →
+    (∀ xl y ζm q, Q xl → P y xl → rfn_conv (lty_rfn lt y ζm q) (lty_rfn lt' y ζm q)) →
+    (∀ tid xl, tctx_interp tid T xl -∗ ⌜Q xl⌝) →
+    vhole_convh K lt lt' Q P R →
+    (R → ∀ tid D, ⧖D -∗ tctx_interp tid T' f) →
+    vplace_ghost E L p (pctx_plug K lt) T (pctx_plug K lt') T' 2
+      (λ post '(x -:: xl), λ mask π, P (pctx_get K x.1) xl ∧ (Q xl → post (x -:: f) mask π)).
+  Proof.
+    intros Alv Hf Hnrc Hp Hh Hto Hr HQ Hc HT'.
+    apply (vplace_ghost_change_gen E L p K lt lt' T T' f Q P R Alv Hf eq_refl Hnrc Hp
+      Hh Hto HQ (vplace_conv_gen_hole_rfnh K lt lt' Q P R Hr Hc) HT').
+  Qed.
+
+  (** In [Uniq] mode at the whole referent of a unique borrow ([P 0 []]), in [Owned] mode at the
+      mode of the hole. *)
   Lemma ghost_vplace_slice_elem_convU {𝔅 𝔄} `{!Sized 𝔅} E L p P (K: pctx (sliceₛ 𝔅) 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lte lte': lty 𝔅) :
-    elem_convU P lte lte' → P 0 [] → pctx_hnsl K → is_Some (pctx_uend K) → lctx_lft_alive E L (pctx_lft K) →
+    elem_convU P lte lte' → P 0 [] → (pctx_uend K = None → ∀ bk, P (pctx_hmode K 0) bk) →
+    pctx_hnsl K → lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (SliceLty lte)) +[] (pctx_plug K (SliceLty lte')) +[] 2
       (λ post '-[x], post -[x]).
   Proof.
-    intros Hc HP Hh [κu Hκu] Alv. have Hc' := Hc. destruct Hc' as (Hf & _ & Hp' & _ & Hn & _).
+    intros Hc HP0 HPh Hh Alv. have Hc' := Hc. destruct Hc' as (Hf & _ & Hp' & _ & Hn & _).
     eapply vplace_ghost_tr;
-      [|apply (vplace_ghost_change_hole_rfn E L p K _ _ +[] +[] -[] (λ _, True) (λ _ _, True) True)].
+      [|apply (vplace_ghost_change_hole_rfnh E L p K _ _ +[] +[] -[] (λ _, True) (λ _ _, True) True)].
     - intros post [a []] mask π Hpost. split; [done|]. by intros _.
     - done.
     - by rewrite /= Hf.
@@ -236,17 +292,19 @@ Section slice_box_place.
         * intros. by eapply rfn_conv_slice_elemU.
         * iIntros (xl _ E' ζm ys q tπ d g tid l _) "H". iMod (slice_elem_convU_obown with "H") as "H"; [done|done|].
           by iFrame.
-      + intros Hu. by rewrite Hu in Hκu.
+      + intros Hu. split_and!; [done|done|done|].
+        iIntros (xl _ bk E' ζm ys q tπ d g tid l _) "H".
+        iMod (slice_elem_convU_obown with "H") as "H"; [done|by apply HPh|]. by iFrame.
     - by iIntros.
   Qed.
-
   Lemma type_vplace_slice_elem_convU_instr {𝔅 𝔄} `{!Sized 𝔅} E L I p P (K: pctx (sliceₛ 𝔅) 𝔄)
       `{!PctxNoRes K} `{!PctxVRoot K} (lte lte': lty 𝔅) :
-    elem_convU P lte lte' → P 0 [] → pctx_hnsl K → is_Some (pctx_uend K) → lctx_lft_alive E L (pctx_lft K) →
+    elem_convU P lte lte' → P 0 [] → (pctx_uend K = None → ∀ bk, P (pctx_hmode K 0) bk) →
+    pctx_hnsl K → lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceLty lte)] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (SliceLty lte')]) (λ post '-[x], post -[x]).
   Proof.
-    intros Hc HP Hh Hu Alv. have Hc' := Hc. destruct Hc' as (Hf & _ & _ & _ & Hn & _ & Hv & _).
+    intros Hc HP HPh Hh Alv. have Hc' := Hc. destruct Hc' as (Hf & _ & _ & _ & Hn & _ & Hv & _).
     apply (type_change_vplace_view _ _ _ _ K _ _ (λ _, True)).
     - intros ?. apply typed_instr_of_ghost2. by eapply ghost_vplace_slice_elem_convU.
     - intros _. split_and!.
@@ -316,14 +374,15 @@ Section slice_box_place.
       (K: pctx (sliceₛ 𝔅) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔇) :
     syn_sized 𝔇 ∨ syn_kind 𝔇 ≠ MKThin →
     pctx_fields Ke → pat_blk_lfts (lty_pat (pctx_plug Ke (OfTy (own_ty n ty)))) = [] →
-    pctx_hnsl K → is_Some (pctx_uend K) →
+    pctx_hnsl K → (pctx_uend K = None → pctx_hmode K 0 = 1%nat) →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OfTy (own_ty n ty))))] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OwnPtrLty n (OfTy ty))))])
       (λ post '-[x], post -[x]).
   Proof.
-    intros Hk HK Hp Hh Hu Alv. apply (type_vplace_slice_elem_convU_instr _ _ _ _ box_umode K); [|by left|done..].
-    apply elem_convU_plug; [done|done|by apply elem_convU_box_unfold].
+    intros Hk HK Hp Hh Hu Alv. apply (type_vplace_slice_elem_convU_instr _ _ _ _ box_umode K); [|by left| |done..].
+    - apply elem_convU_plug; [done|done|by apply elem_convU_box_unfold].
+    - intros Hn bk. right. by apply Hu.
   Qed.
 
   Lemma type_vplace_slice_fold_own_at_instr {𝔇 𝔅 𝔄} `{!Sized 𝔅} E L I p n (Ke: pctx (boxₛ 𝔇) 𝔅)
