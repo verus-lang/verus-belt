@@ -735,6 +735,13 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   the byte relation `bt_bytes = prfn_breg r' bs` re-established at the new bytes), and
   `slice_ofty_gho_split` / `share_guarded_list` the leaf's ghost ownership at `▷^(m + 1)`.
   About 400–700 lines.
+- The column box unfold in `Owned` mode below a unique borrow (`&mut Box<[(Box<u64>, u64)]>`,
+  design b1 literally; the slice is at `Owned 1` there): `type_vplace_slice_unfold_own_at_instr`
+  is stated at `is_Some (pctx_uend K)` because the `Owned` case of `vhole_conv`/`vhole_convm`
+  passes the hole's mode `m` without a bound, and the box unfold holds only at `m ≤ 1`. Plan: a
+  variant of `vhole_conv` whose `Owned` case gives `m = pctx_cmode K y` (the mode the access
+  `vroot_bacc_*` opens the hole at), or a premise `pctx_hmode K 0 = 1` passed down to the
+  conversion; then the rule at `pctx_hmode K 0 ≤ 1`.
 - The share-absorb through boxes (`&*v[i].0`): `slice_share_place.v` at `pctx_cpos` (the
   `Copy` leaf below the box; `obown_plug_fields_split_same` through the box node).
 - The D3 (b) absorbs at `pctx_cpos` (pointees of prophecy-dependent types, `Box<&mut u64>`).
