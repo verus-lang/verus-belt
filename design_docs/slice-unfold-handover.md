@@ -726,8 +726,11 @@ program needs them.
 => … }` (e1, h). Steps and what is missing:
 1. the column lift `OfTy (Option u64) ⇒ SumAnyLty EL +[OfTy (); OfTy u64]` element-wise (value
    unchanged; the column form of `tctx_oplace_ofty_sumany`, `place_sum_any.v`, and of its `Uniq`
-   version in `place_sum_any_deep.v`): an `elem_conv`/`elem_convU` instance, then
-   `type_vplace_slice_elem_conv_instr` / `_convU_instr` (and back when every component is `OfTy`);
+   version in `place_sum_any_deep.v`). Finding: `elem_conv`/`elem_convU` keep the tree of each
+   element, but the lift changes it (`ofty_sum_bown` gives a new tree with `hole_keep`: the same
+   bytes, masks and marks), so a variant of the element conversions with a tree change under
+   `hole_keep`, lifted through `elems_tree` (as `brel_concat` in `slice_absorb_dep_own.v`), is
+   needed first; then the generic rules and the lift (and back when every component is `OfTy`);
 2. the focus, the case on the focused enum at `K ∘ PSliceAt ∘ GPField 0` (`type_case_vplace_sumany_deep`),
    the borrow through `PSum`, and `type_sum_sumany_vplace_instr` on the focused element: expected
    generic (to check, as the box steps of stage 6 were);
