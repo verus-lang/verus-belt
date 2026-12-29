@@ -211,6 +211,7 @@ The place expressions of the place contexts of the typing rules are in [Place ex
 @print sub_ptr -- the pointer to a slice without its first `px` elements (`PESubR`)
 @print px_cnt -- the number of elements `px`: a constant, or the value of its path
 @print px_expr -- the offset of the right part of a split slice: `px` times the element size
+@print index_ptr -- the address of the element `px` of a slice (`PEIndex`), stuck unless the index is below the length (MiniRust's bounds check of `Index`)
 
 ## Operational semantics
 
@@ -429,6 +430,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @minirust lang/well-formed.md:151-162
 @print fill_fields -- Write the field encodings `ins` (offset, bytes) over `base`
 @print hcmap -- the list of the images of the elements of a heterogeneous list
+@print HForall -- every element of a heterogeneous list satisfies `Φ`
 @print hl_full_align -- the alignment of a struct layout with a tail of alignment `ta`
 @minirust lang/types.md:218
 @print hsum -- the sum of the images of the elements of a heterogeneous list
@@ -1517,6 +1519,7 @@ Definitions of the side conditions of the place rules below.
 
 @print pctx_fat -- the hole of a context is at a fat position: the root is, and the context is a tail path (`GPField L true lb K +[]`)
 @print pctx_hfat -- the flag of the hole of a context: the root's along tail steps, a fat position in the body of a unique borrow and below an owned pointer (fat box nodes)
+@print pctx_vfat -- the hole of a context whose first step is the root pointer is at a fat position (`pctx_hfat` below the root owned pointer or unique borrow)
 @print pctx_hinv -- the validity flag of the hole of a context: `true` in the payload of an enum, `false` in a field of a union, the pointee of a pointer and the referent of a unique borrow, the parent's otherwise
 @check pctx_uniq_bor_ok -- the leaves `type_borrow_place_instr` borrows: sized, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (`pctx_ltail`)
 @print pctx_ltail -- the hole is on a tail path below the last pointer step of a context, an owned pointer (the whole pointee included) or a unique borrow (a nonempty tail path), at any depth
@@ -2097,8 +2100,8 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print lty_otoks -- The keys of the opened nodes of `lt` at the pattern `p`, with the lifetimes they keep alive: the pattern is followed as by the interpretation in `Owned` …
 @print lty_pshape -- The parts of a split slice (`ltype_own_ogcp`): slice place types or leaf parts (refined by their current values, `prfn_list`), an unblocked leaf, or a …
 @print lty_uniq_bor_ok -- the place type admits a unique borrow at its leaves (by the kind of the position)
-@decl ltype_obowncb -- The byte-indexed interpretation in `Owned` mode (`typing/ltype_bytes.v`), at the flag `col` (unique borrow nodes may be plain nodes): the nodes of `cpd_own` are at it at `col = false`
-@decl ltype_obownb -- The byte-indexed interpretation in `Owned` mode at `col = false` (`ltype_obowncb false`)
+@decl ltype_obowncb -- The byte-indexed interpretation in `Owned` mode (`typing/ltype.v`), at the flag `col` (unique borrow nodes may be plain nodes at `col = true`; every node of the current rules is at `col = false`): the nodes of `cpd_own` are at it at `col = false`
+@print ltype_obownb -- The byte-indexed interpretation in `Owned` mode at `col = false`, the flag of every node of the current rules
 @print bkend -- the ghost names of the byte back-end of a place (`typing/bytes_backend.v`)
 @print btree -- the byte state of a region (up to the next pointer): its bytes and the marks of its reserved leaves
 @print oplaceₛ -- The value of a place element rooted at an owned location: a box value (whose bytes are those of when the box was unfolded, `design_docs/box-bytes.md`, §4.1) …
@@ -2125,6 +2128,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print pat_sum -- the pattern of an enum: that of the payload of its variant
 @print pat_uniq -- the pattern of a unique borrow: that of its referent
 @print place_rfn_wit -- a value witnessing the refinement of a place
+@print place_rfn_den -- the denotation of the refinement of a place: the prophetic value of its current value, or its prophecy
 @decl PlaceGhost -- the refinement of a place whose current value is given and whose final value is a prophecy variable
 @print arr_rfn -- the element refinements of a part seen as an array
 @print arr_split -- the element refinements of an array refinement
@@ -2187,6 +2191,11 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print pctx_pos -- the position of the hole of a context
 @print pctx_in -- the value is of the variants, valid union fields and slice lengths of the context
 @print pctx_mode -- the number of laters of the hole, in a place with `m` laters
+@print pctx_hmode -- the number of laters of the hole, if it is in `Owned` mode
+@print pctx_ne -- the depth argument `e` of the receipt count at the hole (`lty_num_receipts`), from `e` and `mm` at the root
+@print pctx_nmm -- the argument `mm` of the receipt count at the hole, from `e` and `mm` at the root
+@print pctx_vne -- `pctx_ne` at `0 0` below the root owned pointer, if any
+@print pctx_vnmm -- `pctx_nmm` at `0 0` below the root owned pointer, if any
 @print pctx_holeb -- the context is the empty one
 @print pctx_uend -- the hole is the whole referent of the innermost unique borrow (its lifetime)
 @print pctx_balv -- the lifetime to keep alive for a mutable borrow of the hole

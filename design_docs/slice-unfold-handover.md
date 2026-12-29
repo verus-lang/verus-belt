@@ -8,6 +8,12 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 
 ## Status
 
+**Closed for merge (user decision, 2026-12-29).** The branch is merged as it stands: stages 0–7
+done (with the leftovers listed under "Follow-up"), stage 8 in the focus form only (the column flag
+`col` of the interpretation in place but dormant), stage 9 in the focus form only. The column form
+of `&mut` elements, the rest of stage 9 and the recorded leftovers are one follow-up item (see
+"Closing" below).
+
 | stage | content | status |
 |---|---|---|
 | 0 | audit, re-check of both designs against d7f05d15, this handover | done |
@@ -19,8 +25,86 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | begun: the design obstacle of the share-absorb found and resolved for `Copy` leaf types (see "Stage 5: state, first round"); the framework `vplace_conv_genmWIP`, the share-absorb (`slice_share_place.v`), `scunblk_slice` with `unblock_tctx_vplace_slice_comp`, the examples `f` and `get_set` done (see "Stage 5: state, first round", "second round"); the non-`Copy` shared column a follow-up (orchestrator decision 2026-12-29); the split/slice→array of slices with shared columns: the `_blk` rules of stage 4 count their receipts (`lty_ncol` includes `shr_num_receipts`), not yet tried in an example |
 | 6 | boxes in elements | begun: `pctx_cpos` (column positions below boxes), the absorb at `pctx_cpos`, the column box unfold/fold (`slice_box_place.v`), examples `get_incr_box`, `get_incr_box2` (b1) done (clean `vos` + `vok`; see "Stage 6: state, first round"); the column unblock through boxes at the whole referent of a unique borrow (`unblock_tctx_vplace_slice_col_cpos`, example `set_box`) done (see "Stage 6: state, second round"); the same in `Owned` mode (`unblock_tctx_vplace_slice_col_cpos_own`, example `set_box2`), the b1b example `get_whole_box` and the share-absorb at `pctx_cpos` (example `read_box`) done (see "Stage 6: state, third round"); the shared column below boxes at a local lifetime (example `get_set_box`) and the `Uniq`-mode D3 (b) absorb at `pctx_cpos` (`slice_absorb_dep_box.v`, example `get_inner`) done (see "Stage 6: state, fourth round"); the `Owned`-mode D3 (b) absorb at `pctx_cpos` (example `get_inner2`), the column freeze at `pctx_cpos` (example `pick_box`), b3 (example `replace_box`, no new rule) and §3.4 (examples `incr2`, `get2`, no new rule) done (see "Stage 6: state, fifth round"); stage 6 done except the optional tail/`AsSliceLty` forms of the `pctx_cpos` unblock; the other items listed there open |
 | 7 | enums in elements (`SumAnyLty`) | begun: the enum column lift and fold (`type_vplace_slice_ofty_sumany_at_instr`, `type_vplace_slice_sumany_fold_at_instr`, no tree change) and the absorb at a `SumAnyLty` component (`type_vplace_slice_absorb_sumany_instr`, E6 (a), E7) done (see "Stage 7: state, first round"); the example `get_some` (e1/h shapes), `lty_blk_plain` at `SumAnyLty` (a pure weakening of `tctx_drop_vplace_uniq`), the column freeze at a component (`type_vplace_slice_freeze_sumany_instr`), the example `pick_some` (j3, one signature) and e3 as a comment done (clean `vos` + `vok`; see "Stage 7: state, second round"); the column unblock through `SumAnyLty` (`unblock_tctx_vplace_slice_col_sumany`) and its example `bump_some` done (see "Stage 7: state, third round"); the share-absorb at a component (`type_vplace_slice_share_absorb_sumany_instr`, example `read_some`) done (see "fourth round"); the unblock of a shared payload column at a local lifetime (`cunblk_sumany`, example `get_set_some`) done (see "fifth round") |
-| 8 | `&mut` in elements (`Uniq`-mode phantom) | begun: the focus-form accesses through an element's `&mut` need no new rule (examples `incr_ref`, `bump_other` = m3); the column unfold of `UniqLty` needed one receipt batch per element ("Stage 8: state, first round"); orchestrator decision (a'), refined to (a'') (plain unique-borrow nodes in columns, see "Stage 8: state, second round"); the column flag of the interpretation and the plain nodes in `ltype.v`, dormant (the elements of slices at `col = false`), `col`-generalized lemmas, clean `vos` + `vok` (see "Stage 8: state, third round"); next: the elements at `col = true`, then the column unfold of `UniqLty` |
-| 9 | unions in elements | begun: the transient field access u3 in the focus form needs no new rule (example `set_b_at`); the column unfolds and the absorb through a union field (u1) not started (see "Stage 9: state, first round") |
+| 8 | `&mut` in elements (`Uniq`-mode phantom) | begun: the focus-form accesses through an element's `&mut` need no new rule (examples `incr_ref`, `bump_other` = m3); the column unfold of `UniqLty` needed one receipt batch per element ("Stage 8: state, first round"); orchestrator decision (a'), refined to (a'') (plain unique-borrow nodes in columns, see "Stage 8: state, second round"); the column flag of the interpretation and the plain nodes in `ltype.v`, dormant (the elements of slices at `col = false`), `col`-generalized lemmas, clean `vos` + `vok` (see "Stage 8: state, third round"); closed in the focus form; the column form is a follow-up |
+| 9 | unions in elements | begun: the transient field access u3 in the focus form needs no new rule (example `set_b_at`); the column unfolds and the absorb through a union field (u1) not started (see "Stage 9: state, first round"); closed in the focus form; the rest is a follow-up |
+| closing | merge of `origin/main`, clean build, axioms, closure check, printed-change list | done (see "Closing") |
+
+## Closing (2026-12-29)
+
+**Merge of `origin/main`:** nothing to merge (`origin/main` is still the branch point d7f05d15).
+
+**Checks:** `make clean`, then `make -j16 vos`, `make -j16 vok` and `make -j16` (the `.vo`
+files): no errors, no "Solve Obligations tactic returned error"; no `Admitted`/`admit` in the
+sources. `make interface-axioms`: the axioms are `functional_extensionality_dep`,
+`Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic` (353 checked theorems).
+`tools/interface/closure_check.py`: 0 missing, after the new manifest entries `index_ptr`,
+`HForall`, `pctx_vfat`, `pctx_hmode`, `pctx_ne`, `pctx_nmm`, `pctx_vne`, `pctx_vnmm`,
+`place_rfn_den` (existing definitions, now printed; `index_ptr` is new). `ltype_obownb` is printed
+in full (`Notation ltype_obownb := (ltype_obowncb false).`), next to the header of
+`ltype_obowncb` (the flag `col` first). The helper scripts named in this handover (`allerr.py`,
+`cgk-raw`, `addcase.py`, `cbnfix.py`, `genlemma.py`, `ins.py`) are kept outside the repository.
+
+### Printed changes against `origin/main` (d7f05d15), final classification
+
+From the item-by-item diff of `design_docs/interface.md` (`origin/main` and this branch): 69 new
+items, 0 removed items, 125 changed items. Nothing needs approval.
+
+| items | change | class |
+|---|---|---|
+| `SliceLty` (constructor of `lty`) | argument `lt: lty 𝔄` instead of `ty: type 𝔄` | approved (D1 (a)) |
+| `type_shrblk_fold_array_instr`, `type_shrblk_unfold_array_instr`, `type_uniq_slice_to_vplace_instr`, `type_vplace_slice_to_uniq_instr`, `type_vplace_ofty_to_slice_instr`, `type_vplace_slice_to_ofty_instr`, `tctx_own_slice_to_oplace`, `tctx_oplace_slice_to_own`, `tctx_oplace_own_slice_unfold`, `tctx_oplace_own_slice_fold`, `tctx_oplace_ofty_to_slice`, `tctx_oplace_slice_to_ofty`, `tctx_oplace_tstruct_tail_to_slice`, `tctx_oplace_tstruct_slice_to_tail`, `type_tstruct_tail_to_slice_instr`, `type_tstruct_slice_to_tail_instr`, `tctx_vplace_shr_split_path`/`_const`/`_end`, `tctx_vplace_shr_join_path`/`_const`/`_end`, `tctx_vplace_shr_subslice_to_array`, `tctx_vplace_shr_array_to_subslice`, `tctx_vplace_shr_slice_to_ofty`, `tctx_vplace_shr_ofty_to_slice`, `type_unfold_vplace_asslice_instr`, `type_fold_vplace_asslice_instr`, `type_vplace_asslice_split_path_instr`, `type_vplace_asslice_subslice_to_asarray_instr`, `type_vplace_asslice_asarray_to_subslice_instr`, `type_vplace_slice_split_path_instr`, `type_vplace_slice_split_end_instr`, `lty_resolve_slice`, `proj_ctx`, `Kidx`, `Ksub` | `SliceLty ty` restated as `SliceLty (OfTy ty)`, nothing else (in `type_tstruct_tail_to_slice_instr` the premise `pat_blk_lfts (lty_pat …) = []` computes to the same at `PatStruct [PatLeaf]`); the existing split/join rules kept as instances at `OfTy` | approved (D1 (a), D10) |
+| `lty_fold`, `lty_pat`, `lty_rfn` (`SliceLty` case), `lty_feq`, `lty_ufeq`, `lty_vin`, `lty_uok`, `lty_uniq_bor_ok`, `lty_rlft`, `lty_nouq`, `lty_sbl`, `lty_no_opened`, `lty_scnt`, `lty_shr_bor_ok`, `lty_blk_plain` (`SliceLty` case) | the `SliceLty` case generalized as the `ArrayLty` case without the length; at `SliceLty (OfTy ty)` the same values as before (`lty_shr_bor_ok`, `lty_blk_plain`: the old case is the `OfTy` case) | approved (D1 (a)) |
+| `lty_wfg` (`SliceLty` case) | `Sized 𝔄'` kept, with `lty_wfg` of the element and `lty_colok false lt'` | approved (D1 (a), E§2.1); `Sized`: existing, Rust requires `T: Sized` for `[T]` (Sized auto-approval) |
+| `lty_shrinb`, `lty_mfreeb` (`SliceLty` case) | `lty_ofty lt'` (`true` at `OfTy`, as before) | approved (D1 (a), D7 (a); E9) |
+| `lty_num_receipts` | new cases `SliceLty lt => lty_ncol lt e mm`, `SliceAtLty` | approved (E7 (a), D6 (a)) |
+| `lty_rfn` (`UniqBlocked` case) | `blk_rfn x ζm q` instead of `PlaceGhost x (blk_lookup ζm q)`: a default at paths without an entry, the current value only at `syn_pindep` types | approved (D3 (a); user decision of 2026-12-27, D3 (b) for prophecy-dependent leaves) |
+| `place_expr` (`PEIndex`), `pe_kind`, `pe_place_a`, `pe_place_p`, `pctx_place` (`PSliceAt` case), `lty_wknode` (`SliceAtLty` case: `wp_meta s = true`) | the index place with its bounds check (`index_ptr`) | approved (user decision (b) of 2026-12-27, PEIndex bounds check; D5 (a)) |
+| `pctx` (`PSliceAt`), `lty` (`SliceAtLty`), and their cases in `pctx_plug`, `pctx_get`, `pctx_set`, `pctx_reset`, `pctx_app`, `pctx_in`, `pctx_path`, `pctx_thin_ptr`, `pctx_hole_offset`, `pctx_bset`, `pctx_bget`, `pctx_meq`, `pctx_feq`, `pctx_retype`, `pctx_root`, `pctx_sstep`, `pctx_stail`, `pctx_sbox`, `pctx_lown`, `pctx_pclosed`, `pctx_in_region`, `pctx_fopen`, `pctx_blft`, `pctx_slft`, `pctx_lft'`, `pctx_rleaf`, `pctx_hnsl`, `pctx_no_sum`, `pctx_no_shr`, `pctx_no_res`, `pctx_owned`, `pctx_xseen` (both), `pctx_vsleaf`, `pctx_sleaf`, `pctx_hfat`, `pctx_hinv`, `pctx_ltail`, `pctx_gmovable`, `pctx_nbin`, `pctx_dlev`, `pctx_swf`, `pctx_uexcl`, `pctx_ulfts`, `pctx_vlft`, `pctx_hasptr`, `pctx_gpos`, `pctx_mode`, `pctx_uend`, `pctx_gopen`, `pctx_gukpos`, `lty_sshape`, `lty_sshapeb`, `lty_snode`, `lty_rsshape`, `lty_is_cpd`, `lty_uknode`, `lty_wfg`, `lty_uok`, `lty_uniq_bor_ok`, `lty_vin`, `lty_feq`, `lty_ufeq`, `lty_fold`, `lty_pat`, `lty_rfn`, `lty_otoks`, `lty_nouq`, `lty_sbl`, `lty_no_opened`, `lty_blk_plain`, `lty_excl` (the focused element's bytes at its offset), `lty_mfreeb` (`false`) | cases of the new constructors `PSliceAt`, `SliceAtLty` | new items (D5 (a), E§1.2; `lty_excl`: orchestrator decision (a) of 2026-12-27) |
+| `lty_blk_plain` (`SumAnyLty` case, was `False`) | a premise of `tctx_drop_vplace_uniq` only | pure weakening |
+| `lty_cunblk` (new constructors `cunblk_sumany`, `scunblk_slice`) | `lty_cunblk` is a premise only (`unblock_tctx_vplace_comp`, `unblock_tctx_vplace_slice_comp`) | pure weakening |
+| `ltype_obownb` | was the header of a `with` of the interpretation; now `Notation ltype_obownb := (ltype_obowncb false)`, with the new declaration `ltype_obowncb` (the flag `col` first); every printed statement keeps its text and meaning | internal-declaration header change (orchestrator, 2026-12-29) |
+| the new rules: element-wise conversions (`tctx_unfold_oplace_slice_struct(_at)`, `type_vplace_slice_unfold_struct(_at)_instr`, `type_vplace_slice_fold_struct_instr`, `type_vplace_asslice_unfold_struct(_at)_instr`, `type_vplace_asslice_fold_struct_instr`, `type_vplace_slice_unfold_own_at_instr`, `type_vplace_slice_fold_own_at_instr`), general split/join and slice→array of any elements (`type_vplace_slice_split_path_elem_instr`, `type_vplace_slice_subslice_to_array_elem_instr`, `type_vplace_asslice_split_path_elem_instr`, `type_vplace_asslice_subslice_to_array_elem_instr`), focus/unfocus (`type_vplace_slice_focus_path_instr`, `type_vplace_slice_unfocus_instr`, `type_vplace_asslice_focus_path_instr`, the `_blk` forms `type_vplace_slice_focus_blk_path_instr`, `type_vplace_slice_unfocus_blk_instr`), absorbs (`type_vplace_slice_absorb_instr`, `type_vplace_asslice_absorb_instr`, `type_vplace_slice_absorb_dep_instr`, `type_vplace_slice_absorb_dep_own_instr`, `type_vplace_slice_absorb_sumany_instr`, `type_vplace_slice_share_absorb_instr`, `type_vplace_slice_share_absorb_sumany_instr`), freezes (`type_vplace_slice_freeze_instr`, `type_vplace_slice_freeze_sumany_instr`), column unblocks (`unblock_tctx_vplace_slice_col`, `_col_own`, `_col_tail`, `_col_cpos`, `_col_cpos_own`, `_col_sumany`, `unblock_tctx_vplace_asslice_col`, `unblock_tctx_vplace_slice_comp`), split/join/slice→array with blocked columns (`type_vplace_slice_split_blk_path_instr`, `type_vplace_slice_join_blk_path_instr`, `type_vplace_slice_subslice_to_array_blk_instr`, `type_vplace_asslice_split_blk_path_instr`), the enum lift/fold (`type_vplace_slice_ofty_sumany_at_instr`, `type_vplace_slice_sumany_fold_at_instr`), each heading with its `also …` siblings; their `skips` for the receipts | new items (M§3.4, E§3–7; the `skips` of the split, slice→array and focus rules: user decision (a) of 2026-12-27) |
+| new printed definitions: `lty_colok`, `lty_has_ublk`, `lty_ncol`, `pctx_fields`, `pctx_cpos`, `sumany_col_wset`, `blk_lookup_opt`, `syn_pindep`, `blk_rfn`, `col_path`, `blk_col_filter`, `col_entries`, `col_entries_from`, `pctx_box_tail`, `vplace_col_finb`, `blk_split_rel`, `index_ptr`, `ltype_obowncb` | definitions of the new rules (D3 (a)/(b), D4, D6 (a), E1, E2, E6, E7, PEIndex (b)) | new items |
+| existing definitions now printed (closure): `HForall`, `place_rfn_den`, `pctx_cfat`, `pctx_vfat`, `pctx_hmode`, `pctx_ne`, `pctx_nmm`, `pctx_vne`, `pctx_vnmm` | printed for the closure of the report (with their `PSliceAt` cases) | new items |
+| examples | new | new items |
+
+### Follow-up (not done on this branch; one follow-up item)
+
+1. **Stage 8, the column form of `&mut` elements** (m1, m2, k: `let x = &mut *a[i].0; a[j].1 +=
+   1; *x += 1;` for `a: &mut [(&mut u64, u64)]`). Today only the focus form is typable (examples
+   `incr_ref`, `bump_other`). Steps (see "Stage 8: state, first/second/third round"): set `col =
+   true` at the six element positions of `ltype_own_cogcp` / `ltype_obowncb` and at the other
+   elements of the `PSliceAt` step of `pctx_obgownb`; `col`-generalize the element lemmas of the
+   slice files (likely through a `col` parameter of `pctx_obgownb` and `col`-generalized
+   `ltype_obown_gplug_open`/`_close`); then the column unfold/fold of `UniqLty` (plain nodes,
+   reserving the outer borrow on every element's variable), the focus minting the receipts of the
+   focused copy's unique-borrow nodes (or the premise `lty_couniq lte = false` on the existing
+   focus / slice→array / split rules, orchestrator preference: extra `skips` without a new
+   premise), the absorb of a real lender, the column unblock. A first attempt at `col = true`
+   elements is kept outside the repository: a patch against `ee8719ed` that sets `col = true` at
+   the element positions, with `lty_colok` temporarily excluding `UniqLty`; it reaches the files
+   listed in "Where the attempt at `col = true` elements stopped" and shows the downstream sites.
+   Limitations recorded there (prophecy-dependent or compound referents of the elements' `&mut`
+   need normal nodes) stay open.
+2. **Stage 9, the rest** (see "Stage 9: state, first round"): the field-focused and exact-mask
+   column unfolds of unions (d8 §6.1), the absorb through a union field (u1: `let p = &mut
+   a[i].0.x; a[j].1 += 1; *p += 1;`), `lty_excl (AsSliceLty n ty (SliceLty lt))` = `slty_excl n
+   lt` (M§4.4, E§6.4), the over-approximation of `lty_excl (SumAnyLty _ _)` if enum fields
+   inside union fields of elements are needed (stage 0, point 17); example r6.
+3. **Stage 4 leftovers** (see "Stage 4: state, nineteenth/twentieth round"): the freeze of a
+   column of prophecy-dependent leaves (D3 (b) form; meanwhile such joins use P3 signatures);
+   arrays that are struct fields (`&mut s.a[i].0`; the backend fact `pctx_xseen K = false → bk =
+   []` and the weaker premises); the `Owned`-mode column unblock at the slice place of an array
+   (`Box<[T; n]>`); the column unblock at a split part in `Owned` mode below a unique borrow
+   without a box (avoidable by joining first).
+4. **Stage 5 leftovers** (see "Stage 5: state, first round"): the non-`Copy` shared column (plans
+   (i)/(ii)); an `Owned`-mode compound unblock of a shared column at a slice-typed hole
+   (`Box<[T]>`); an example of a split/sub-slice of a slice with a shared column.
+5. **Stage 6 leftovers:** the tail/`AsSliceLty` forms of the `pctx_cpos` unblock, if a program
+   needs them.
+6. **Stage 7 leftover:** the `Owned`-mode form of `unblock_tctx_vplace_slice_col_sumany`, if a
+   `Box<[(Option<…>, …)]>` program needs it.
+7. **Stage 2 leftover:** the split-part version of the element-wise rules (optional).
 
 ## Stage 0: re-check against d7f05d15
 
@@ -522,7 +606,7 @@ On `slice-unfold-wip` only (`slice-unfold` is at the end of stage 2):
   `lty_rok_rfn`, `lty_rok_plug` and the four node inductions (`ltype_bown_obs_gen`,
   `_dep_gen`, `_pin_gen`, `_len_gen`: the `SliceLty` case with `destruct (decide (j = k))`,
   `IHX o` at the focused element and `IHS true` at the others).
-- Helper for the stage-3 checks: `~/vb-scratch/dt/allerr.py` misses errors whose message spans
+- Helper for the stage-3 checks: `allerr.py` misses errors whose message spans
   two lines (the `awk` filter of `cgk`); an unfiltered copy (the `coqc` call without the `awk`)
   finds them all.
 - `place_expr.v` (all proofs pass): `PEIndex px sz p` (last constructor), MiniRust's `Index`
@@ -554,9 +638,9 @@ On `slice-unfold-wip` only (`slice-unfold` is at the end of stage 2):
   (not iota-reduced), so `iFrame` then fails: `destruct (decide (k = k)) as [_|]; [|done]`
   instead; `lia` may see `length x` at `~~(sliceₛ 𝔄)` and at `list (~~𝔄)` as two atoms (use
   `exact`/`Nat.nlt_ge`).
-- Tooling: `~/vb-scratch/cgk-raw` is `cgk` without the `awk` filter; `allerr.py` uses it (set
+- Tooling: `cgk-raw` is `cgk` without the `awk` filter; `allerr.py` uses it (set
   `ALLERR_FILTERED=1` for the old behaviour), ignores the errors after the last line of the file,
-  and prints the whole message of an error (shortened in the middle); `~/vb-scratch/su/addcase.py
+  and prints the whole message of an error (shortened in the middle); `addcase.py
   FILE LEMMA CASEFILE` inserts a proof case before the `Qed.` of a lemma.
 
 - `pctx_retype.v`, `pctx_acc.v` (all proofs pass on /tmp copies): `pctx_acc.v` has the
@@ -707,9 +791,9 @@ statement changes; no program is excluded.
   lemmas are ready (`ltype_obowncb_col`: `col = false ⊢ col = true` for every place type,
   `col = true ⊢ col = false` at `lty_couniq lt = false`; `ltype_obowncb_col_eq`,
   `ltype_own_cogcp_col(_eq)`, `ltype_obowncb_colok_in`, lty_wf.v). A first attempt at `col = true`
-  elements (with `lty_colok` temporarily excluding `UniqLty`) is kept outside the repository as
-  `~/vb-scratch/s8/col-true-wiring-attempt.patch` (against `ee8719ed`): it shows the downstream
-  sites (the 18 files of the second round, then the element lemmas above).
+  elements (with `lty_colok` temporarily excluding `UniqLty`) is kept outside the repository as a
+  patch against `ee8719ed` (the "col-true wiring attempt"; see "Follow-up" under "Closing"): it
+  shows the downstream sites (the 18 files of the second round, then the element lemmas above).
 - The `@decl ltype_obownb` header (now naming the notation for `ltype_obowncb false`): fine as an
   internal-declaration change; the manifest must print something sensible and self-contained
   (`ltype_obowncb` with the flag `col`), and it is listed in the closing classification.
@@ -843,8 +927,8 @@ started):**
   `owned_bytes_unblock`, `slice_bytes_unblock`, `fat_bytes_unblock` (`∀ col`), and
   `ltype_owned_bytes_unblock_gen` with the plain case.
 - All files: the names in `cbn [...]` lists renamed (`ltype_own_cogcp`, `ltype_obowncb`;
-  notations are not accepted there), script `~/vb-scratch/s8/cbnfix.py`.
-- Helper for the other files: `~/vb-scratch/s8/genlemma.py FILE LEMMA` (generalizes a lemma's
+  notations are not accepted there), script `cbnfix.py`.
+- Helper for the other files: `genlemma.py FILE LEMMA` (generalizes a lemma's
   statement and its `revert`/`intros` over `col`); then the `UniqLty` case: `destruct col;
   [apply bi.or_mono|]` and the plain node separately (see `ltype_bown_owned_depth_mono`).
 - Printed: `@decl ltype_obownb` (manifest) now names a notation; the declaration to print is
@@ -2831,7 +2915,7 @@ see below). `view_discr.v`, `place_read.v`, `place_res_case.v`, `place_share.v`,
 `place_share_comp.v`: statements only (`place_read.v` line 1491 already names the hole's segments
 `segsh`, to be introduced from `view_pctx_acc`); proofs not checked. Next: the proofs of
 `place_res_ops.v` (first `uvchild_view_depth_mono` and the small lemmas, then
-`view_pctx_acc_gen`), then `make -k -j16 vok` to list the rest. Helper: `~/vb-scratch/su/ins.py
+`view_pctx_acc_gen`), then `make -k -j16 vok` to list the rest. Helper: `ins.py
 FILE NAME NARGS [ARG [LO HI]]` (insert `ARG` after the `NARGS`-th argument of `NAME`;
 under zsh pass `LO HI` as two words) was used for the mechanical insertions.
 
