@@ -18,7 +18,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | done (clean `vos` + `vok`; see "PEIndex: bounds check", "Done") |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | begun: the design obstacle of the share-absorb found and resolved for `Copy` leaf types (see "Stage 5: state, first round"); the framework `vplace_conv_genmWIP`, the share-absorb (`slice_share_place.v`), `scunblk_slice` with `unblock_tctx_vplace_slice_comp`, the examples `f` and `get_set` done (see "Stage 5: state, first round", "second round"); the non-`Copy` shared column a follow-up (orchestrator decision 2026-12-29); the split/slice→array of slices with shared columns: the `_blk` rules of stage 4 count their receipts (`lty_ncol` includes `shr_num_receipts`), not yet tried in an example |
 | 6 | boxes in elements | begun: `pctx_cpos` (column positions below boxes), the absorb at `pctx_cpos`, the column box unfold/fold (`slice_box_place.v`), examples `get_incr_box`, `get_incr_box2` (b1) done (clean `vos` + `vok`; see "Stage 6: state, first round"); the column unblock through boxes at the whole referent of a unique borrow (`unblock_tctx_vplace_slice_col_cpos`, example `set_box`) done (see "Stage 6: state, second round"); the same in `Owned` mode (`unblock_tctx_vplace_slice_col_cpos_own`, example `set_box2`), the b1b example `get_whole_box` and the share-absorb at `pctx_cpos` (example `read_box`) done (see "Stage 6: state, third round"); the shared column below boxes at a local lifetime (example `get_set_box`) and the `Uniq`-mode D3 (b) absorb at `pctx_cpos` (`slice_absorb_dep_box.v`, example `get_inner`) done (see "Stage 6: state, fourth round"); the `Owned`-mode D3 (b) absorb at `pctx_cpos` (example `get_inner2`), the column freeze at `pctx_cpos` (example `pick_box`), b3 (example `replace_box`, no new rule) and §3.4 (examples `incr2`, `get2`, no new rule) done (see "Stage 6: state, fifth round"); stage 6 done except the optional tail/`AsSliceLty` forms of the `pctx_cpos` unblock; the other items listed there open |
-| 7 | enums in elements (`SumAnyLty`) | begun: the enum column lift and fold (`type_vplace_slice_ofty_sumany_at_instr`, `type_vplace_slice_sumany_fold_at_instr`, no tree change) and the absorb at a `SumAnyLty` component (`type_vplace_slice_absorb_sumany_instr`, E6 (a), E7) done (see "Stage 7: state, first round"); the example `get_some` (e1/h shapes), `lty_blk_plain` at `SumAnyLty` (a pure weakening of `tctx_drop_vplace_uniq`), the column freeze at a component (`type_vplace_slice_freeze_sumany_instr`), the example `pick_some` (j3, one signature) and e3 as a comment done (clean `vos` + `vok`; see "Stage 7: state, second round"); the column unblock through `SumAnyLty` and the share forms open |
+| 7 | enums in elements (`SumAnyLty`) | begun: the enum column lift and fold (`type_vplace_slice_ofty_sumany_at_instr`, `type_vplace_slice_sumany_fold_at_instr`, no tree change) and the absorb at a `SumAnyLty` component (`type_vplace_slice_absorb_sumany_instr`, E6 (a), E7) done (see "Stage 7: state, first round"); the example `get_some` (e1/h shapes), `lty_blk_plain` at `SumAnyLty` (a pure weakening of `tctx_drop_vplace_uniq`), the column freeze at a component (`type_vplace_slice_freeze_sumany_instr`), the example `pick_some` (j3, one signature) and e3 as a comment done (clean `vos` + `vok`; see "Stage 7: state, second round"); the column unblock through `SumAnyLty` (`unblock_tctx_vplace_slice_col_sumany`) done (see "Stage 7: state, third round"); its example and the share forms open |
 | 8 | `&mut` in elements (`Uniq`-mode phantom) | not started |
 | 9 | unions in elements | not started |
 
@@ -191,6 +191,7 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `type_vplace_slice_absorb_sumany_instr` (and `ghost_*`) | new rule: the absorb at a `SumAnyLty` component (E6 (a), E7) | new item (stage 7) |
 | `lty_blk_plain` (printed) | new case `SumAnyLty _ lts => foldr and True (hcmap (λ _ lt, lty_blk_plain lt) lts)` (was `False`); occurs only as a premise of `tctx_drop_vplace_uniq` | pure weakening (orchestrator check, 2026-12-29; see "Stage 7: state, second round") |
 | `ghost_vplace_slice_freeze_sumany`, `type_vplace_slice_freeze_sumany_instr` | new rule: the column freeze at a component of an enum at any variant | new item (stage 7) |
+| `unblock_tctx_vplace_slice_col_sumany`, `sumany_col_wset` | new rule: the column unblock through an enum at any variant (see "Stage 7: state, third round"); new printed definition | new items (stage 7) |
 | examples | new | new items |
 
 ## Stage 1: state
@@ -678,6 +679,48 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 7: state, third round (2026-12-29): the column unblock through `SumAnyLty`
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
+- `slice_unblock_box.v`: the internal column positions through sums at one variant,
+  `pctx_cposs` (as `pctx_cpos`, and `PSum` steps), `pctx_cpos_cposs`; the facts `pctx_cposs_noref`,
+  `_uexcl`, `_swf_c`, `_frame_bk`, `_frame_xh` (the `pctx_cpos` versions are now their
+  corollaries), `elem_col_unblock_cposs_gen` (the element lemma of the unblock at a `pctx_cposs`
+  position; `elem_col_unblock_cpos_gen` its corollary, same statement) and `obown_plug_cposs_gho`
+  (`obown_plug_cpos_gho` its corollary).
+- `slice_enum_unblock.v` (new, after `slice_enum_place.v`):
+  - `sumany_col_wset EL Ke tyl j Kc y z` (new printed definition): the value of an element after
+    the unblock, at variant `j` and `z = Some z'` the `pctx_wset` through the payload
+    (`pctx_app Ke (PSum EL tyl j a Kc)`, `a` the payload of `y`), otherwise `y`;
+  - one element: `obown_sumany_at` (an element at variant `j` as the plug of the component's
+    hole at `Ke`, `PSum j`, `Kc`, by `sumany_sum_obown` through `obown_plug_cpos_wand`),
+    `sumany_col_wset_some`, `elem_col_unblock_sumany` (at variant `j`
+    `elem_col_unblock_cposs_gen` at the composite context, back by `obown_sumany_at`; at another
+    variant unchanged; the equalizer of an element is between options, `None` at another
+    variant);
+  - the list and the node (`elems_col_unblock_sumany`, `slice_col_unblock_bown_sumany`), the ghost
+    ownership of the unblocked leaves of the elements at variant `j`
+    (`elems_sumany_gho`, `slice_sumany_gho_split`: a list `omap id zs`), the receipts
+    (`lty_ncol_unblock_sumany`), the well-formedness (`lty_wfg_sumany_unblock`,
+    `lty_colok_sumany_unblock` through `lty_colok_sumany_set`), the reservations
+    (`prfn_rsv_unblock_sumany`), the patterns;
+  - the rule (new item) `unblock_tctx_vplace_slice_col_sumany`: at the whole referent of a unique
+    borrow, `SliceLty (pctx_plug Ke (SumAnyLty EL lts'))` to `SliceLty (pctx_plug Ke (SumAnyLty EL
+    lts))` with `lts +!! j = pctx_plug Kc (OfTy ty)`, `lts' = hlist_set lts j (pctx_plug Kc
+    (UniqBlocked ty κ))`, `pctx_cpos Ke`, `pctx_cpos Kc`; relation `∃ zs: list (option (~~𝔇 *
+    list fbyte)), length zs = length (pctx_get K x.1) ∧ x'.1 = pctx_set K x.1 (zip_with
+    (sumany_col_wset EL Ke (sumany_tyl lts) j Kc) (pctx_get K x.1) zs) ∧ ∀ i y a, … psum_proj j
+    (pctx_get Ke y) = Some a → ∃ z, zs !! i = Some (Some z) ∧ vπ z.1 π = place_rfn_den (blk_rfn
+    (pctx_get Kc a) x.2 (pctx_path Kc (false :: pctx_path Ke (fcode i ++ pctx_vpath K)))) π`. The
+    share of the unblocked leaves (for the observation) is over `omap id zs`; the prophecy
+    equalizers are between `option` values (`proph_eqzs_use_guarded_i`).
+- Manifest: `@check unblock_tctx_vplace_slice_col_sumany`, `@print sumany_col_wset`.
+
+**Decided (internal):** the composite context `Ke`, `PSum j`, `Kc` is used inside the proofs only
+(`pctx_cposs` admits `PSum`; `pctx_cpos`, printed, does not); the printed relation names it only
+through `sumany_col_wset`, with the payload `a` as the default value of the `PSum` step and
+`sumany_tyl lts` as its types (neither matters at variant `j`).
 
 ### Stage 7: state, second round (2026-12-29): `get_some`, `lty_blk_plain` at `SumAnyLty`, the column freeze at a component
 
