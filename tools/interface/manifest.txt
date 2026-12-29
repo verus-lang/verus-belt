@@ -2098,8 +2098,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 @print lty_otoks -- The keys of the opened nodes of `lt` at the pattern `p`, with the lifetimes they keep alive: the pattern is followed as by the interpretation in `Owned` …
 @print lty_pshape -- The parts of a split slice (`ltype_own_ogcp`): slice place types or leaf parts (refined by their current values, `prfn_list`), an unblocked leaf, or a …
 @print lty_uniq_bor_ok -- the place type admits a unique borrow at its leaves (by the kind of the position)
-@decl ltype_obowncb -- The byte-indexed interpretation in `Owned` mode (`typing/ltype.v`), at the flag `col` (unique borrow nodes may be plain nodes at `col = true`; every node of the current rules is at `col = false`): the nodes of `cpd_own` are at it at `col = false`
-@print ltype_obownb -- The byte-indexed interpretation in `Owned` mode at `col = false`, the flag of every node of the current rules
+@decl ltype_obownb -- The byte-indexed interpretation in `Owned` mode (`typing/ltype.v`): the nodes of `cpd_own` are at it
 @print bkend -- the ghost names of the byte back-end of a place (`typing/bytes_backend.v`)
 @print btree -- the byte state of a region (up to the next pointer): its bytes and the marks of its reserved leaves
 @print oplaceₛ -- The value of a place element rooted at an owned location: a box value (whose bytes are those of when the box was unfolded, `design_docs/box-bytes.md`, §4.1) …

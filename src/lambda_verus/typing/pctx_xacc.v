@@ -356,7 +356,7 @@ Section xconv.
     have IH' : ∀ j lt, lts +!! j = Some lt → lty_xr_stmt lt ∧ lty_forget lt.
     { intros j lt Hj. split; [|by apply (proj1 (lty_forget_union _ _ _) Hf j lt Hj)].
       have := HForall_hlookup _ _ j IH. rewrite Hj. by intros H; apply H. }
-    cbn [ltype_obowncb]. rewrite /union_cnode. destruct r as [?|[rc rs]]; [done|].
+    cbn [ltype_obownb]. rewrite /union_cnode. destruct r as [?|[rc rs]]; [done|].
     change (hmap (G:=λ 𝔅, option (ucfun 𝔅)) (λ _ ol, match ol with
       | Some lt => Some (λ bk', ltype_obownb bk' o false false false lt m) | None => None end) lts)
       with (ults_bcs o false m lts).
@@ -416,17 +416,17 @@ Section xconv.
       using lty_ind'; try (by apply HU);
       iIntros (E bk o iv m p r tπ d g tid l HE Hf Hp) "#BK H"; try done.
     - (* OfTy *)
-      cbn [ltype_obowncb]. iModIntro. by iApply bleaf_leaf_xr.
+      cbn [ltype_obownb]. iModIntro. by iApply bleaf_leaf_xr.
     - (* UniqLty *)
-      cbn [ltype_obowncb]. destruct r as [?|[[l' r'] ξi]]; [done|].
+      cbn [ltype_obownb]. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as (tπ') "(C & H)". iModIntro. iApply ptr_xr; [by rewrite syn_bsize_uniq_bor|]. iFrame "C".
       iIntros (bk') "C". iExists tπ'. iFrame.
     - (* OwnPtrLty *)
-      cbn [ltype_obowncb]. destruct r as [?|[[l' bs] r']]; [done|].
+      cbn [ltype_obownb]. destruct r as [?|[[l' bs] r']]; [done|].
       iDestruct "H" as (tπ') "(C & H)". iModIntro. iApply ptr_xr; [by rewrite syn_bsize_box|]. iFrame "C".
       iIntros (bk') "C". iExists tπ'. iFrame.
     - (* GStructLty *)
-      apply lty_forget_struct in Hf as [-> Hf]. cbn [ltype_obowncb].
+      apply lty_forget_struct in Hf as [-> Hf]. cbn [ltype_obownb].
       destruct r as [?|rs]; [done|]. iDestruct "H" as (tπs bs Htπ) "[N Pad]".
       rewrite (hmap_lastb_const (λ _ lt, ltype_obownb bk o false false iv lt m)).
       iMod (fields_xr with "BK N") as (fbss Hfbss) "[Bs W]";
@@ -440,7 +440,7 @@ Section xconv.
       rewrite (hmap_lastb_const (λ _ lt, ltype_obownb bk' o false false iv lt m)). iFrame "N".
       rewrite struct_vpad_atb_eq. by iFrame.
     - (* SumLty *)
-      destruct Hf as [_ Hf]. cbn [ltype_obowncb]. destruct r as [?|s]; [done|].
+      destruct Hf as [_ Hf]. cbn [ltype_obownb]. destruct r as [?|s]; [done|].
       rewrite /sum_bnodeb. destruct (psum_proj i s) as [r'|] eqn:Hs; [|done].
       iDestruct "H" as (b1 b2 tπ' Htπ) "[R C]".
       iMod (IH with "BK C") as (fp Hfp) "[P W]"; [done|done|by apply pat_tok_sum|].
@@ -449,23 +449,23 @@ Section xconv.
       iIntros (bk') "#BK' B". iDestruct ("W'" with "B") as "[R P]".
       iMod ("W" with "BK' P") as "C". iModIntro. iExists b1, b2, tπ'. by iFrame.
     - (* ShrLty *)
-      cbn [ltype_obowncb]. iDestruct "H" as "[H %Hv]". iModIntro.
+      cbn [ltype_obownb]. iDestruct "H" as "[H %Hv]". iModIntro.
       iDestruct (bleaf_leaf_xr E with "H") as "H"; [done|].
       iApply (bk_xr_mono with "[] H"). iIntros (bk') "H !>". by iFrame.
     - (* OfRes *)
-      cbn [ltype_obowncb]. iModIntro. by iApply res_xr.
+      cbn [ltype_obownb]. iModIntro. by iApply res_xr.
     - (* ResUniqLty *)
-      cbn [ltype_obowncb]. rewrite /res_bnodeb. destruct r as [?|[[l' r'] ξi]]; [done|].
+      cbn [ltype_obownb]. rewrite /res_bnodeb. destruct r as [?|[[l' r'] ξi]]; [done|].
       iDestruct "H" as "(C & H)". iModIntro. iApply ptr_xr; [by rewrite ?syn_bsize_uniq_bor ?syn_bsize_box|]. iFrame "C".
       iIntros (bk') "C". iFrame.
     - (* Moved *)
-      cbn [ltype_obowncb]. iModIntro. by iApply moved_xr.
+      cbn [ltype_obownb]. iModIntro. by iApply moved_xr.
     - (* OpenedLty *)
-      cbn [ltype_obowncb]. rewrite /opened_bnode. destruct p as [| | | | | | |κo' κl' p']; try done.
+      cbn [ltype_obownb]. rewrite /opened_bnode. destruct p as [| | | | | | |κo' κl' p']; try done.
       iDestruct "H" as "[O H]". iMod (IHo with "BK H") as "H"; [done|done|done|]. iModIntro.
       iApply (bk_xr_mono with "[O] H"). iIntros (bk') "H !>". by iFrame.
     - (* SumAnyLty *)
-      have {}Hf := proj1 (lty_forget_sumany ELs ltss) Hf. cbn [ltype_obowncb]. rewrite /sum_any_bnodeb.
+      have {}Hf := proj1 (lty_forget_sumany ELs ltss) Hf. cbn [ltype_obownb]. rewrite /sum_any_bnodeb.
       destruct r as [?|s]; [done|]. destruct (to_xsum s) as [j r'].
       iDestruct "H" as (b1 b2 tπ' Htπ) "(R & C)". rewrite hmap_hlookup.
       iDestruct "C" as "[%Hot C]". destruct (Hf j) as [_ Hfj].
@@ -477,7 +477,7 @@ Section xconv.
       iMod ("W" with "BK' P") as "C". iModIntro. iExists b1, b2, tπ'. iFrame "R".
       iSplit; [done|]. rewrite hmap_hlookup. by iFrame.
     - (* MaybeMoved *)
-      cbn [ltype_obowncb]. iDestruct "H" as (b) "[T H]". iModIntro. destruct b.
+      cbn [ltype_obownb]. iDestruct "H" as (b) "[T H]". iModIntro. destruct b.
       + iDestruct (bleaf_leaf_xr E with "H") as "H"; [done|].
         iApply (bk_xr_mono with "[T] H"). iIntros (bk') "H !>". iExists true. by iFrame.
       + iDestruct (moved_xr E with "H") as "H".

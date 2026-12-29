@@ -74,7 +74,7 @@ Section slice_focus_place.
     ⌜True⌝ ∗ ltype_obownb bk false false false iv (SliceAtLty lt px lt) m
       (lty_pat (SliceAtLty lt px lt)) (lty_rfn (SliceAtLty lt px lt) ys ζm q) tπ d g tid l.
   Proof.
-    intros Hc [Hok Hk]. rewrite lty_rfn_sliceat_same. cbn [ltype_obowncb lty_pat lty_rfn].
+    intros Hc [Hok Hk]. rewrite lty_rfn_sliceat_same. cbn [ltype_obownb lty_pat lty_rfn].
     rewrite /slice_bnode /sliceat_bnode /elems_bnode /pat_nth /=.
     iIntros "(%tπs & %Ht & B) !>". iSplit; [done|]. rewrite length_imap. iSplit; [done|].
     iExists tπs. iSplit; [done|]. iApply (big_sepL2_mono with "B"). iIntros (j e tπ' _ _) "H".
@@ -88,7 +88,7 @@ Section slice_focus_place.
     ⌜True⌝ ∗ ltype_obownb bk false false false iv (SliceLty lt) m (lty_pat (SliceLty lt))
       (lty_rfn (SliceLty lt) ys ζm q) tπ d g tid l.
   Proof.
-    intros Hc. rewrite lty_rfn_sliceat_same. cbn [ltype_obowncb lty_pat lty_rfn].
+    intros Hc. rewrite lty_rfn_sliceat_same. cbn [ltype_obownb lty_pat lty_rfn].
     rewrite /slice_bnode /sliceat_bnode /elems_bnode /pat_nth /=.
     iIntros "(_ & %tπs & %Ht & B) !>". iSplit; [done|]. iExists tπs. iSplit; [done|].
     iApply (big_sepL2_mono with "B"). iIntros (j e tπ' _ _) "H".

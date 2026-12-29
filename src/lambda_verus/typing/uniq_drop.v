@@ -304,7 +304,7 @@ Section uniq_drop_borrow.
     set lK := pctx_vloc (GPOwn b n K) (lty_size (OfTy ty)) x₀.
     iDestruct (pctx_vbptrs_valid (GPOwn b n K) _ with "P") as %HlK; [apply sized|].
     have HlK' : ty_vvalid ty lK y by rewrite ty_vvalid_sized ty_bsize_eq.
-    iEval (cbn [hole_bown ltype_obowncb lty_pat lty_rfn]) in "H".
+    iEval (cbn [hole_bown ltype_obownb lty_pat lty_rfn]) in "H".
     iDestruct "H" as (bπ Ht y' fbs -> Hb) "[Pt1 Gho1]".
     (* The address of the hole. *)
     iApply wp_fupd. iApply (wp_wand with "[P G']").
@@ -342,7 +342,7 @@ Section uniq_drop_borrow.
     { by iApply proph_obs_true. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }
-    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obowncb lty_pat lty_rfn].
+    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obownb lty_pat lty_rfn].
       iExists fbs. iSplit; [iPureIntro; intros π; by rewrite Ht Hb|]. iSplit; [done|].
       iSplitR "".
       { iFrame "GC £1". iIntros "†". iMod ("Inh" with "†") as "B". iModIntro. iNext.
@@ -428,7 +428,7 @@ Section uniq_drop_borrow.
     set lK := pctx_vloc (GPOwn b n K) (lty_size (OwnPtrLty (syn_bsize 𝔅) (Moved t))) x₀.
     iDestruct (pctx_vbptrs_valid (GPOwn b n K) _ with "P") as %HlK0; [apply sized|].
     destruct y as [[l' bsy] y2] eqn:Hy.
-    iEval (cbn [hole_bown ltype_obowncb lty_pat lty_rfn fst snd own_bnodeb]) in "H".
+    iEval (cbn [hole_bown ltype_obownb lty_pat lty_rfn fst snd own_bnodeb]) in "H".
     iDestruct "H" as (tπ') "((%bp & %Htπ & Pt & %Hpv & %Halp) & %Hok & #Vp & %Hd0 & Fr' & %Hbt & _ & L2)".
     rewrite /moved_bleafb. iDestruct "L2" as (bs fbs' Htπ' Hw') "([Hbs %Hlbs] & %Hal' & _)". cbn [bkmt] in *.
     (* The address of the hole. *)
@@ -498,7 +498,7 @@ Section uniq_drop_borrow.
     { by iApply prfn_sem_sized. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }
-    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obowncb lty_pat lty_rfn].
+    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obownb lty_pat lty_rfn].
       iExists (inr <$> bp). iSplit; [done|]. iSplit; [done|].
       iSplitR "".
       { iFrame "GC £1". iIntros "†". iMod ("Inh" with "†") as "B". iModIntro. iNext.

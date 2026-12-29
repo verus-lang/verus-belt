@@ -138,7 +138,7 @@ Section forget.
     { iApply prfn_sem_sized. apply sized. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }
-    { iIntros "_ !>". iSplit; [|done]. rewrite /hole_bown. cbn [ltype_obowncb].
+    { iIntros "_ !>". iSplit; [|done]. rewrite /hole_bown. cbn [ltype_obownb].
       rewrite /moved_bleafb ty_bsize_eq ty_align_eq.
       iExists bs, fbs. iFrame "Hbs". iPureIntro.
       split_and!; [done|exact Hy|done|done|apply sized|done]. }
@@ -216,7 +216,7 @@ Section forget.
     iAssert (ltype_own_ogcp false false (pctx_hfat K true) (pctx_hinv K false) (OfTy (↯{syn_align 𝔅} (syn_bsize 𝔅)))
       (Owned (pctx_mode K 1)) PatLeaf (inl (PlaceIn (() : ~~ 𝔅'))) (pctx_depth K d) g tid
       (pctx_thin_ptr K (lty_size (OfTy (↯{syn_align 𝔅} (syn_bsize 𝔅)))) x₀ l))%I with "[H]" as "H".
-    { rewrite Hsz1 (ltype_own_gcp_sized (𝔄:=𝔅')). cbn [ltype_own_cogcp lty_pat lty_rfn].
+    { rewrite Hsz1 (ltype_own_gcp_sized (𝔄:=𝔅')). cbn [ltype_own_ogcp lty_pat lty_rfn].
       rewrite /moved_leaf /leaf_own /leaf_owned_s /leaf_owned /ofty_owned.
       iDestruct "H" as "((%bs & Pt & %Hlen & _) & %Hal & _)". iExists (). iSplit; [done|].
       iSplitL; [|iApply bi.laterN_intro; by rewrite /= /syn_vtable_own /=].

@@ -396,7 +396,7 @@ Section forget_gen.
     (* The new leaf. *)
     iAssert (ltype_own_gcp false (pctx_hfat K true) (pctx_hinv K false) (OfTy (uninit lm)) (Owned (pctx_mode K 1))
       PatLeaf (inl (PlaceIn y')) (pctx_depth K d) g tid lK)%I with "[B]" as "H".
-    { destruct (pctx_hfat K true) eqn:Hh; cbn [ltype_own_cogcp].
+    { destruct (pctx_hfat K true) eqn:Hh; cbn [ltype_own_ogcp].
       - rewrite /gleaf_own /rleaf_owned_s /rofty_rel /rofty_owned. iExists y'.
         iSplit; [done|]. iSplit; [done|]. iFrame "B". iNext.
         rewrite /= /syn_vtable_own. change (syn_vtables y') with (pm_vtables (syn_pmeta y')).

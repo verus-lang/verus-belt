@@ -2634,7 +2634,7 @@ Section lty_share_view2.
     rewrite lty_rfn_sum. destruct (psum_proj i x) as [y|] eqn:Hy; last first.
     { rewrite /= /prfn_dummy /sum_bnodeb /=.
       iMod (llftl_bor_acc_guarded with "LFT Bor Gκ G") as "[>[] _]"; done. }
-    cbn [ltype_obowncb]. rewrite sum_bnodeb_sum.
+    cbn [ltype_obownb]. rewrite sum_bnodeb_sum.
     iMod (llftl_bor_freeze with "LFT Bor") as (b1) "Bor"; [done|].
     iMod (llftl_bor_freeze with "LFT Bor") as (b2) "Bor"; [done|].
     iMod (llftl_bor_freeze with "LFT Bor") as (bπ') "Bor"; [done|].
@@ -2806,7 +2806,7 @@ Section lty_share_view2.
     have Hvm : ∀ j: fin (length 𝔄l), vm !! fin_to_nat j = Some true ↔ is_Some (x.2 -!! j).
     { intros j. rewrite hcmap_lookup /cs hmap_hlookup Hsome.
       destruct (lts +!! j); simpl; split; intros Hs'; try done; by [eexists|destruct Hs']. }
-    cbn [ltype_obowncb lty_view]. fold cs csv p. rewrite /union_cnode. fold vm.
+    cbn [ltype_obownb lty_view]. fold cs csv p. rewrite /union_cnode. fold vm.
     iMod (llftl_sep_split with "LFT Bor") as "[_ Bor]"; [done|].
     iMod (llftl_sep_split with "LFT Bor") as "[Hap Bor]"; [done|].
     iMod (llftl_bor_guarded_pers with "LFT Gκ G Hap") as "[G >%Hap]"; [done|].
@@ -3177,7 +3177,7 @@ Section lty_share_view3.
         (lty_pat (UniqLty (OfTy (shr_ty κ'' (lty_fold lt))) κ'))
         (lty_rfn (UniqLty (OfTy (shr_ty κ'' (lty_fold lt))) κ') (l', x0, ξi, d0, g0, idx0) ζm q)
         bπ d g tid l ∗ ▷^m ⌜lty_vin lt x0.2⌝) with "[] Bor") as "Bor".
-    { iIntros "!> !>". cbn [ltype_obowncb lty_rfn lty_fold lty_pat].
+    { iIntros "!> !>". cbn [ltype_obownb lty_rfn lty_fold lty_pat].
       cbn [uown_t lty_cpdb]. rewrite uniq_bnode_sep_pure. cbn [prfn_vin uniq_bor_current]. iSplit; iIntros "[$ $]". }
     iMod (llftl_sep_split with "LFT Bor") as "[Bu Bp]"; [done|].
     iMod (share_par E κ G (m + 2 * d + 3) _ ⌜lty_vin lt x0.2⌝%I with "Gκ G [Bu] [Bp]") as "Upd";
@@ -3618,7 +3618,7 @@ Section lty_share_view4.
   Proof.
     iIntros (IH bk iv κ m segs xs ζm q bπ d g g' tid l G E ??? Hl Hsg) "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
     have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
-    cbn [ltype_obowncb].
+    cbn [ltype_obownb].
     iDestruct (llftl_bor_equiv _ _ _
       (slice_bnode_rfn lt (λ p, ltype_obownb bk true false false iv lt m p) xs ζm q bπ d g tid l)
       with "Bor") as "Bor".
@@ -3661,7 +3661,7 @@ Section lty_share_view4.
     iIntros (Hf IH IHx bk iv κ m segs xs ζm q bπ d g g' tid l G E ??? Hl Hsg)
       "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
     have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
-    cbn [ltype_obowncb].
+    cbn [ltype_obownb].
     iDestruct (llftl_bor_equiv _ _ _
       (sliceat_bnode_rfn lt lt_x px (ltype_obownb bk true false false iv lt m (lty_pat lt))
         (ltype_obownb bk true false false iv lt_x m (lty_pat lt_x)) xs ζm q bπ d g tid l)
@@ -3722,7 +3722,7 @@ Section lty_share_view4.
   Proof.
     iIntros (IH bk iv κ m segs xs ζm q bπ d g g' tid l G E ??? Hl Hsg) "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
     have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
-    cbn [ltype_obowncb].
+    cbn [ltype_obownb].
     iDestruct (llftl_bor_equiv _ _ _
       (array_bnode_rfn n lt (λ p, ltype_obownb bk true false false iv lt m p) xs ζm q bπ d g tid l) with "Bor")
       as "Bor".
@@ -3797,7 +3797,7 @@ Section lty_share_view4.
     iIntros (Hs1 Hs2 Hf IH1 IH2 bk iv κ m segs xs ζm q bπ d g g' tid l G E ??? Hl Hsg)
       "#LFT #PROPH #UNIQ #W #Gκ #Incl G Bor".
     have ?: ↑Nllft ⊆ E by (trans lazyE; [rewrite /lazyE; solve_ndisj|done]).
-    cbn [ltype_obowncb].
+    cbn [ltype_obownb].
     iDestruct (llftl_bor_equiv _ _ _ (concat_bnode_rfn lt1 lt2 px _ _ xs ζm q bπ d g tid l Hs1 Hs2)
       with "Bor") as "Bor".
     rewrite (ltype_bown_nonleaf false lt1); [|by apply lty_sshapeb_fatb, lty_sshapeb_sshape].
@@ -3885,7 +3885,7 @@ Section lty_share_view4.
     - intros _ xs κ m segs ζm q bπ d g g' tid l G E Hxs ??. iIntros "_ _ G _". iFrame "G". iModIntro.
       cbn [lty_view]. rewrite (slice_node_rfn lte (lty_view lte κ m segs) xs ζm q). by destruct xs.
     - intros _ xs κ m segs ζm q bπ d g g' tid l G E Hxs ??. iIntros "#LFT #Gκ G Bor".
-      cbn [ltype_obowncb].
+      cbn [ltype_obownb].
       iDestruct (llftl_bor_equiv _ _ _
         (array_bnode_rfn n lt (λ p, ltype_obownb bk true false false iv lt m p) xs ζm q bπ d g tid l) with "Bor")
         as "Bor".
@@ -3894,7 +3894,7 @@ Section lty_share_view4.
       iModIntro. cbn [lty_view]. rewrite (array_node_rfn n lt (lty_view lt κ m segs) xs ζm q).
       destruct xs; [|done]. by iSplit.
     - intros [H1 H2] xs κ m segs ζm q bπ d g g' tid l G E Hxs ??.
-      iIntros "#LFT #Gκ G Bor". cbn [ltype_obowncb].
+      iIntros "#LFT #Gκ G Bor". cbn [ltype_obownb].
       iDestruct (llftl_bor_equiv _ _ _ (concat_bnode_rfn lt1 lt2 px _ _ xs ζm q bπ d g tid l H1 H2)
         with "Bor") as "Bor".
     rewrite (ltype_bown_nonleaf false lt1); [|by apply lty_sshapeb_fatb, lty_sshapeb_sshape].
@@ -3919,7 +3919,7 @@ Section lty_share_view4.
       iMod (llftl_bor_guarded_pers with "LFT Gκ G Bl") as "[G >%Hl]"; [done|]. iExFalso. iPureIntro. simpl in Hk. lia.
     - (* A focused slice place: not at the empty value. *)
       intros _ xs κ m segs ζm q bπ d g g' tid l G E Hxs ??. iIntros "#LFT #Gκ G Bor".
-      cbn [ltype_obowncb].
+      cbn [ltype_obownb].
       iDestruct (llftl_bor_equiv _ _ _
         (sliceat_bnode_rfn ltS ltX pxS (ltype_obownb bk true false false iv ltS m (lty_pat ltS))
           (ltype_obownb bk true false false iv ltX m (lty_pat ltX)) xs ζm q bπ d g tid l) with "Bor")

@@ -523,11 +523,11 @@ Section lty_mem.
     rewrite !fields_omem_cons IH. done.
   Qed.
 
-  Local Lemma fields_owned_omem {iv: bool} {col} o {𝔄l} (lts: hlist lty 𝔄l) (f: bool → bool) u m pm offsets rs d g tid l :
+  Local Lemma fields_owned_omem {iv: bool} o {𝔄l} (lts: hlist lty 𝔄l) (f: bool → bool) u m pm offsets rs d g tid l :
     HForall (λ 𝔄 lt, ∀ v m r d g l,
-      ltype_own_cogcp col o false v iv lt (Owned m) (lty_pat lt) r d g tid l ⊢ lty_omem m lt (prfn_pmeta r) l) lts →
+      ltype_own_ogcp o false v iv lt (Owned m) (lty_pat lt) r d g tid l ⊢ lty_omem m lt (prfn_pmeta r) l) lts →
     pm = default PMThin (last (prfns_pmeta rs)) ∨ hnilb lts = true →
-    fields_node offsets (hmap_lastb (λ _ b lt, ltype_own_cogcp col o false (f b) iv lt (Owned m)) true lts)
+    fields_node offsets (hmap_lastb (λ _ b lt, ltype_own_ogcp o false (f b) iv lt (Owned m)) true lts)
       (hcmap (λ _ lt, lty_pat lt) lts) rs d g tid l ⊢
     fields_omem mem_cell m l u pm offsets lts.
   Proof.
@@ -553,12 +553,12 @@ Section lty_mem.
   Qed.
 
   (** The memory of any place, at a fat position or not, at the metadata of its refinement. *)
-  Lemma ltype_own_ogcp_omem {iv: bool} {col} o {𝔄} v (lt: lty 𝔄) m r d g tid l :
-    ltype_own_cogcp col o false v iv lt (Owned m) (lty_pat lt) r d g tid l ⊢ lty_omem m lt (prfn_pmeta r) l.
+  Lemma ltype_own_ogcp_omem {iv: bool} o {𝔄} v (lt: lty 𝔄) m r d g tid l :
+    ltype_own_ogcp o false v iv lt (Owned m) (lty_pat lt) r d g tid l ⊢ lty_omem m lt (prfn_pmeta r) l.
   Proof.
-    revert col o iv v m r d g l.
+    revert o iv v m r d g l.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l Lay u lts IH|𝔄 ty α|
-      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt IH|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind'; intros col o iv v m r d g l;
+      𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt IH|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl i lt IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind'; intros o iv v m r d g l;
       try by (cbn [ltype_own_gcp lty_omem_gen]; iIntros).
     - (* OfTy *)
       cbn [ltype_own_gcp lty_omem_gen lty_pat]. destruct v.
@@ -571,12 +571,8 @@ Section lty_mem.
         iIntros "(%x & _ & B & _)". iDestruct (cbytes_sized with "B") as %Hs.
         rewrite syn_vsized_sized' // syn_msize_sized //. by iApply cbytes_mem_cell.
     - (* UniqLty *)
-      destruct r as [|[[l' r'] ξi]].
-      { destruct col; rewrite /= /uniq_node ?/uniq_col_node; [iIntros "[[]|[]]"|iIntros "[]"]. }
-      iAssert (ltype_own_cogcp col o false v iv (UniqLty lt κ') (Owned m) (lty_pat (UniqLty lt κ'))
-        (inr (l', r', ξi)) d g tid l -∗ ptr_vcell l l' (prfn_pmeta r'))%I as "P".
-      { destruct col; rewrite /= /uniq_node ?/uniq_col_node; [iIntros "[[$ _]|(_ & $ & _)]"|iIntros "[$ _]"]. }
-      iIntros "H". iDestruct ("P" with "H") as "Pt". by iApply ptr_vcell_mem_cell_uniq.
+      rewrite /= /uniq_node. destruct r as [|[[l' r'] ξi]]; [by iIntros "[]"|].
+      iIntros "[Pt _]". by iApply ptr_vcell_mem_cell_uniq.
     - (* OwnPtrLty *)
       rewrite /= /own_node. destruct r as [|[[l' bs] r']]; [by iIntros "[]"|].
       iIntros "(Pt & %Hvr & _ & _ & Fr & %tπ' & _ & _ & O)". iDestruct (ltype_bown_own with "O") as "O".
@@ -593,10 +589,10 @@ Section lty_mem.
         lts) with "[F]" as "F".
       { destruct v.
         - iApply (fields_owned_omem o _ (λ b, u && b) with "F");
-            [exact (HForall_impl _ _ _ (λ _ _ H, H col o iv) IH)|by left].
-        - iEval (rewrite -(hmap_lastb_const (λ _ lt, ltype_own_cogcp col o false false iv lt (Owned m)) true)) in "F".
+            [exact (HForall_impl _ _ _ (λ _ _ H, H o iv) IH)|by left].
+        - iEval (rewrite -(hmap_lastb_const (λ _ lt, ltype_own_ogcp o false false iv lt (Owned m)) true)) in "F".
           iApply (fields_owned_omem o _ (λ _, false) with "F");
-            [exact (HForall_impl _ _ _ (λ _ _ H, H col o iv) IH)|by left]. }
+            [exact (HForall_impl _ _ _ (λ _ _ H, H o iv) IH)|by left]. }
       destruct u; [done|]. by rewrite (fields_omem_false_pm _ _ _ _ PMThin).
     - (* SumLty *)
       rewrite /= /sum_node. destruct r as [|s]; [by iIntros "[]"|].
@@ -628,7 +624,7 @@ Section lty_mem.
         rewrite /leaf_owned /ofty_owned. iIntros "(%x & _ & B & _)".
         iDestruct (cbytes_mem_cell with "B") as "[$ _]".
       + rewrite Hn. destruct (lty_sized lt) eqn:Hs; [|by iIntros].
-        rewrite -(prfn_pmeta_sized e (lty_sized_sized _ Hs)) /pat_nth /=. iApply (IH _ true iv false).
+        rewrite -(prfn_pmeta_sized e (lty_sized_sized _ Hs)) /pat_nth /=. iApply (IH true iv false).
     - (* ArrayLty *)
       rewrite /= /array_node. destruct r as [|es]; [by iIntros "[]"|].
       rewrite ?prfn_pmeta_slice /= ?length_fmap. iIntros "[%Hl E]". subst n. iSplit; [done|].
@@ -650,8 +646,8 @@ Section lty_mem.
       by rewrite prfn_pmeta_slice length_parray_to_list.
     - (* MaybeMoved: the leaf of the value of its flag *)
       rewrite ltype_own_maybe_moved. iIntros "(%b & _ & O)". destruct b.
-      + iApply (IHMo col o iv v m r d g l with "O").
-      + destruct r as [lr|]; [|by iDestruct "O" as "[]"]. cbn [ltype_own_cogcp lty_omem_gen].
+      + iApply (IHMo o iv v m r d g l with "O").
+      + destruct r as [lr|]; [|by iDestruct "O" as "[]"]. cbn [ltype_own_ogcp lty_omem_gen].
         rewrite /moved_leaf. iDestruct "O" as "(Pt & %Hal & %Hs & _)".
         rewrite prfn_pmeta_inl syn_vsized_sized' // syn_msize_sized //. iSplit.
         * iApply pad_cell_mem_cell. iDestruct "Pt" as (bs) "(Hbs & %Hl & _)". iExists bs.
@@ -1850,7 +1846,7 @@ Section oplace.
     set 𝔅' := uninitₛ (lty_size lt) (lty_align lt).
     iAssert (ltype_own_ogcp false false true false (OfTy (↯{lty_align lt} (lty_size lt))) (Owned 1)
       PatLeaf (inl (PlaceIn (() : ~~ 𝔅'))) d g tid l)%I with "[Pt]" as "H".
-    { rewrite (ltype_own_gcp_sized (𝔄:=𝔅')). cbn [ltype_own_cogcp].
+    { rewrite (ltype_own_gcp_sized (𝔄:=𝔅')). cbn [ltype_own_ogcp].
       rewrite /leaf_own /leaf_owned_s /leaf_owned /ofty_owned.
       iExists (). iSplit; [done|]. iSplitL; [|iNext; by rewrite /= /syn_vtable_own /=].
       iApply (bytes_own_of_bytes with "Pt").

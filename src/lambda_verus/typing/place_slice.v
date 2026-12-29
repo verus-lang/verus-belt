@@ -195,7 +195,7 @@ Section concats.
     ltype_obownb bk o' false false iv (SliceLty lt) m (lty_pat (SliceLty lt))
       (lty_rfn (SliceLty lt) xs ζm q) tπ d g tid l.
   Proof.
-    intros Hc Hn. cbn [ltype_obowncb lty_rfn lty_pat]. rewrite /array_bnode /slice_bnode /elems_bnode.
+    intros Hc Hn. cbn [ltype_obownb lty_rfn lty_pat]. rewrite /array_bnode /slice_bnode /elems_bnode.
     rewrite take_ge ?drop_ge ?Hn // app_nil_r length_imap Hn (bi.pure_True (n = n)) // left_id.
     do 3 f_equiv. apply big_sepL2_proper=> j x tπ' Hj _.
     have Hjn : (j < n)%nat. { apply lookup_lt_Some in Hj. rewrite length_imap in Hj. lia. }
@@ -222,7 +222,7 @@ Section concats.
       (lty_rfn (SliceLty lt) ys ζm q) tπ d g tid l.
   Proof.
     iIntros (Hc) "H". iAssert ⌜length ys = n⌝%I as %Hn.
-    { cbn [ltype_obowncb lty_rfn]. rewrite /array_bnode. iDestruct "H" as "[%Hl _]". iPureIntro.
+    { cbn [ltype_obownb lty_rfn]. rewrite /array_bnode. iDestruct "H" as "[%Hl _]". iPureIntro.
       move: Hl. rewrite length_app length_imap length_fmap -length_app take_drop //. }
     rewrite (ltype_obown_array_slice false false b) //. by iFrame.
   Qed.
@@ -458,7 +458,7 @@ Section rules.
       [∗ list] j ↦ x; tπ' ∈ xs; tπs, ltype_obownb bk true false false iv lt m (lty_pat lt)
         (lty_rfn lt x ζm []) tπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat).
   Proof.
-    intros Hp. rewrite lty_rfn_slice_irrel //. cbn [ltype_obowncb lty_pat].
+    intros Hp. rewrite lty_rfn_slice_irrel //. cbn [ltype_obownb lty_pat].
     rewrite /slice_bnode /elems_bnode /pat_nth /=. by setoid_rewrite big_sepL2_fmap_l.
   Qed.
 

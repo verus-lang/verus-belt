@@ -33,7 +33,7 @@ Section share_absorb.
         ltype_obownb [] true false false iv (ShrBlocked (OfTy ty) α) m (lty_pat (ShrBlocked (OfTy ty) α))
           (inl (PlaceIn x)) tπ d g tid l).
   Proof.
-    cbn [ltype_obowncb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb.
+    cbn [ltype_obownb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb.
     iIntros "(%bπ & %Ht & %x' & %fbs & %Hx & %Hb & B & G)". simpl in Hx. subst x'.
     iExists fbs. iFrame "B G". iIntros "S". iExists bπ. iSplit; [done|].
     rewrite (_: bπ = λ _, fbs); [done|]. by fun_ext.
@@ -69,7 +69,7 @@ Section share_absorb.
       rewrite (ltype_obown_gstruct_field []). iExists tπsb, tπk, tπsa, bs. iSplit; [done|]. iFrame.
     - apply andb_True in HK as [Hb HK]. apply andb_True in Hb as [Hb Hs]. destruct b; [done|].
       have HS : Sized 𝔄' := Hs.
-      cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb pctx_mode pctx_depth]. rewrite /own_bnodeb.
+      cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb pctx_mode pctx_depth]. rewrite /own_bnodeb.
       iIntros "HX (%tπ' & Pt & %Ok & Vp & %Hd & Fr & %Hbr & %Hm & K)".
       rewrite (ltype_obownb_unfat (𝔄:=𝔄') [] _ true); [|done].
       iDestruct (IH with "HX K") as "[%Hk (%t & A & HB)]"; [done| |].
@@ -80,7 +80,7 @@ Section share_absorb.
       rewrite (ltype_obownb_unfat (𝔄:=𝔄') [] _ true); [|done]. iExact "K".
     - cbn [pctx_plug pctx_pat pctx_rfn pctx_mode pctx_depth].
       destruct (psum_proj i x) as [y|]; last first.
-      { cbn [ltype_obowncb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "_ []". }
+      { cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "_ []". }
       rewrite !ltype_obown_sum_pinj. iIntros "HX (%b1 & %b2 & %tπ' & %Ht & R & K)".
       iDestruct (IH with "HX K") as "[$ (%t & A & HB)]"; [done| |].
       { apply (ptr_valid_range_shift _ _ _ _ Hl). rewrite syn_bsize_enum. apply enum_offset_bound. }
@@ -123,7 +123,7 @@ Section share_absorb.
         ltype_obownb [] false false false iv (SliceLty lt') m (lty_pat (SliceLty lt'))
           (lty_rfn (SliceLty lt') ys ζm q) tπ d g tid l).
   Proof.
-    intros lt lt' HK Hc Hvl. subst lt lt'. cbn [ltype_obowncb lty_pat lty_rfn].
+    intros lt lt' HK Hc Hvl. subst lt lt'. cbn [ltype_obownb lty_pat lty_rfn].
     rewrite /slice_bnode /sliceat_bnode /elems_bnode /pat_nth /=.
     iIntros "([_ %Hk] & %tπs & %Ht & B)".
     rewrite length_imap in Hk.
