@@ -1,7 +1,7 @@
 (** * Absorb: a column of a uniform slice place becomes blocked
 
 The focused element [k] of [SliceAtLty lt px lt'], whose position [Ke] has been borrowed
-([lt = pctx_plug Ke (OfTy ty)], [lt' = pctx_plug Ke (UniqBlocked ty κ)], [pctx_fields Ke]), is
+([lt = pctx_plug Ke (OfTy ty)], [lt' = pctx_plug Ke (UniqBlocked ty κ)], [pctx_cpos Ke]), is
 absorbed into the uniform slice place [SliceLty lt']: the other elements get a blocked leaf
 from which nothing was lent (refined by its current value; its inheritance gives back what the
 element owns, [uniq_blocked_owned_b_intro]), and the blocking map loses its entries at the
@@ -26,6 +26,53 @@ Set Default Proof Using "Type".
 Section slice_absorb_place.
   Context `{!typeG Σ}.
 
+  (** ** Positions of a column
+
+      The positions inside an element of a uniform slice place reached by the fields of structs
+      without an unsized tail and the pointees of boxes of sized types. *)
+  Fixpoint pctx_cpos {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
+    match K with
+    | PHole => true
+    | GPField _ u _ K _ => negb u && pctx_cpos K
+    | @GPOwn _ _ _ 𝔄' b _ K => negb b && syn_sized 𝔄' && pctx_cpos K
+    | _ => false
+    end.
+
+  Lemma pctx_fields_cpos {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_fields K → pctx_cpos K.
+  Proof. induction K; simpl; try done. intros [? ?]%andb_True. apply andb_True. auto. Qed.
+
+  Lemma pctx_cpos_noshr {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_cpos Ke → PctxNoShr Ke.
+  Proof.
+    intros HK. rewrite /PctxNoShr.
+    induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];
+      simpl in HK |- *; try done.
+    - apply andb_True in HK as [_ HK]. by apply IH.
+    - apply andb_True in HK as [_ HK]. by apply IH.
+  Qed.
+
+  Lemma lty_colok_plug_cpos {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) b (X X': lty 𝔅) :
+    pctx_cpos Ke → (∀ b, lty_colok b X = true → lty_colok b X' = true) →
+    lty_colok b (pctx_plug Ke X) = true → lty_colok b (pctx_plug Ke X') = true.
+  Proof.
+    intros HK HX. revert b. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b' n K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];
+      intros b; simpl in HK; try done; try by apply HX.
+    - apply andb_True in HK as [_ HK]. cbn [pctx_plug lty_colok].
+      rewrite !hcmap_app /= !forallb_app /= !andb_true_iff.
+      intros (? & ? & ? & ?). split_and!; [done|done|by eapply IH|done].
+    - apply andb_True in HK as [_ HK]. cbn [pctx_plug lty_colok]. by apply IH.
+  Qed.
+
+  Lemma lty_ncol_plug_cpos_eq {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) (X Y: lty 𝔅) e mm :
+    pctx_cpos Ke →
+    lty_ncol (pctx_plug Ke X) e mm + lty_ncol Y (pctx_ne Ke e mm) (pctx_nmm Ke e mm) =
+      lty_ncol (pctx_plug Ke Y) e mm + lty_ncol X (pctx_ne Ke e mm) (pctx_nmm Ke e mm).
+  Proof.
+    intros HK. revert e mm. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];
+      intros e mm; simpl in HK; try done; try (simpl; lia).
+    - apply andb_True in HK as [_ HK]. cbn [pctx_plug lty_ncol pctx_ne pctx_nmm]. rewrite !hsum_app /=.
+      have := IH X Y HK e mm. lia.
+    - apply andb_True in HK as [_ HK]. cbn [pctx_plug lty_ncol pctx_ne pctx_nmm]. exact (IH X Y HK e (S mm)).
+  Qed.
   (** ** Refinements *)
 
   (** The path of the position [rc] in the element [j] is a path of the column, except in the
@@ -87,30 +134,37 @@ Section slice_absorb_place.
     by iApply (uniq_blocked_owned_b_intro with "⧖ B G").
   Qed.
 
-  Lemma obown_plug_fields_wand {iv: bool} {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) bk m (X X': lty 𝔅) p p' r r' x ζm q
-      tπ d g tid l :
-    pctx_fields Ke →
-    (∀ (iv: bool) tπ l, ltype_obownb bk true false false iv X m p r tπ d g tid l -∗
-      ltype_obownb bk true false false iv X' m p' r' tπ d g tid l) -∗
-    ltype_obownb bk true false false iv (pctx_plug Ke X) m (pctx_pat Ke p) (pctx_rfn Ke x ζm q r)
+  Lemma obown_plug_cpos_wand {iv: bool} {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) (m: nat) (X X': lty 𝔅) p p' r x ζm q
+      tπ (d g: nat) tid l :
+    pctx_cpos Ke →
+    (∀ (iv: bool) (m' d': nat) tπ l, ⌜(m' + d' = m + d)%nat⌝ -∗ ltype_obownb [] true false false iv X m' p r tπ d' g tid l -∗
+      ltype_obownb [] true false false iv X' m' p' r tπ d' g tid l) -∗
+    ltype_obownb [] true false false iv (pctx_plug Ke X) m (pctx_pat Ke p) (pctx_rfn Ke x ζm q r)
       tπ d g tid l -∗
-    ltype_obownb bk true false false iv (pctx_plug Ke X') m (pctx_pat Ke p') (pctx_rfn Ke x ζm q r')
+    ltype_obownb [] true false false iv (pctx_plug Ke X') m (pctx_pat Ke p') (pctx_rfn Ke x ζm q r)
       tπ d g tid l.
   Proof.
-    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
-      in iv, X, X', p, p', r, r', x, q, tπ, l, HK |- *; simpl in HK; try done.
-    { iIntros "HX". iApply "HX". }
-    apply andb_True in HK as [Hu HK]. destruct u; [done|].
-    cbn [pctx_plug pctx_pat pctx_rfn]. rewrite !(ltype_obown_gstruct_field bk).
-    iIntros "HX (%tπsb & %tπk & %tπsa & %bs & %Ht & B & K & A & P)".
-    iExists tπsb, tπk, tπsa, bs. iSplit; [iPureIntro; exact Ht|].
-    iSplitL "B"; [iExact "B"|]. iSplitL "HX K"; [by iApply (IH with "HX K")|]. iSplitL "A"; [iExact "A"|].
-    iExact "P".
+    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
+      in iv, m, d, X, X', p, p', r, x, q, tπ, l, HK |- *; simpl in HK; try done.
+    - iIntros "HX". iApply "HX". done.
+    - apply andb_True in HK as [Hu HK]. destruct u; [done|].
+      cbn [pctx_plug pctx_pat pctx_rfn]. rewrite !(ltype_obown_gstruct_field []).
+      iIntros "HX (%tπsb & %tπk & %tπsa & %bs & %Ht & B & K & A & P)".
+      iExists tπsb, tπk, tπsa, bs. iSplit; [iPureIntro; exact Ht|].
+      iSplitL "B"; [iExact "B"|]. iSplitL "HX K"; [by iApply (IH with "HX K")|]. iSplitL "A"; [iExact "A"|].
+      iExact "P".
+    - apply andb_True in HK as [Hb HK]. apply andb_True in Hb as [Hb Hs]. destruct b; [done|].
+      have HS : Sized 𝔄' := Hs.
+      cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /own_bnodeb.
+      iIntros "HX (%tπ' & Pt & Ok & Vp & %Hd & Fr & %Hbr & %Hm & K)".
+      iExists tπ'. iFrame "Pt Ok Vp Fr". iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
+      rewrite !(ltype_obownb_unfat (𝔄:=𝔄') []) //.
+      iApply (IH with "[HX] K"); [done|]. iIntros (iv' m' d' tπ'' l'' Heq). iApply "HX". iPureIntro. lia.
   Qed.
 
-  Lemma obown_plug_fields_phantom {iv: bool} {𝔅 𝔄} `{!Sized 𝔅} (Ke: pctx 𝔅 𝔄) m (ty: type 𝔅) α
+  Lemma obown_plug_cpos_phantom {iv: bool} {𝔅 𝔄} `{!Sized 𝔅} (Ke: pctx 𝔅 𝔄) m (ty: type 𝔅) α
       x ζm q tπ d g tid l :
-    pctx_fields Ke →
+    pctx_cpos Ke →
     ⧖((m + S d) `max` g) -∗
     ltype_obownb [] true false false iv (pctx_plug Ke (OfTy ty)) m (pctx_pat Ke (lty_pat (OfTy ty)))
       (pctx_rfn Ke x ζm q (inl (PlaceIn (pctx_get Ke x)))) tπ d g tid l -∗
@@ -118,8 +172,9 @@ Section slice_absorb_place.
       (pctx_pat Ke (lty_pat (UniqBlocked ty α))) (pctx_rfn Ke x ζm q (inl (PlaceIn (pctx_get Ke x))))
       tπ d g tid l.
   Proof.
-    iIntros (HK) "#⧖". iApply (obown_plug_fields_wand with "[]"); [done|].
-    iIntros (iv' tπ' l') "H". by iApply (ofty_phantom_bown with "⧖ H").
+    iIntros (HK) "#⧖". iApply (obown_plug_cpos_wand with "[]"); [done|].
+    iIntros (iv' m' d' tπ' l' Heq) "H". iApply (ofty_phantom_bown with "[] H").
+    by rewrite (_: m' + S d' = m + S d); [|lia].
   Qed.
 
   (** ** The node: the focused slice place to the uniform one *)
@@ -128,7 +183,7 @@ Section slice_absorb_place.
       tπ d g tid l :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty α) in
-    pctx_fields Ke → syn_pindep 𝔅 = true → lty_colok b lt' = true →
+    pctx_cpos Ke → syn_pindep 𝔅 = true → lty_colok b lt' = true →
     (∀ p, col_path (pctx_path Ke []) q (Some (px_len px 0)) p → blk_lookup_opt ζm p = None) →
     ⧖((m + S d) `max` g) -∗
     ltype_obownb [] false false false iv (SliceAtLty lt px lt') m (lty_pat (SliceAtLty lt px lt'))
@@ -144,7 +199,7 @@ Section slice_absorb_place.
     rewrite list_lookup_imap in He. apply fmap_Some in He as (y & Hy & ->).
     destruct (decide (j = px_len px 0)); [by rewrite (ltype_obownb_colok_o [] false false b)|].
     rewrite !lty_rfn_plug !lty_pat_plug. cbn [lty_rfn].
-    by iApply (obown_plug_fields_phantom with "⧖ H").
+    by iApply (obown_plug_cpos_phantom with "⧖ H").
   Qed.
 
   (** ** The blocking map of the place *)
@@ -202,6 +257,35 @@ Section slice_absorb_place.
     simpl in H1, H2. lia.
   Qed.
 
+  Lemma lty_num_receipts_plug_cpos_ge {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) (X: lty 𝔅) e mm :
+    pctx_cpos Ke → lty_num_receipts X (pctx_ne Ke e mm) (pctx_nmm Ke e mm) ≤ lty_num_receipts (pctx_plug Ke X) e mm.
+  Proof.
+    intros HK. revert e mm. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];
+      intros e mm; simpl in HK; try done; try (simpl; lia).
+    - apply andb_True in HK as [_ HK]. cbn [pctx_plug lty_num_receipts pctx_ne pctx_nmm]. rewrite !hsum_app /=.
+      have := IH X HK e mm. lia.
+    - apply andb_True in HK as [_ HK]. cbn [pctx_plug lty_num_receipts pctx_ne pctx_nmm]. exact (IH X HK e (S mm)).
+  Qed.
+
+  Lemma pctx_cpos_ne {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) e mm : pctx_cpos Ke → pctx_ne Ke e mm = e.
+  Proof.
+    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
+      in e, mm, HK |- *; simpl in HK |- *; try done.
+    - apply andb_True in HK as [_ HK]. by apply IH.
+    - apply andb_True in HK as [_ HK]. by apply IH.
+  Qed.
+
+  Lemma lty_num_receipts_absorb_cpos {𝔄 𝔇} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ px e mm :
+    pctx_cpos Ke →
+    lty_num_receipts (SliceLty (pctx_plug Ke (UniqBlocked ty κ))) e mm ≤
+    lty_num_receipts (SliceAtLty (pctx_plug Ke (OfTy ty)) px (pctx_plug Ke (UniqBlocked ty κ))) e mm.
+  Proof.
+    intros HK. cbn [lty_num_receipts].
+    have H1 := lty_ncol_plug_cpos_eq Ke (UniqBlocked ty κ) (OfTy ty) e mm HK.
+    have H2 := lty_num_receipts_plug_cpos_ge Ke (UniqBlocked ty κ) e mm HK.
+    simpl in H1, H2. lia.
+  Qed.
+
   Lemma lty_blk_ok_absorb E L {𝔄 𝔅} (K: pctx (sliceₛ 𝔄) 𝔅) (lt lt': lty 𝔄) px :
     lty_blk_ok E L K (SliceAtLty lt px lt') (SliceLty lt').
   Proof.
@@ -229,14 +313,14 @@ Section slice_absorb_place.
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ px :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty κ) in
-    pctx_fields Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
+    pctx_cpos Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
     pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[] 2
       (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path Ke []) (pctx_vpath K) (Some (px_len px 0)) a.2)]).
   Proof.
     intros lt lt' HK Hi Hc Hh Hfat Alv.
-    have Hc' : lty_colok false lt' = true by eapply lty_colok_plug_fields.
+    have Hc' : lty_colok false lt' = true by eapply lty_colok_plug_cpos.
     set rc := pctx_path Ke []. set k := px_len px 0.
     eapply vplace_ghost_tr; [|eapply (vplace_ghost_seq E L p _ (pctx_plug K (SliceAtLty lt px lt')) _
       +[] +[] +[] 0 2);
@@ -248,7 +332,7 @@ Section slice_absorb_place.
     - intros y ζm. exact (lty_vrfn_absorb_filter K Ke ty κ px y ζm).
     - exact Alv.
     - cbn [lty_fold]. f_equal. by apply lty_fold_plug_eq'.
-    - rewrite Nat.add_0_r. by apply lty_num_receipts_absorb.
+    - rewrite Nat.add_0_r. by apply lty_num_receipts_absorb_cpos.
     - apply lty_blk_ok_absorb.
     - done.
     - intros _ _. apply lty_wf_to_all=> s. by apply lty_wfg_slice_absorb.
@@ -279,7 +363,7 @@ Section slice_absorb_place.
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ px :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty κ) in
-    pctx_fields Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
+    pctx_cpos Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
     pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')] (Seq Skip Skip)
@@ -555,7 +639,7 @@ Section slice_absorb_place.
     iApply (big_sepL2_impl with "B"). iIntros "!>" (j e tπ' He _) "H".
     rewrite list_lookup_imap in He. apply fmap_Some in He as (y & Hy & ->).
     rewrite !lty_rfn_plug !lty_pat_plug. cbn [lty_rfn].
-    by iApply (obown_plug_fields_phantom with "⧖ H").
+    iApply (obown_plug_cpos_phantom with "⧖ H"). by apply pctx_fields_cpos.
   Qed.
 
   Lemma lty_wfg_slice_freeze s {𝔄 𝔅} (Ke: pctx 𝔅 𝔄) (ty: type 𝔅) κ :
@@ -696,7 +780,7 @@ Section slice_absorb_place.
       (ty: type 𝔇) κ px :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty κ) in
-    pctx_fields Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
+    pctx_cpos Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
     is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (AsSliceLty n aty (SliceAtLty lt px lt'))) +[]
@@ -705,7 +789,7 @@ Section slice_absorb_place.
         (Some (px_len px 0)) a.2)]).
   Proof.
     intros lt lt' HK Hi Hc Hfat Alv.
-    have Hc' : lty_colok false lt' = true by eapply lty_colok_plug_fields.
+    have Hc' : lty_colok false lt' = true by eapply lty_colok_plug_cpos.
     set rc := pctx_path Ke []. set k := px_len px 0.
     eapply vplace_ghost_tr; [|eapply (vplace_ghost_seq E L p _
       (pctx_plug K (AsSliceLty n aty (SliceAtLty lt px lt'))) _ +[] +[] +[] 0 2);
@@ -718,7 +802,7 @@ Section slice_absorb_place.
     - intros y ζm. exact (lty_vrfn_asslice_absorb_filter n K aty Ke ty κ px y ζm).
     - exact Alv.
     - done.
-    - rewrite Nat.add_0_r. by apply (lty_num_receipts_absorb Ke ty κ px).
+    - rewrite Nat.add_0_r. by apply (lty_num_receipts_absorb_cpos Ke ty κ px).
     - apply lty_blk_ok_asslice_absorb.
     - by apply pctx_hnsl_nslice.
     - intros _ _. apply lty_wf_to_all=> s. apply (lty_wfg_concats_conv (PAsSlice n aty PHole)).
@@ -749,7 +833,7 @@ Section slice_absorb_place.
       (ty: type 𝔇) κ px :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty κ) in
-    pctx_fields Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
+    pctx_cpos Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
     is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (AsSliceLty n aty (SliceAtLty lt px lt'))] (Seq Skip Skip)

@@ -17,7 +17,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode), the column unblock for leaf types of any kind, the D3 (b) absorb in `Owned` mode and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get`, `touch_fst` and `get_box` with `&mut u64` fields done; the byte agreement of the hole (`hole_breg`) and the column unblock in `Owned` mode at the whole pointee of a box (`unblock_tctx_vplace_slice_col_own`, example `touch_box`), also at the tail of a struct and at a split part in a box (`pctx_box_tail`, example `touch_tail`), the `Uniq`-mode column unblock at the unsized tail of the referent of a unique borrow (`unblock_tctx_vplace_slice_col_tail`, example `touch_ref`), the column freeze with the framework for new blocked lifetimes (`type_vplace_slice_freeze_instr`, example `pick`), and the absorb and `_blk` focus/unfocus at the slice place of an array (examples `get_arr`, `nested_cols`), the split/join/array `_blk` rules and the column unblock (`Uniq` mode) at the slice place of an array, the `EndLength` join (examples `set_fst_arr`, `copy_last`) done (clean `vos` + `vok`; see "Stage 4: state, twentieth round"); open follow-ups and next: see "Next" there |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | done (clean `vos` + `vok`; see "PEIndex: bounds check", "Done") |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | begun: the design obstacle of the share-absorb found and resolved for `Copy` leaf types (see "Stage 5: state, first round"); the framework `vplace_conv_genmWIP`, the share-absorb (`slice_share_place.v`), `scunblk_slice` with `unblock_tctx_vplace_slice_comp`, the examples `f` and `get_set` done (see "Stage 5: state, first round", "second round"); the non-`Copy` shared column a follow-up (orchestrator decision 2026-12-29); the split/slice→array of slices with shared columns: the `_blk` rules of stage 4 count their receipts (`lty_ncol` includes `shr_num_receipts`), not yet tried in an example |
-| 6 | boxes in elements | not started |
+| 6 | boxes in elements | begun: `pctx_cpos` (column positions below boxes), the absorb at `pctx_cpos`, the column box unfold/fold (`slice_box_place.v`), example `get_incr_box` (b1) done (clean `vos` + `vok`; see "Stage 6: state, first round"); the column unblock through boxes and the other items listed there open |
 | 7 | enums in elements (`SumAnyLty`) | not started |
 | 8 | `&mut` in elements (`Uniq`-mode phantom) | not started |
 | 9 | unions in elements | not started |
@@ -178,6 +178,9 @@ Total about 11800–19900 lines, 14–17 agent-days, as E§10.
 | `blk_split_rel` | new printed definition (the re-keying of the blocking map by the split and the join) | new item |
 | `PEIndex` (program `index_ptr`, `pe_wp` at the flag `true`), `pctx_mflag`/`pctx_mokb`/`pctx_ctx` of `PSliceAt`, `lty_wknode (SliceAtLty _ px _)` (`wp_meta s = true`), the premise `wp_meta (pctx_pos K) = true` of the eight focus rules | the bounds check of row 4b (cases of new constructors and statements of new rules of this branch) | approved (user decision (b), 2026-12-27) |
 | `type_vplace_slice_focus_blk_path_instr`, `type_vplace_slice_focus_blk_const_instr`, `type_vplace_slice_unfocus_blk_instr` (and `ghost_*`) | new rules: focus/unfocus of elements with blocked leaves or receipts, `PctxNoShr K`, instruction `skips (lty_num_receipts lte (pctx_vne K) (pctx_vnmm K)) (Seq Skip Skip)` for the focus (decision (a)); the stage-3 focus rules keep their statements (see "Stage 4: state, seventh round") | new items |
+| `pctx_cpos` | new printed definition (the column positions: struct fields and pointees of boxes of sized types) | new item (stage 6) |
+| `type_vplace_slice_absorb_instr`, `type_vplace_asslice_absorb_instr` (and `ghost_*`) | premise `pctx_cpos Ke` instead of `pctx_fields Ke` (weaker; new rules of this branch) | new items (stage 6) |
+| `tctx_unfold_oplace_slice_own_at`, `type_vplace_slice_unfold_own_at_instr`, `tctx_fold_oplace_slice_own_at`, `type_vplace_slice_fold_own_at_instr` | new rules: the column unfold/fold of boxes (see "Stage 6: state, first round") | new items |
 | examples | new | new items |
 
 ## Stage 1: state
@@ -665,6 +668,79 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 6: state, first round (2026-12-29): boxes inside elements
+
+**Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
+- `slice_absorb_place.v`: the column positions `pctx_cpos Ke` (new printed definition): the
+  fields of structs without an unsized tail (as `pctx_fields`) and the pointees of boxes of sized
+  types (`GPOwn false n K` with `syn_sized`); `pctx_fields_cpos`, `pctx_cpos_noshr`,
+  `pctx_cpos_ne`, `lty_colok_plug_cpos`, `lty_ncol_plug_cpos_eq` and
+  `lty_num_receipts_plug_cpos_ge` (the receipts of the leaf at `pctx_ne Ke e mm`,
+  `pctx_nmm Ke e mm`: a box raises `mm`, not `e`), `lty_num_receipts_absorb_cpos`. The phantom
+  introduction goes through boxes: `obown_plug_cpos_wand` (the element converted at the mode and
+  depth of the leaf, `m' + d' = m + d`: the pointee of a box is at `m + 1` and `pred d`, with
+  `d ≠ 0` from the box node; the pointee's interpretation at `v = true` converted by
+  `ltype_obownb_unfat`) and `obown_plug_cpos_phantom` replace `obown_plug_fields_wand` /
+  `obown_plug_fields_phantom` (the freeze uses them through `pctx_fields_cpos`).
+  `slice_absorb_bconv`, `ghost_vplace_slice_absorb`, `type_vplace_slice_absorb_instr`,
+  `ghost_vplace_asslice_absorb` and `type_vplace_asslice_absorb_instr` take `pctx_cpos Ke`
+  instead of `pctx_fields Ke` (a weakening of new rules of this branch). The D3 (b) absorbs,
+  the freeze, the share-absorb and the column unblocks keep `pctx_fields Ke`.
+- `slice_box_place.v` (new, after `slice_share_place.v`): the box of an element unfolded
+  (`ofty_box_unfold0`: at `Owned 0`, backend `[]`, from `ownptr_ofty_unfold_bown`;
+  `ofty_box_unfold1`: at `Owned 1`, any backend, from `ownptr_ofty_unfold_bown1`) and folded
+  (`ofty_box_fold`, any mode, from `ownptr_ofty_fold_bown_m`). **Why only modes 0 and 1:** the
+  unfold needs the facts `⌜d ≠ 0⌝`, `⌜oroot_ok⌝`, `vptr_ok` and the pointee bytes out of the
+  `▷^m` of the leaf's ghost ownership; timelessness strips one later into `◇`, not two
+  (`▷▷⌜φ⌝ ⊬ ◇⌜φ⌝`). So a box below another box of an element (`Box<[(Box<Box<u64>>, u64)]>`
+  with both unfolded) is not unfolded as a column (a gap, recorded; no program typed before is
+  lost; the same restriction as `tctx_unfold_oplace_own`'s `pctx_mode K 1 = 1`).
+  The element conversions by a ghost update: `elem_convU P lte lte'` (internal: `elem_conv` with
+  the element conversion an update at the modes and backends with `P m bk`), `box_umode`
+  (`m = 0 ∧ bk = []` or `m = 1`), `elem_convU_box_unfold`, `elem_convU_plug` (at `pctx_fields
+  Ke`), `elem_conv_convU`, the slice lemmas (`slice_elem_convU_obown` through
+  `big_sepL2_fupd`, `rfn_conv_slice_elemU`, `lty_wfg_slice_elem_convU`,
+  `slice_elem_convU_bconv`) and the generic rules (internal) `tctx_oplace_slice_elem_convU`
+  (`∀ bk, P (pctx_mode K 1) bk`) and `ghost_vplace_slice_elem_convU` /
+  `type_vplace_slice_elem_convU_instr` (`P 0 []`, `is_Some (pctx_uend K)`: the `Owned` case of
+  `vhole_conv` passes any mode, so the vplace rule is stated in `Uniq` mode only); the fold is an
+  `elem_conv` (`elem_conv_box_fold`, `rfn_conv_box_fold`). New rules (new items):
+  `tctx_unfold_oplace_slice_own_at` (`Owned` mode, `pctx_mode K 1 = 1`: the pointee of the root
+  box, `Box<[(Box<T>, U)]>`), `type_vplace_slice_unfold_own_at_instr` (the whole referent of a
+  unique borrow, `&mut [(Box<T>, U)]`), `tctx_fold_oplace_slice_own_at`,
+  `type_vplace_slice_fold_own_at_instr` (any hole): `SliceLty (pctx_plug Ke (OfTy (own_ty n ty)))
+  ⇄ SliceLty (pctx_plug Ke (OwnPtrLty n (OfTy ty)))`, `pctx_fields Ke`, no blocked leaves, value
+  unchanged; the unfold needs `syn_sized 𝔇 ∨ syn_kind 𝔇 ≠ MKThin` (as `ghost_unfold_vplace_own_any`).
+- `examples/slice_box.v` (new; `_CoqProject`, `!require-only`, `!assumptions`): `get_incr_box`
+  (design b1, at a `&mut [(Box<u64>, u64)]`: `let r = &mut *a[i].0; a[k].1 += 1; r`): the struct
+  unfold of the elements, the column box unfold, the focus, the borrow of the pointee at the hole
+  `PSliceAt _ _ _ (PField _ _ (POwn _ PHole) _)`, the absorb at `Kb0` (below the box), the `_blk`
+  focus at `k` (`skips 2`), the write of `.1`, the unfocus, the give-up. RustHorn's
+  specification on the values as Rust sees them (`vals`: the pointee of the box and `.1`; the
+  recorded bytes of the boxes are not part of the Rust value).
+- Manifest: `@print pctx_cpos`, `@check type_vplace_slice_unfold_own_at_instr`,
+  `@check type_vplace_slice_fold_own_at_instr`; the absorb entry says `pctx_cpos`.
+
+**Open in stage 6 (next):**
+- **The column unblock through boxes** (`unblock_tctx_vplace_slice_col`, `_col_own`, `_col_tail`
+  at `pctx_cpos Ke`). Needed for a borrow of a pointee column at a local lifetime
+  (`{ let b = &mut *v[i].0; *b += 1; } …`, design `k`) and for a `Box<[(Box<u64>, u64)]>` root
+  (the place must be unblocked and folded before it is returned or dropped). Not a mechanical
+  generalization: a box records the bytes of its pointee in its value (`x.1.2`), and the unblock
+  changes the pointee's bytes, so the transformer must write each element's recorded box bytes
+  (as `pctx_wset K x y (vplace_blk_finb K x π)` of `unblock_tctx_vplace_deep`; the slice form:
+  per element `pctx_wset Ke y z (bytes of the final value)`), and `elem_col_unblock` needs the
+  `GPOwn` case (open the box node, the leaf at `m + 1`, `pred d`; the new node at depth `S d'`;
+  the byte relation `bt_bytes = prfn_breg r' bs` re-established at the new bytes), and
+  `slice_ofty_gho_split` / `share_guarded_list` the leaf's ghost ownership at `▷^(m + 1)`.
+  About 400–700 lines.
+- The share-absorb through boxes (`&*v[i].0`): `slice_share_place.v` at `pctx_cpos` (the
+  `Copy` leaf below the box; `obown_plug_fields_split_same` through the box node).
+- The D3 (b) absorbs at `pctx_cpos` (pointees of prophecy-dependent types, `Box<&mut u64>`).
+- Drop-and-replace `a[i].0 = Box::new(3)` in the focus form (b3) and boxes of slices (§3.4).
+- A borrow of the whole box (`&mut v[i].0`, b1b) needs no new rule: `Box<u64>` is not
+  `syn_pindep`, so it is the D3 (b) absorb at the folded column (not tried in an example).
 
 ### Stage 5: state, first round (2026-12-28): the share-absorb
 
