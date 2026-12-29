@@ -17,7 +17,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 4 | D3 (a)/(b), D4, column unblock, D6 (a) fact, absorb (blocking), column freeze (E10); receipts of the focus (decision (a) below) | begun; segment refactor done; D4 filter, the framework with the blocking map, the absorb (prophecy-independent leaves, slice-typed hole), the focus/unfocus with blocked columns, the column unblock (`Uniq` mode at the whole referent), the split/join with blocked columns (receipts (a), re-keying `blk_split_rel`) at slice-typed holes, also at the hole of `Ks` and at `EndLength`, the sub-slice to array conversions with blocked columns, the D3 (b) absorb (prophecy-dependent leaves, `Uniq` mode), the column unblock for leaf types of any kind, the D3 (b) absorb in `Owned` mode and the examples `get_incr`, `two_cols`, `set_fst`, `get_read`, `get`, `touch_fst` and `get_box` with `&mut u64` fields done; the byte agreement of the hole (`hole_breg`) and the column unblock in `Owned` mode at the whole pointee of a box (`unblock_tctx_vplace_slice_col_own`, example `touch_box`), also at the tail of a struct and at a split part in a box (`pctx_box_tail`, example `touch_tail`), the `Uniq`-mode column unblock at the unsized tail of the referent of a unique borrow (`unblock_tctx_vplace_slice_col_tail`, example `touch_ref`), the column freeze with the framework for new blocked lifetimes (`type_vplace_slice_freeze_instr`, example `pick`), and the absorb and `_blk` focus/unfocus at the slice place of an array (examples `get_arr`, `nested_cols`), the split/join/array `_blk` rules and the column unblock (`Uniq` mode) at the slice place of an array, the `EndLength` join (examples `set_fst_arr`, `copy_last`) done (clean `vos` + `vok`; see "Stage 4: state, twentieth round"); open follow-ups and next: see "Next" there |
 | 4b | `PEIndex` bounds check (user decision (b), 2026-12-27; see "PEIndex: bounds check") | done (clean `vos` + `vok`; see "PEIndex: bounds check", "Done") |
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | begun: the design obstacle of the share-absorb found and resolved for `Copy` leaf types (see "Stage 5: state, first round"); the framework `vplace_conv_genmWIP`, the share-absorb (`slice_share_place.v`), `scunblk_slice` with `unblock_tctx_vplace_slice_comp`, the examples `f` and `get_set` done (see "Stage 5: state, first round", "second round"); the non-`Copy` shared column a follow-up (orchestrator decision 2026-12-29); the split/slice→array of slices with shared columns: the `_blk` rules of stage 4 count their receipts (`lty_ncol` includes `shr_num_receipts`), not yet tried in an example |
-| 6 | boxes in elements | begun: `pctx_cpos` (column positions below boxes), the absorb at `pctx_cpos`, the column box unfold/fold (`slice_box_place.v`), examples `get_incr_box`, `get_incr_box2` (b1) done (clean `vos` + `vok`; see "Stage 6: state, first round"); the column unblock through boxes at the whole referent of a unique borrow (`unblock_tctx_vplace_slice_col_cpos`, example `set_box`) done (see "Stage 6: state, second round"); the same in `Owned` mode (`unblock_tctx_vplace_slice_col_cpos_own`, example `set_box2`), the b1b example `get_whole_box` and the share-absorb at `pctx_cpos` (example `read_box`) done (see "Stage 6: state, third round"); the shared column below boxes at a local lifetime (example `get_set_box`) and the `Uniq`-mode D3 (b) absorb at `pctx_cpos` (`slice_absorb_dep_box.v`, example `get_inner`) done (see "Stage 6: state, fourth round"); the `Owned`-mode D3 (b) absorb at `pctx_cpos` (example `get_inner2`), the column freeze at `pctx_cpos` (example `pick_box`) and b3 (example `replace_box`, no new rule) done (see "Stage 6: state, fifth round"); the other items listed there open |
+| 6 | boxes in elements | begun: `pctx_cpos` (column positions below boxes), the absorb at `pctx_cpos`, the column box unfold/fold (`slice_box_place.v`), examples `get_incr_box`, `get_incr_box2` (b1) done (clean `vos` + `vok`; see "Stage 6: state, first round"); the column unblock through boxes at the whole referent of a unique borrow (`unblock_tctx_vplace_slice_col_cpos`, example `set_box`) done (see "Stage 6: state, second round"); the same in `Owned` mode (`unblock_tctx_vplace_slice_col_cpos_own`, example `set_box2`), the b1b example `get_whole_box` and the share-absorb at `pctx_cpos` (example `read_box`) done (see "Stage 6: state, third round"); the shared column below boxes at a local lifetime (example `get_set_box`) and the `Uniq`-mode D3 (b) absorb at `pctx_cpos` (`slice_absorb_dep_box.v`, example `get_inner`) done (see "Stage 6: state, fourth round"); the `Owned`-mode D3 (b) absorb at `pctx_cpos` (example `get_inner2`), the column freeze at `pctx_cpos` (example `pick_box`), b3 (example `replace_box`, no new rule) and §3.4 (examples `incr2`, `get2`, no new rule) done (see "Stage 6: state, fifth round"); stage 6 done except the optional tail/`AsSliceLty` forms of the `pctx_cpos` unblock; the other items listed there open |
 | 7 | enums in elements (`SumAnyLty`) | not started |
 | 8 | `&mut` in elements (`Uniq`-mode phantom) | not started |
 | 9 | unions in elements | not started |
@@ -718,8 +718,28 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   returned; RustHorn's specification on `vals` (the pointee of the box of the element `i` at `3`).
   The MIR order (allocate, drop in place, write) is kept.
 
-**Still open in stage 6 (next):** §3.4 (boxes of slices, findings below); the
-tail/`AsSliceLty` forms of the `pctx_cpos` unblock only if a program needs them.
+**Still open in stage 6:** only the tail/`AsSliceLty` forms of the `pctx_cpos` unblock, if a
+program needs them.
+
+**Next: stage 7 (enums in elements, d8 §5), starting plan (not begun).** Running example: `v: &mut
+[(Option<u64>, u64)]`, `match v[i].0 { Some(ref mut x) => { let y = &mut v[j].1; *x += *y; } None
+=> … }` (e1, h). Steps and what is missing:
+1. the column lift `OfTy (Option u64) ⇒ SumAnyLty EL +[OfTy (); OfTy u64]` element-wise (value
+   unchanged; the column form of `tctx_oplace_ofty_sumany`, `place_sum_any.v`, and of its `Uniq`
+   version in `place_sum_any_deep.v`): an `elem_conv`/`elem_convU` instance, then
+   `type_vplace_slice_elem_conv_instr` / `_convU_instr` (and back when every component is `OfTy`);
+2. the focus, the case on the focused enum at `K ∘ PSliceAt ∘ GPField 0` (`type_case_vplace_sumany_deep`),
+   the borrow through `PSum`, and `type_sum_sumany_vplace_instr` on the focused element: expected
+   generic (to check, as the box steps of stage 6 were);
+3. new: the absorb of a `SumAnyLty` component. There is no `pctx` step into a `SumAnyLty`
+   component, so the focused element `SumAnyLty EL +[OfTy (); UniqBlocked u64 κ]` is not
+   `pctx_plug Ke (UniqBlocked …)` with `pctx_cpos Ke`. Form: the absorb with a pair of leaf place
+   types (`A`, `B`) and a phantom conversion of the siblings (here component-wise: at the variant
+   of the borrowed component a phantom payload, at other variants unchanged), E6 (a) (at most one
+   component with `UniqBlocked` leaves, `lty_colok` of `SumAnyLty`); the D4 filter at the paths of
+   the component in every element; the position naming inside `SumAnyLty` is an internal choice;
+4. the column unblock through `SumAnyLty` (per element at the live variant, as
+   `unblock_tctx_oplace_sumany`), the share forms, the freeze for joins (j3).
 
 - `examples/slice_box_slice.v` (new; `_CoqProject`, `!require-only`, `!assumptions`): §3.4 without
   a borrow, `incr2` (`fn incr2<'a>(a: &'a mut [Box<[u64]>], i: usize, k: usize) -> &'a mut
@@ -727,9 +747,22 @@ tail/`AsSliceLty` forms of the `pctx_cpos` unblock only if a program needs them.
   box unfolded (`type_unfold_vplace_own_any_instr` at `PSliceAt _ _ _ PHole`), the pointee made a
   slice place (`type_vplace_ofty_to_slice_instr` below the box), the element `k` focused (its length
   is the metadata of the box), read and written, everything folded back; RustHorn's specification on
-  `svals` (the pointees of the boxes).
+  `svals` (the pointees of the boxes). `get2` (`fn get2<'a>(a: &'a mut [Box<[u64]>], i: usize, k:
+  usize) -> &'a mut u64 { &mut a[i][k] }`): no new rule either; the same steps up to the inner
+  focus, the borrow, the inner absorb in `Owned` mode (`type_vplace_slice_absorb_instr` at the
+  pointee of the box of the focused element, `pctx_ltail`), the place given up in the focus form
+  (`lty_blk_plain` of `OfTy (Box<[u64]>)` siblings: `proph_indep` by computation).
 
-**§3.4 findings (boxes of slices with a borrow; not pure composition).** Target program: `fn get2<'a>(a: &'a mut
+**Decided (internal): §3.4 is done with these two examples; the outer absorb (B) below is not
+implemented.** Rust's borrow checker does not tell indices apart, so every access to `a[j]`
+(read, write, borrow) while `a[i][k]` is borrowed is rejected (E0499/E0502): the outer focus never
+needs to be absorbed while an inner element is borrowed. A borrow at a local lifetime is expected to end
+with the inner column unblock in the focused element (`unblock_tctx_vplace_slice_col_own` at the
+pointee of its box, `pctx_box_tail`), then the inner unfocus and the outer unfocus (not tried in an
+example yet).
+
+**§3.4 findings (kept for reference; the borrow inside the inner slice with the outer focus
+absorbed).** Target program: `fn get2<'a>(a: &'a mut
 [Box<[u64]>], i: usize, k: usize) -> &'a mut u64 { &mut a[i][k] }`. What exists: the column box
 unfold `type_vplace_slice_unfold_own_at_instr` already accepts fat pointees (`syn_kind ≠ MKThin`);
 `lty_colok` allows `OwnPtrLty n (SliceLty lt)` in elements; the inner focus, borrow and the inner

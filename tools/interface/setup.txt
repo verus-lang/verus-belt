@@ -135,6 +135,7 @@
 !assumptions lrust.typing.examples.slice_box.get_inner2_type -- the same for `b: &mut Box<[(Box<Box<u64>>, u64)]>`: the D3 (b) absorb in `Owned` mode below the boxes (`type_vplace_slice_absorb_dep_own_instr` at `pctx_cpos`)
 !assumptions lrust.typing.examples.slice_box_drop.replace_box_type -- `v[i].0 = Box::new(3); v` for `v: &mut [(Box<u64>, u64)]` (design b3): in the focus form, the field opened below the borrow, the old box moved out and freed, the new box written, the field closed, the element unfocused
 !assumptions lrust.typing.examples.slice_box_slice.incr2_type -- `a[i][k] = a[i][k].wrapping_add(1); a` for `a: &mut [Box<[u64]>]` (design §3.4): the element `i` focused, its box unfolded, the pointee made a slice place, the element `k` focused and written, everything folded back
+!assumptions lrust.typing.examples.slice_box_slice.get2_type -- `&mut a[i][k]` returned from `a: &mut [Box<[u64]>]`: the inner slice in the box of the focused element absorbed in `Owned` mode, the place given up in the focus form
 !assumptions lrust.typing.examples.slice.raw_len_type -- raw slice pointers
 !assumptions lrust.typing.examples.tstruct.get_type -- a struct with a slice tail behind `&S`
 !assumptions lrust.typing.examples.tstruct.bx_type -- a struct with a slice tail in a `Box<S>`
