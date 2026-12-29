@@ -19,7 +19,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | begun: the design obstacle of the share-absorb found and resolved for `Copy` leaf types (see "Stage 5: state, first round"); the framework `vplace_conv_genmWIP`, the share-absorb (`slice_share_place.v`), `scunblk_slice` with `unblock_tctx_vplace_slice_comp`, the examples `f` and `get_set` done (see "Stage 5: state, first round", "second round"); the non-`Copy` shared column a follow-up (orchestrator decision 2026-12-29); the split/slice→array of slices with shared columns: the `_blk` rules of stage 4 count their receipts (`lty_ncol` includes `shr_num_receipts`), not yet tried in an example |
 | 6 | boxes in elements | begun: `pctx_cpos` (column positions below boxes), the absorb at `pctx_cpos`, the column box unfold/fold (`slice_box_place.v`), examples `get_incr_box`, `get_incr_box2` (b1) done (clean `vos` + `vok`; see "Stage 6: state, first round"); the column unblock through boxes at the whole referent of a unique borrow (`unblock_tctx_vplace_slice_col_cpos`, example `set_box`) done (see "Stage 6: state, second round"); the same in `Owned` mode (`unblock_tctx_vplace_slice_col_cpos_own`, example `set_box2`), the b1b example `get_whole_box` and the share-absorb at `pctx_cpos` (example `read_box`) done (see "Stage 6: state, third round"); the shared column below boxes at a local lifetime (example `get_set_box`) and the `Uniq`-mode D3 (b) absorb at `pctx_cpos` (`slice_absorb_dep_box.v`, example `get_inner`) done (see "Stage 6: state, fourth round"); the `Owned`-mode D3 (b) absorb at `pctx_cpos` (example `get_inner2`), the column freeze at `pctx_cpos` (example `pick_box`), b3 (example `replace_box`, no new rule) and §3.4 (examples `incr2`, `get2`, no new rule) done (see "Stage 6: state, fifth round"); stage 6 done except the optional tail/`AsSliceLty` forms of the `pctx_cpos` unblock; the other items listed there open |
 | 7 | enums in elements (`SumAnyLty`) | begun: the enum column lift and fold (`type_vplace_slice_ofty_sumany_at_instr`, `type_vplace_slice_sumany_fold_at_instr`, no tree change) and the absorb at a `SumAnyLty` component (`type_vplace_slice_absorb_sumany_instr`, E6 (a), E7) done (see "Stage 7: state, first round"); the example `get_some` (e1/h shapes), `lty_blk_plain` at `SumAnyLty` (a pure weakening of `tctx_drop_vplace_uniq`), the column freeze at a component (`type_vplace_slice_freeze_sumany_instr`), the example `pick_some` (j3, one signature) and e3 as a comment done (clean `vos` + `vok`; see "Stage 7: state, second round"); the column unblock through `SumAnyLty` (`unblock_tctx_vplace_slice_col_sumany`) and its example `bump_some` done (see "Stage 7: state, third round"); the share-absorb at a component (`type_vplace_slice_share_absorb_sumany_instr`, example `read_some`) done (see "fourth round"); the unblock of a shared payload column at a local lifetime (`cunblk_sumany`, example `get_set_some`) done (see "fifth round") |
-| 8 | `&mut` in elements (`Uniq`-mode phantom) | begun: the focus-form accesses through an element's `&mut` need no new rule (examples `incr_ref`, `bump_other` = m3); the column unfold of `UniqLty` (prerequisite of E3 (a)) is blocked by a design obstacle (one receipt batch per element), options in "Stage 8: state, first round" |
+| 8 | `&mut` in elements (`Uniq`-mode phantom) | begun: the focus-form accesses through an element's `&mut` need no new rule (examples `incr_ref`, `bump_other` = m3); the column unfold of `UniqLty` needed one receipt batch per element ("Stage 8: state, first round"); orchestrator decision (a'), refined to (a'') (plain unique-borrow nodes in columns, see "Stage 8: state, second round"); the column flag of the interpretation done in `ltype.v` (on `slice-unfold-wip`, WIP: 18 downstream files to adapt) |
 | 9 | unions in elements | begun: the transient field access u3 in the focus form needs no new rule (example `set_b_at`); the column unfolds and the absorb through a union field (u1) not started (see "Stage 9: state, first round") |
 
 ## Stage 0: re-check against d7f05d15
@@ -700,6 +700,123 @@ element's counting storage), for u1 (`let p = &mut a[i].0.x; a[j].1 += 1; *p += 
 `γ` is existential per node, so the element-wise unfold allocates one storage per element by a
 ghost update (`big_sepL_fupd`), and the leaf's bytes are at `Owned 0` in the whole referent of a
 `&mut [T]` (no later to strip). No obstacle of the stage-8 kind is expected; to be confirmed.
+
+### Stage 8: state, second round (2026-12-29): option (a''), the column flag of the interpretation (on `slice-unfold-wip`, does not build)
+
+**Decision (orchestrator, 2026-12-29, internal): option (a')** of the first round: inside a slice
+column, a `UniqLty` node holds no receipts; the focus gives the focused copy its receipts with its
+`Skip`s. No printed statement changes and no program is excluded.
+
+**Finding when implementing (a'): receipt-free nodes alone are not provable at the lender's fold.**
+The receipts `⧗(2 + m)` of a `UniqLty` node are not only given back by the fold
+(`uniq_ofty_fold_bown`): the lender of an enclosing unique borrow folds its compound body back with
+`ltype_owned_bytes_unblock_gen` (ltype.v, the case "A nested unique borrow"; required by `lty_uok`
+for every place type below a unique borrow), and there the node's receipts pay for the later
+credits that strip the node's laters and rebody the nested borrow (`ltype_uniq_unblock_fold`) and
+for the raise of the persistent depth receipt (`cumulative_persistent_time_receipt`). For the
+column `SliceLty (… UniqLty lt' κ' …)` in the whole referent of `a: &mut [(&mut u64, u64)]` this
+fold is per element, so receipt-free nodes would have to be folded without credits.
+
+**Refinement (a''), decided (internal; same printed effect as (a'): none so far):** in the uniform
+element type of a slice (the flag `col` below) a `UniqLty lt' κ'` node in `Owned` form is the
+normal node (`uniq_node`/`uniq_bnodeb`, with receipts, body at the pattern of the column) **or a
+plain node** (`uniq_col_node`/`uniq_col_bnodeb`): the pointer, and as referent the *unchanged body
+of the folded borrow* at its leaf pattern and at its current value (`uniq_plain_child`: the
+interpretation of `OfTy (lty_fold lt')` in `Uniq κ' ξi` mode at `PatLeaf`, refinement
+`inl (PlaceIn y)`), without receipts. The lender folds a plain node back without credits and without
+a depth raise (its body is the folded borrow's; done, the plain case of
+`ltype_owned_bytes_unblock_gen`). Consequences, for the rest of stage 8:
+- **column unfold** `OfTy (&uniq{κ'} ty) → UniqLty (OfTy ty) κ'` element-wise: plain nodes, no
+  receipts (as `uniq_ofty_unfold_bown` without the receipt; at `m > 0` the facts outside the laters
+  need one credit batch for all elements, `big_sepL_laterN`); below a unique borrow the enclosing
+  borrow is reserved on every element's variable (`ζl'` = the list of `uniq_prvar x_j ξ_j`, tokens
+  by opening each element's body borrow, `proph_idx_bor_gen_tok_acc`, with the guard of `κ'` split
+  into `length xs` parts);
+- **absorb of a real lender** (`let x = &mut *a[i].0`, the focused copy's node is normal and its
+  referent `UniqBlocked u64 κ`): the focused element enters the column as a normal node (it keeps
+  its receipts); **the siblings stay plain**: a plain node depends on the referent type only through
+  `lty_fold lt'`, and `lty_rfn (UniqBlocked u64 κ)` at a path without entry is `PlaceIn` (D3 (a)),
+  so the column type changes from `UniqLty (OfTy u64) κ'` to `UniqLty (UniqBlocked u64 κ) κ'` with
+  no change of the siblings' resources and **no opening of their borrows** (simpler than d8 §4.2
+  step 2);
+- **focus of a plain element** (`a[j].1 += 1` while `a[i].0`'s referent is blocked): the focused
+  copy is at `col = false` and needs the normal node: its receipts (the `_blk` focus rules get
+  `skips` for the receipts of the unique borrow nodes of `lte`: statements of new rules of this
+  branch, class "more `Skip`s" of decision (a) of 2026-12-27) and, if the column's referent pattern
+  is blocked, a rebody of that element's borrow at the blocked pattern (the new `Uniq`-mode phantom
+  L2, `PlaceIn`, not reserved; one credit at the focus); the unfocus keeps the normal node;
+- **column unblock** at `†κ`: normal elements whose bodies are pinned at the blocked pattern are
+  rebodied at `PatLeaf` (in parallel, one credit: d8 §2.2 PU), plain elements unchanged;
+- **limitations (recorded, not permanent):** plain nodes need a referent at a current value
+  (`PlaceIn`) of a leaf type: columns of `&mut T` whose referent is prophecy-dependent (D3 (b)
+  phantoms `PlaceGhost x ξ_j`) or compound (an unfolded struct behind each element's `&mut`) have
+  normal nodes only, so their column unfold needs per-element receipts (not available); nested
+  `UniqLty` inside the bodies of column nodes are at `col = false` (the body of a borrow is fixed
+  at its creation).
+
+**Implementation (on `slice-unfold-wip`; `ltype.v` done up to the check below, the other files not
+started):**
+- `ltype.v`: the interpretation has a new first flag `col`: `ltype_own_cogcp (col o c v iv)` and
+  `ltype_obowncb (col: bool) (bk: bkend) (o c v iv)`; `ltype_own_ogcp := ltype_own_cogcp false` and
+  `ltype_obownb := ltype_obowncb false` are notations (so every existing statement keeps its text
+  and meaning at `col = false`). `col` is inherited by the children in `Owned` form, `true` for the
+  elements of `SliceLty` and the column of `SliceAtLty` (both modes), `false` in the bodies of
+  unique borrows and in the other nodes of `cpd_own`. The `UniqLty` case at `col = true` is
+  `λ r …, nd r … ∨ uniq_col_node …` (`nd` the old node, by a `let`, so that `col = false` reduces
+  to the old term). New: `uniq_plain_child`, `uniq_col_node`, `uniq_col_bnodeb`,
+  `uniq_col_node_bown`. Generalized over `col`: `ltype_own_bown`, `ltype_bown_owned_depth_mono`,
+  `ltype_bown_iv_false`, `ltype_bown_nonleaf`, `ltype_bown_snode_inl`, `ltype_bown_leafb`,
+  `fields_bytes_unblock(_nil)`, `fat_bytes_unblock_fold_m`, the definitions
+  `owned_bytes_unblock`, `slice_bytes_unblock`, `fat_bytes_unblock` (`∀ col`), and
+  `ltype_owned_bytes_unblock_gen` with the plain case.
+- All files: the names in `cbn [...]` lists renamed (`ltype_own_cogcp`, `ltype_obowncb`;
+  notations are not accepted there), script `~/vb-scratch/s8/cbnfix.py`.
+- Helper for the other files: `~/vb-scratch/s8/genlemma.py FILE LEMMA` (generalizes a lemma's
+  statement and its `revert`/`intros` over `col`); then the `UniqLty` case: `destruct col;
+  [apply bi.or_mono|]` and the plain node separately (see `ltype_bown_owned_depth_mono`).
+- Printed: `@decl ltype_obownb` (manifest) now names a notation; the declaration to print is
+  `ltype_obowncb` (header with the new flag): an internal declaration, to be settled at closing
+  (the printed statements are unchanged).
+
+**Next:** finish `ltype.v` (the allerr list below), then the downstream files in dependency order
+(`make -j16 vos`, then `allerr.py` per file): every lemma by induction on `lty` over the
+interpretation (bown_obs.v, bown_frepr.v, lty_forget.v, pctx_tree.v, pctx_acc.v, pctx_xacc.v,
+place_res_view.v, place_resolve.v, place_share(_comp).v, place_slice.v, …) gets the
+generalization; the slice files (stages 1–7) restate the element interpretations at `col = true`
+(`ltype_obowncb true [] true false false false lt' 0 …`). Size: the mechanical part about 50 files;
+then the stage-8 rules above.
+
+**State of the check (`make -k -j16 vos` clean; `make -k -j16 vok` at commit `81e5c346`):** `ltype.v`
+checks; the first failing proof of each failing file: bown_obs.v:1033, place_resolve.v:627,
+pctx_tree.v:774, place_slice.v:204, slice_focus_place.v:81, slice_split_place.v:331,
+slice_absorb_place.v:219, slice_unblock_own.v:464, slice_absorb_dep.v:308,
+slice_unblock_place.v:156, slice_absorb_dep_box.v:147, slice_enum_share.v:127,
+slice_enum_place.v:550, slice_share_place.v:155, slice_enum_unblock.v:364,
+slice_unblock_box.v:320, place_res_view.v:3622, place_share_comp.v:3021 (later proofs of these
+files, and the files below them, not yet checked).
+
+**The two kinds of fixes.**
+1. *Inductions over the interpretation* (bown_obs.v, pctx_tree.v, place_resolve.v,
+   place_res_view.v, place_share_comp.v, …): generalize over `col` (`genlemma.py`), `UniqLty`
+   case `destruct col; [apply bi.or_mono|]` with the plain node handled directly (it does not
+   depend on `lt'`).
+2. *Conversions between a column and a non-column position* (the uses of
+   `ltype_obownb_colok_o`, which equates the element interpretations at `o = true` and `o`): into
+   the column (unfocus, absorb, array → slice, join) is free (`col = false ⊢ col = true`: the
+   normal node is the left disjunct); **out of the column** (the focus, slice → array, the parts of
+   a split that are arrays) needs, for every plain node, its receipts and a referent pattern
+   `PatLeaf`. Plan (internal; statements of new rules of this branch only): a boolean
+   `lty_couniq lt` ("a unique borrow node outside bodies"); the lemma
+   `lty_couniq lt = false → ltype_obowncb true … ⊣⊢ ltype_obowncb false …`; the existing focus,
+   slice → array and split rules get the premise `lty_couniq lte = false` (they are new rules of
+   this branch; every example so far satisfies it by computation: its columns hold folded
+   `&mut` leaves, `OfTy (&uniq …)`); the stage-8 focus rules for columns with unique borrow nodes
+   are new rules with `skips` for the nodes' receipts (and the phantom rebody when the referent
+   pattern is blocked). This is a strengthening of new rules of this branch, not of an existing
+   printed statement; if the orchestrator prefers no new premise, the alternative is to give these
+   rules the extra `skips` at once (`skips 0` at the existing examples) and prove the plain → normal
+   conversion there (it needs the referent pattern `PatLeaf`, i.e. the column's referent type
+   unblocked, which holds for every column without a blocked referent).
 
 ### Stage 8: state, first round (2026-12-29): `&mut` inside elements in the focus form; the obstacle of the column unfold
 
