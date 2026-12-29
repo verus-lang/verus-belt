@@ -356,10 +356,6 @@ Section slice_enum_place.
     intros Hne. apply IH. intros ->. by apply Hne.
   Qed.
 
-  Lemma hmap_hlist_set {A} {F G: A → Type} (f: ∀ X, F X → G X) {Xl} (xl: hlist F Xl) j y :
-    hmap f (hlist_set xl j y) = hlist_set (hmap f xl) j (f _ y).
-  Proof. induction xl as [|X Xl x xl IH]; inv_fin j; [done|]=> j y /=. by rewrite IH. Qed.
-
   Lemma hsum_hlist_set {A} {F: A → Type} (f: ∀ X, F X → nat) {Xl} (xl: hlist F Xl) j y :
     hsum f (hlist_set xl j y) + f _ (xl +!! j) = hsum f xl + f _ y.
   Proof.
