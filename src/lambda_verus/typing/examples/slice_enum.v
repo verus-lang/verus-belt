@@ -252,7 +252,48 @@ Section slice_enum.
     destruct a as [[[[[la ys] ξa] da] ga] ia]. cbn [uniq_bor_current uniq_bor_set_current] in *.
     destruct (lookup_lt_is_Some_2 ys (Z.to_nat i) Hi) as [[o [n []]] Hp].
     rewrite (nth_lookup_Some _ _ _ _ Hp) in HSome HNone.
-    (* The rest of the implication of the specification (the case on the variant of [o], the
-       final values from the filtered blocking map) is open. *)
-  Admitted.
+    rewrite Hii (nth_lookup_Some _ _ _ _ Hp).
+    destruct o as [[]|[a|[]]]; simpl.
+    - (* None *)
+      specialize (HNone eq_refl).
+      split; [exact Hj|]. intros Hjj m1 Hm1 Hfin.
+      apply HNone; [by rewrite Hm1 Hjj|]. rewrite -Hjj.
+      rewrite uniq_bor_future_eq in Hfin. rewrite (uniq_prvar_app_irrel _ ys) in Hfin.
+      rewrite uniq_bor_future_eq Hfin fmap_imap. apply imap_ext=> k x _.
+      have Hpa : ∀ n, false :: true :: false :: replicate n true ++ [] = [false; true] ++ fcode n ++ [] by done.
+      rewrite !Hpa /blk_rfn blk_lookup_opt_col_filter.
+      destruct x as [x0 [x1 []]].
+      case_decide as Hc; rewrite col_path_elem in Hc.
+      + rewrite decide_False; [|intros ->; by apply Hc].
+        by destruct x0 as [[]|[?|[]]]; rewrite /prfn_sum /=.
+      + have -> : k = jj by destruct (decide (k = jj)); [|exfalso; apply Hc; congruence].
+        rewrite /= decide_True // decide_True //.
+        destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. rewrite uniq_bor_future_eq.
+        destruct x0 as [[]|[?|[]]]; rewrite /prfn_sum /=; by rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) x1 y1).
+    - (* Some *)
+      specialize (HSome a eq_refl).
+      intros m1 Hm1. split; [exact Hj|]. intros Hjj _ fb _ Hfin.
+      apply HSome; [by rewrite Hm1 (nth_lookup_Some _ _ _ _ Hp)|].
+      rewrite uniq_bor_future_eq in Hfin. rewrite (uniq_prvar_app_irrel _ ys) in Hfin.
+      rewrite uniq_bor_future_eq Hfin.
+      destruct (lookup_lt_is_Some_2 ys (Z.to_nat j) Hj) as [p Hq].
+      rewrite /incr_at Hq Hjj (nth_lookup_Some _ _ _ _ Hq) nth_list_insert; [|done].
+      rewrite list_insert_insert. destruct p as [p0 [p1 []]]. cbn [phd ptl].
+      rewrite fmap_imap. apply imap_ext=> k x Hx.
+      have Hpa : ∀ n, false :: false :: false :: replicate n true ++ [] = [false; false] ++ fcode n ++ [] by done.
+      rewrite !Hpa.
+      destruct (decide (k = Z.to_nat i)) as [->|Hki].
+      + have Hx0 : phd x = inr (inl a).
+        { apply list_lookup_insert_Some in Hx as [(Heq & <- & _)|(_ & Hx)].
+          - rewrite -Heq Hq in Hp. by injection Hp as -> _.
+          - rewrite Hp in Hx. by injection Hx as <-. }
+        destruct x as [x0 [x1 []]]. cbn [phd] in Hx0. subst x0.
+        rewrite /prfn_sum /= /blk_rfn blk_lookup_opt_col_filter decide_False;
+          [|rewrite col_path_elem; congruence].
+        rewrite /= decide_True //.
+        destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. rewrite uniq_bor_future_eq.
+        simpl. by rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) a y1).
+      + destruct x as [x0 [x1 []]]. destruct x0 as [[]|[x0|[]]]; rewrite /prfn_sum /=; [done|].
+        rewrite /blk_rfn blk_lookup_opt_col_filter decide_True; [done|]. rewrite col_path_elem. congruence.
+  Qed.
 End slice_enum.
