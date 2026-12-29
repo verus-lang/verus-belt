@@ -1681,10 +1681,10 @@ Section share_comp.
     iEval (rewrite ltype_obown_split (lty_shrin_otoks true) //) in "H". iDestruct "H" as "[H _]".
     have [Hbu _] := lty_shrin_bok true lt Hs He.
     have Hbok : lty_uniq_bor_ok UIn lt by apply Hbu.
-    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_dep_gen true lt _ false false _ mh _ r tπ dh gh tid lK)
+    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_dep_gen true lt _ _ false false _ mh _ r tπ dh gh tid lK)
       with "H") as "[H %Hd]".
     have Hk : UIn ≠ UNone by discriminate.
-    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_pin_gen true lt _ UIn false _ mh (lty_pat lt) r tπ dh gh tid lK
+    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_pin_gen true lt _ _ UIn false _ mh (lty_pat lt) r tπ dh gh tid lK
       Hk Hbok (lty_rok_rfn _ _ _ _)) with "H") as "[H %Hpin]".
     iDestruct (bi.persistent_entails_r _ _ (ltype_bown_cpd_inr _ false lt mh _ r tπ dh gh tid lK Hc Ho)
       with "H") as "[H %Hinr]".
@@ -2301,10 +2301,10 @@ Section share_comp.
     iEval (rewrite ltype_obown_split (lty_shrin_otoks true lt (lty_pat lt) (lty_shrin_ushrin _ Hs))) in "H". iDestruct "H" as "[H _]".
     have [_ Hbu] := lty_shrin_bok true lt (lty_shrin_ushrin _ Hs) He.
     have Hbok : lty_uniq_bor_ok UESl lt by apply Hbu.
-    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_dep_gen true lt _ false false _ mh _ r tπ dh gh tid lK)
+    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_dep_gen true lt _ _ false false _ mh _ r tπ dh gh tid lK)
       with "H") as "[H %Hd]".
     have Hk : UESl ≠ UNone by discriminate.
-    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_pin_gen true lt _ UESl false _ mh (lty_pat lt) r tπ dh gh tid lK
+    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_pin_gen true lt _ _ UESl false _ mh (lty_pat lt) r tπ dh gh tid lK
       Hk Hbok (lty_rok_rfn _ _ _ _)) with "H") as "[H %Hpin]".
     have Hvw : ptr_valid_range lK (syn_vbsize (prfn_wit r)).
     { rewrite (syn_vbsize_pmeta _ y); [exact HlK|]. by rewrite -/(prfn_pmeta r) Hpmr. }
@@ -2495,10 +2495,10 @@ Section share_comp.
     iEval (rewrite ltype_obown_split (lty_shrin_otoks true ls (lty_pat ls) (lty_shrin_ushrin _ Hs))) in "H". iDestruct "H" as "[H _]".
     have Hbok : lty_uniq_bor_ok URoot ls.
     { apply (lty_uniq_bor_ok_tstruct false); [done|done|done|exact Hsb|exact Hst]. }
-    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_dep_gen true ls _ false false _ mh _ r tπ dh gh tid lK)
+    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_dep_gen true ls _ _ false false _ mh _ r tπ dh gh tid lK)
       with "H") as "[H %Hd]".
     have Hk : URoot ≠ UNone by discriminate.
-    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_pin_gen true ls _ URoot false _ mh (lty_pat ls) r tπ dh gh tid lK
+    iDestruct (bi.persistent_entails_r _ _ (ltype_bown_pin_gen true ls _ _ URoot false _ mh (lty_pat ls) r tπ dh gh tid lK
       Hk Hbok (lty_rok_rfn _ _ _ _)) with "H") as "[H %Hpin]".
     have Hvw : ptr_valid_range lK (syn_vbsize (prfn_wit r)).
     { rewrite (syn_vbsize_pmeta _ y); [exact HlK|]. by rewrite -/(prfn_pmeta r) Hpmr. }

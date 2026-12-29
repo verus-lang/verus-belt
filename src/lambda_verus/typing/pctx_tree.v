@@ -642,10 +642,10 @@ Section pctx_tree.
 
   (** The trees of the other elements of a focused slice place at a valid range have the size
       of an element. *)
-  Lemma sibs_bown_len {iv: bool} {𝔄} bk (lt0: lty 𝔄) m k (xs: list (~~𝔄)) ζm q tπs d g tid l :
+  Lemma sibs_bown_len {iv: bool} {col 𝔄} bk (lt0: lty 𝔄) m k (xs: list (~~𝔄)) ζm q tπs d g tid l :
     ptr_valid_range l (length xs * syn_bsize 𝔄) →
     ([∗ list] j ↦ x; tπj ∈ xs; tπs, if decide (j = k) then emp else
-      ltype_obownb bk true false false iv lt0 m (lty_pat lt0) (lty_rfn lt0 x ζm (fcode j ++ q)) tπj d g
+      ltype_obowncb col bk true false false iv lt0 m (lty_pat lt0) (lty_rfn lt0 x ζm (fcode j ++ q)) tπj d g
         tid (l +ₗ (j * syn_bsize 𝔄)%nat)) ⊢
     ⌜∀ π j tπj, j ≠ k → tπs !! j = Some tπj → length (bt_bytes (tπj π)) = syn_bsize 𝔄⌝.
   Proof.

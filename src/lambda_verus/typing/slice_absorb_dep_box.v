@@ -594,7 +594,7 @@ Section absorb_dep_box.
       rewrite /f /f'. destruct (decide (j = px_len px 0)) as [->|Hjk]; iEval (cbv iota) in "H".
       - iEval (rewrite (ltype_obownb_colok_o (iv:=iv) [] false false false (pctx_plug Ke (UniqBlocked ty α))
           m _ _ tπj d g tid _ Hc')) in "H".
-        iDestruct (bi.persistent_entails_r _ _ (ltype_bown_pin_pok_gen true (pctx_plug Ke (UniqBlocked ty α)) [] UIn
+        iDestruct (bi.persistent_entails_r _ _ (ltype_bown_pin_pok_gen true (pctx_plug Ke (UniqBlocked ty α)) _ [] UIn
           false iv m _ _ tπj d g tid _ Hne (lty_colok_pok _ Hc') (lty_rok_rfn _ _ _ _)) with "H")
           as "[H %Hpin]".
         rewrite lty_rfn_absorb_dep_self.
@@ -606,7 +606,7 @@ Section absorb_dep_box.
           split; [done|]. apply brel_self.
           exact (lty_rfn_pinned _ Hc' y ζm (fcode _ ++ q) (tπj π) π Hbp sz). }
         iSplit; [done|]. iIntros "_ _". by rewrite lty_rfn_plug lty_pat_plug.
-      - iDestruct (bi.persistent_entails_r _ _ (ltype_bown_pin_pok_gen true (pctx_plug Ke (OfTy ty)) [] UIn
+      - iDestruct (bi.persistent_entails_r _ _ (ltype_bown_pin_pok_gen true (pctx_plug Ke (OfTy ty)) _ [] UIn
           false iv m _ _ tπj d g tid _ Hne (lty_colok_pok _ Hc) (lty_rok_rfn _ _ _ _)) with "H")
           as "[H %Hpin]".
         have [ξ Hξ] : is_Some (ξs !! j) by apply lookup_lt_is_Some_2; lia.

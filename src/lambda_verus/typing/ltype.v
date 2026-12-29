@@ -2600,13 +2600,13 @@ Section ltype_own.
 
   (** ** Unique borrows in the uniform element type of a slice
 
-      In the uniform element type of a slice ([SliceLty], and the other elements of
-      [SliceAtLty], the flag [col] of [ltype_own_cogcp]), a unique borrow node [UniqLty lt' κ']
-      is either the node of [uniq_node], or a _plain_ node: the pointer, and as referent the
-      unchanged body of the folded borrow at its leaf pattern and at its current value
-      ([uniq_plain_child]), without the cumulative time receipts of [uniq_node]. A slice of unknown length cannot hold receipts
-      for each element: the column unfold of [OfTy (&uniq{κ'} ty)] gives plain nodes, and the
-      focus on an element gives the focused copy its receipts. The plain node does not depend
+      At the flag [col] of [ltype_own_cogcp] (meant for the uniform element type of a slice), a
+      unique borrow node [UniqLty lt' κ'] is either the node of [uniq_node], or a _plain_ node:
+      the pointer, and as referent the unchanged body of the folded borrow at its leaf pattern
+      and at its current value ([uniq_plain_child]), without the cumulative time receipts of
+      [uniq_node]. A slice of unknown length cannot hold receipts for each element: the planned
+      column unfold of [OfTy (&uniq{κ'} ty)] gives plain nodes, and the focus on an element
+      gives the focused copy its receipts. The plain node does not depend
       on [lt'] but through [lty_fold lt']: it stands for every element whose referent is not
       blocked or shared (a phantom, whose type is changed with the column). *)
   Definition uniq_plain_child {𝔅} (κ': lft) (ty: type 𝔅) (ξi: positive) (r': prfn 𝔅)
@@ -3337,13 +3337,15 @@ Section ltype_own.
       ([utok], [lft_open_m]): the bodies of unique borrows (the children of [uniq_node] and
       [uniq_bnode], and the nodes of [cpd_own]) are at [o = true]; at [o = false], a unique
       borrow node in [Owned] mode and a compound place in [Uniq] mode hold the outer tokens of
-      their opened nodes ([utok]), and an opened node holds two sets of tokens. The flag [col]
-      says that the position is in the uniform element type of a slice ([SliceLty], and the
-      other elements of [SliceAtLty]): its unique borrow nodes in [Owned] mode may be plain
-      nodes, without cumulative time receipts ([uniq_col_node], [uniq_col_bnodeb]); it is inherited by the
-      children in [Owned] mode, and [false] in the bodies of unique borrows and in the nodes of
-      [cpd_own] but those of the elements of a slice. [ltype_own_ogcp] and [ltype_obownb] are
-      the interpretations at [col = false]. *)
+      their opened nodes ([utok]), and an opened node holds two sets of tokens. At the flag
+      [col = true], the unique borrow nodes in [Owned] mode may be plain nodes, without
+      cumulative time receipts ([uniq_col_node], [uniq_col_bnodeb]); the flag is inherited by
+      the children in [Owned] mode and [false] in the bodies of unique borrows and in the nodes
+      of [cpd_own]. It is meant for the uniform element type of a slice ([SliceLty], and the
+      other elements of [SliceAtLty]); these are still at [col = false]: setting it there is the
+      first step of the column unfold of unique borrows (planned, see
+      [design_docs/slice-unfold-handover.md], stage 8). [ltype_own_ogcp] and [ltype_obownb]
+      are the interpretations at [col = false]. *)
   Fixpoint ltype_own_cogcp (col o c v iv: bool) {𝔄} (lt: lty 𝔄) {struct lt} :
       bor_kind → lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ :=
     match lt in lty 𝔄 return bor_kind → lpat → prfn 𝔄 → nat → nat → thread_id → thin_ptr → iProp Σ with
@@ -3484,23 +3486,23 @@ Section ltype_own.
     | SliceLty lt' => λ k p,
         match k with
         (* The elements have no opened nodes ([lty_colok]): they are at [o = true]; they are
-           at [col = true]. *)
-        | Owned m => slice_node (λ _, ltype_own_cogcp true true c false iv lt' (Owned m) (pat_nth p 0))
+           at [col = false] (see the flag [col] below). *)
+        | Owned m => slice_node (λ _, ltype_own_cogcp false true c false iv lt' (Owned m) (pat_nth p 0))
         (* Below a unique borrow, the fold equations, as for [ArrayLty]. *)
         | Uniq κ ξi => λ r d g tid l,
             (⌜lty_feq (SliceLty lt')⌝ ∗ cpd_own κ ξi (slice_ty (lty_fold lt')) p
-              (λ p', slice_bnode (λ _, ltype_obowncb true [] true false false false lt' 0 (pat_nth p' 0)))
+              (λ p', slice_bnode (λ _, ltype_obowncb false [] true false false false lt' 0 (pat_nth p' 0)))
               r d g tid l ∗ utok o (SliceLty lt') p)%I
         end
     (* The focused element at the flags [o] (it may have opened nodes) and [col], the others
-       at [o = true] and [col = true]. *)
+       at [o = true] and [col = false]. *)
     | SliceAtLty lt' px lt_x => λ k p,
         match k with
-        | Owned m => sliceat_node px (ltype_own_cogcp true true c false iv lt' (Owned m) (pat_nth p 0))
+        | Owned m => sliceat_node px (ltype_own_cogcp false true c false iv lt' (Owned m) (pat_nth p 0))
             (ltype_own_cogcp col o c false iv lt_x (Owned m) (pat_nth p 1))
         | Uniq κ ξi => λ r d g tid l,
             (⌜lty_feq (SliceAtLty lt' px lt_x)⌝ ∗ cpd_own κ ξi (slice_ty (lty_fold lt')) p
-              (λ p', sliceat_bnode px (ltype_obowncb true [] true false false false lt' 0 (pat_nth p' 0))
+              (λ p', sliceat_bnode px (ltype_obowncb false [] true false false false lt' 0 (pat_nth p' 0))
                 (ltype_obowncb false [] true false false false lt_x 0 (pat_nth p' 1)))
               r d g tid l ∗ utok o (SliceAtLty lt' px lt_x) p)%I
         end
@@ -3635,9 +3637,9 @@ Section ltype_own.
         else lty_view lt' κ' 0 [] (pat_uniq p) r' d' g' tid l')
     | Moved ty => λ m p r tπ d g tid l, moved_bleafb bk iv ty r tπ l
     | DropBlocked ty α => λ m p r tπ d g tid l, drop_blocked_bleaf ty α r tπ l
-    | SliceLty lt' => λ m p, slice_bnode (λ _, ltype_obowncb true bk true c false iv lt' m (pat_nth p 0))
+    | SliceLty lt' => λ m p, slice_bnode (λ _, ltype_obowncb false bk true c false iv lt' m (pat_nth p 0))
     | SliceAtLty lt' px lt_x => λ m p,
-        sliceat_bnode px (ltype_obowncb true bk true c false iv lt' m (pat_nth p 0))
+        sliceat_bnode px (ltype_obowncb false bk true c false iv lt' m (pat_nth p 0))
           (ltype_obowncb col bk o c false iv lt_x m (pat_nth p 1))
     | ArrayLty n lt' => λ m p, array_bnode n (λ j, ltype_obowncb col bk o c false iv lt' m (pat_nth p j))
     | ConcatLty lt1 lt2 px => λ m p,
@@ -3768,18 +3770,18 @@ Ltac mm_case IHo IHm :=
 Section maybe_moved.
   Context `{!typeG Σ}.
 
-  Lemma ltype_own_maybe_moved {iv: bool} o c v {𝔄} φ (ty: type 𝔄) m p r d g tid l :
-    ltype_own_ogcp o c v iv (MaybeMoved φ ty) (Owned m) p r d g tid l ⊣⊢
+  Lemma ltype_own_maybe_moved {iv: bool} {col} o c v {𝔄} φ (ty: type 𝔄) m p r d g tid l :
+    ltype_own_cogcp col o c v iv (MaybeMoved φ ty) (Owned m) p r d g tid l ⊣⊢
       ∃ b, dflag_tok φ (1/2) b ∗
-        ltype_own_ogcp o c v iv (if b then OfTy ty else Moved ty) (Owned m) p r d g tid l.
+        ltype_own_cogcp col o c v iv (if b then OfTy ty else Moved ty) (Owned m) p r d g tid l.
   Proof.
     cbn [ltype_own_cogcp]. iSplit; iIntros "(%b & T & H)"; iExists b; iFrame "T"; by destruct b.
   Qed.
 
-  Lemma ltype_obown_maybe_moved {iv: bool} o c v {𝔄} φ (ty: type 𝔄) m p r tπ d g tid l :
-    ltype_obown o c v iv (MaybeMoved φ ty) m p r tπ d g tid l ⊣⊢
+  Lemma ltype_obown_maybe_moved {iv: bool} {col} o c v {𝔄} φ (ty: type 𝔄) m p r tπ d g tid l :
+    ltype_obowncb col [] o c v iv (MaybeMoved φ ty) m p r tπ d g tid l ⊣⊢
       ∃ b, dflag_tok φ (1/2) b ∗
-        ltype_obown o c v iv (if b then OfTy ty else Moved ty) m p r tπ d g tid l.
+        ltype_obowncb col [] o c v iv (if b then OfTy ty else Moved ty) m p r tπ d g tid l.
   Proof.
     cbn [ltype_obowncb]. iSplit; iIntros "(%b & T & H)"; iExists b; iFrame "T"; by destruct b.
   Qed.
@@ -4331,38 +4333,38 @@ Section ltype_bytes.
 
 
   (** A shared-blocked compound place is sized, or a place of [lty_ushapeb] at a fat position. *)
-  Lemma ltype_bown_shrblk_sized {iv: bool} {o bk} c v {𝔄} (lt: lty 𝔄) α m p r tπ d g tid l :
+  Lemma ltype_bown_shrblk_sized {iv: bool} {col o bk} c v {𝔄} (lt: lty 𝔄) α m p r tπ d g tid l :
     lty_ofty lt = false →
-    ltype_obownb bk o c v iv (ShrBlocked lt α) m p r tπ d g tid l ⊢
+    ltype_obowncb col bk o c v iv (ShrBlocked lt α) m p r tπ d g tid l ⊢
       ⌜syn_sized 𝔄 ∨ (v && lty_ushapeb lt) = true⌝.
   Proof.
     intros Hn. rewrite /= Hn. destruct c; [by iIntros "[$ _]"|]. apply shrblk_bnode_sized.
   Qed.
-  Lemma ltype_own_shrblk_sized {iv: bool} {o} c v {𝔄} (lt: lty 𝔄) α m p r d g tid l :
+  Lemma ltype_own_shrblk_sized {iv: bool} {col o} c v {𝔄} (lt: lty 𝔄) α m p r d g tid l :
     lty_ofty lt = false →
-    ltype_own_ogcp o c v iv (ShrBlocked lt α) (Owned m) p r d g tid l ⊢
+    ltype_own_cogcp col o c v iv (ShrBlocked lt α) (Owned m) p r d g tid l ⊢
       ⌜syn_sized 𝔄 ∨ (v && lty_ushapeb lt) = true⌝.
   Proof.
     intros Hn. rewrite ltype_own_bown. iIntros "[%tπ H]". by iApply ltype_bown_shrblk_sized.
   Qed.
 
   (** Not at a fat position, it is sized. *)
-  Lemma ltype_bown_shrblk_sized_nf {iv: bool} {o bk} c {𝔄} (lt: lty 𝔄) α m p r tπ d g tid l :
+  Lemma ltype_bown_shrblk_sized_nf {iv: bool} {col o bk} c {𝔄} (lt: lty 𝔄) α m p r tπ d g tid l :
     lty_ofty lt = false →
-    ltype_obownb bk o c false iv (ShrBlocked lt α) m p r tπ d g tid l ⊢ ⌜syn_sized 𝔄⌝.
+    ltype_obowncb col bk o c false iv (ShrBlocked lt α) m p r tπ d g tid l ⊢ ⌜syn_sized 𝔄⌝.
   Proof.
     intros Hn. iIntros "H". by iDestruct (ltype_bown_shrblk_sized with "H") as %[?|[=]].
   Qed.
 
-  Lemma ltype_bown_shrblk_facts {iv: bool} {o bk} v {𝔄} (lt: lty 𝔄) α m p r tπ d g tid l :
+  Lemma ltype_bown_shrblk_facts {iv: bool} {col o bk} v {𝔄} (lt: lty 𝔄) α m p r tπ d g tid l :
     lty_ofty lt = false →
-    ltype_obownb bk o false v iv (ShrBlocked lt α) m p r tπ d g tid l ⊢
+    ltype_obowncb col bk o false v iv (ShrBlocked lt α) m p r tπ d g tid l ⊢
       shrblk_facts (v && lty_ushapeb lt) r tπ.
   Proof. intros Hn. rewrite /= Hn. destruct p; try (by iIntros "[]"). by iIntros "[$ _]". Qed.
 
   (** The interpretation without a byte state. *)
-  Lemma ltype_bown_own {iv: bool} {o} c v {𝔄} (lt: lty 𝔄) m p r bπ d g tid l :
-    ltype_obown o c v iv lt m p r bπ d g tid l -∗ ltype_own_ogcp o c v iv lt (Owned m) p r d g tid l.
+  Lemma ltype_bown_own {iv: bool} {col o} c v {𝔄} (lt: lty 𝔄) m p r bπ d g tid l :
+    ltype_obowncb col [] o c v iv lt m p r bπ d g tid l -∗ ltype_own_cogcp col o c v iv lt (Owned m) p r d g tid l.
   Proof. rewrite ltype_own_bown. iIntros "B". by iExists bπ. Qed.
 
   (** The pointee of a root owned pointer (of a place rooted at a value or at an owned
@@ -4767,8 +4769,8 @@ Section ltype_lemmas.
       destruct (decide _); [by apply IHX|by apply IHS].
   Qed.
 
-  Lemma ltype_own_iv_false {o} c v {𝔄} (lt: lty 𝔄) iv k p r d g tid l :
-    ltype_own_ogcp o c v iv lt k p r d g tid l ⊢ ltype_own_ogcp o c v false lt k p r d g tid l.
+  Lemma ltype_own_iv_false {col o} c v {𝔄} (lt: lty 𝔄) iv k p r d g tid l :
+    ltype_own_cogcp col o c v iv lt k p r d g tid l ⊢ ltype_own_cogcp col o c v false lt k p r d g tid l.
   Proof.
     destruct k as [m|κ ξi]; [|destruct lt; simpl; try done; by destruct (lty_ofty _)].
     rewrite !ltype_own_bown. iIntros "[%tπ H]". iExists tπ. by iApply ltype_bown_iv_false.
@@ -5222,8 +5224,8 @@ Section unfold.
   (** ** Structs *)
 
   (** The same at a byte state: the fields at constant byte states, their frozen bytes. *)
-  Lemma fields_ofty_bown {iv: bool} {ob} c m {𝔄l} offsets (tyl: typel 𝔄l) (xs: plist (~~) 𝔄l) fbss d g tid l :
-    fields_bnode offsets (hmap (λ _ lt, ltype_obown ob c false iv lt m) (hmap (λ _ ty, OfTy ty) tyl))
+  Lemma fields_ofty_bown {iv: bool} {col ob} c m {𝔄l} offsets (tyl: typel 𝔄l) (xs: plist (~~) 𝔄l) fbss d g tid l :
+    fields_bnode offsets (hmap (λ _ lt, ltype_obowncb col [] ob c false iv lt m) (hmap (λ _ ty, OfTy ty) tyl))
       (hcmap (λ _ lt, lty_pat lt) (hmap (λ _ ty, OfTy ty) tyl))
       (pmap (G:=λ 𝔅, (place_rfn 𝔅 + prfn_struct 𝔅)%type) (λ _ x, inl (PlaceIn x)) xs)
       ((λ fb, λ _: proph_asn, bt_leaf fb) <$> fbss) d g tid l ⊣⊢
@@ -5241,8 +5243,8 @@ Section unfold.
         iSplit; [done|]. iPureIntro. by intros.
   Qed.
 
-  Lemma fields_ofty_bown_const {iv: bool} {ob} c m {𝔄l} offsets (tyl: typel 𝔄l) (xs: plist (~~) 𝔄l) bπs d g tid l :
-    fields_bnode offsets (hmap (λ _ lt, ltype_obown ob c false iv lt m) (hmap (λ _ ty, OfTy ty) tyl))
+  Lemma fields_ofty_bown_const {iv: bool} {col ob} c m {𝔄l} offsets (tyl: typel 𝔄l) (xs: plist (~~) 𝔄l) bπs d g tid l :
+    fields_bnode offsets (hmap (λ _ lt, ltype_obowncb col [] ob c false iv lt m) (hmap (λ _ ty, OfTy ty) tyl))
       (hcmap (λ _ lt, lty_pat lt) (hmap (λ _ ty, OfTy ty) tyl))
       (pmap (G:=λ 𝔅, (place_rfn 𝔅 + prfn_struct 𝔅)%type) (λ _ x, inl (PlaceIn x)) xs)
       bπs d g tid l -∗ ⌜∃ fbss, bπs = (λ fb, λ _: proph_asn, bt_leaf fb) <$> fbss⌝.

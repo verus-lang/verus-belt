@@ -19,7 +19,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 5 | shared columns: share-absorb, reads, `scunblk_slice`; receipts of split/slice→array (decision (a)) | begun: the design obstacle of the share-absorb found and resolved for `Copy` leaf types (see "Stage 5: state, first round"); the framework `vplace_conv_genmWIP`, the share-absorb (`slice_share_place.v`), `scunblk_slice` with `unblock_tctx_vplace_slice_comp`, the examples `f` and `get_set` done (see "Stage 5: state, first round", "second round"); the non-`Copy` shared column a follow-up (orchestrator decision 2026-12-29); the split/slice→array of slices with shared columns: the `_blk` rules of stage 4 count their receipts (`lty_ncol` includes `shr_num_receipts`), not yet tried in an example |
 | 6 | boxes in elements | begun: `pctx_cpos` (column positions below boxes), the absorb at `pctx_cpos`, the column box unfold/fold (`slice_box_place.v`), examples `get_incr_box`, `get_incr_box2` (b1) done (clean `vos` + `vok`; see "Stage 6: state, first round"); the column unblock through boxes at the whole referent of a unique borrow (`unblock_tctx_vplace_slice_col_cpos`, example `set_box`) done (see "Stage 6: state, second round"); the same in `Owned` mode (`unblock_tctx_vplace_slice_col_cpos_own`, example `set_box2`), the b1b example `get_whole_box` and the share-absorb at `pctx_cpos` (example `read_box`) done (see "Stage 6: state, third round"); the shared column below boxes at a local lifetime (example `get_set_box`) and the `Uniq`-mode D3 (b) absorb at `pctx_cpos` (`slice_absorb_dep_box.v`, example `get_inner`) done (see "Stage 6: state, fourth round"); the `Owned`-mode D3 (b) absorb at `pctx_cpos` (example `get_inner2`), the column freeze at `pctx_cpos` (example `pick_box`), b3 (example `replace_box`, no new rule) and §3.4 (examples `incr2`, `get2`, no new rule) done (see "Stage 6: state, fifth round"); stage 6 done except the optional tail/`AsSliceLty` forms of the `pctx_cpos` unblock; the other items listed there open |
 | 7 | enums in elements (`SumAnyLty`) | begun: the enum column lift and fold (`type_vplace_slice_ofty_sumany_at_instr`, `type_vplace_slice_sumany_fold_at_instr`, no tree change) and the absorb at a `SumAnyLty` component (`type_vplace_slice_absorb_sumany_instr`, E6 (a), E7) done (see "Stage 7: state, first round"); the example `get_some` (e1/h shapes), `lty_blk_plain` at `SumAnyLty` (a pure weakening of `tctx_drop_vplace_uniq`), the column freeze at a component (`type_vplace_slice_freeze_sumany_instr`), the example `pick_some` (j3, one signature) and e3 as a comment done (clean `vos` + `vok`; see "Stage 7: state, second round"); the column unblock through `SumAnyLty` (`unblock_tctx_vplace_slice_col_sumany`) and its example `bump_some` done (see "Stage 7: state, third round"); the share-absorb at a component (`type_vplace_slice_share_absorb_sumany_instr`, example `read_some`) done (see "fourth round"); the unblock of a shared payload column at a local lifetime (`cunblk_sumany`, example `get_set_some`) done (see "fifth round") |
-| 8 | `&mut` in elements (`Uniq`-mode phantom) | begun: the focus-form accesses through an element's `&mut` need no new rule (examples `incr_ref`, `bump_other` = m3); the column unfold of `UniqLty` needed one receipt batch per element ("Stage 8: state, first round"); orchestrator decision (a'), refined to (a'') (plain unique-borrow nodes in columns, see "Stage 8: state, second round"); the column flag of the interpretation done in `ltype.v` (on `slice-unfold-wip`, WIP: 18 downstream files to adapt) |
+| 8 | `&mut` in elements (`Uniq`-mode phantom) | begun: the focus-form accesses through an element's `&mut` need no new rule (examples `incr_ref`, `bump_other` = m3); the column unfold of `UniqLty` needed one receipt batch per element ("Stage 8: state, first round"); orchestrator decision (a'), refined to (a'') (plain unique-borrow nodes in columns, see "Stage 8: state, second round"); the column flag of the interpretation and the plain nodes in `ltype.v`, dormant (the elements of slices at `col = false`), `col`-generalized lemmas, clean `vos` + `vok` (see "Stage 8: state, third round"); next: the elements at `col = true`, then the column unfold of `UniqLty` |
 | 9 | unions in elements | begun: the transient field access u3 in the focus form needs no new rule (example `set_b_at`); the column unfolds and the absorb through a union field (u1) not started (see "Stage 9: state, first round") |
 
 ## Stage 0: re-check against d7f05d15
@@ -681,6 +681,79 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 8: state, third round (2026-12-29): the column flag dormant; the build restored
+
+**Decision (internal):** the elements of a uniform slice (`SliceLty`, and the other elements of
+`SliceAtLty`, in both modes: the six positions in `ltype_own_cogcp` / `ltype_obowncb`, ltype.v)
+are at `col = false` for now. The flag `col`, the plain unique-borrow nodes (`uniq_col_node`,
+`uniq_col_bnodeb`, `uniq_plain_child`) and every `col`-generalized lemma stay in place, but no
+node sets `col = true` yet: setting it at those six positions (and at the other elements of the
+`PSliceAt` step of `pctx_obgownb`, lpath.v) is the first step of the stage-8 column unfold of
+`UniqLty`. Reason: with `col = true` elements, many element-level lemmas of the slice files
+(stages 3–7: `obown_plug_cpos_*`, `elem_phantom_*`, the share-view, compound-unblock and
+split/join element lemmas, the plug/unplug lemmas of `pctx_tree.v` through `pctx_obgownb`) are
+stated and proved at `col = false` and need either a `col`-generalized proof (through a
+`col`-generalized `pctx_obgownb`) or a conversion with a premise; no rule of the branch puts a
+`UniqLty` into a column yet, so this work buys nothing before the column unfold exists. No printed
+statement changes; no program is excluded.
+
+**Orchestrator notes (2026-12-29), recorded:**
+- (a'') plain nodes accepted (internal).
+- On the branch's existing focus / slice→array / split rules: prefer giving them the extra
+  `skips` for `UniqLty` columns directly (no new premise) if not much harder; otherwise the
+  planned premise `lty_couniq lte = false` on those branch-new rules plus separate stage-8 rules.
+  Not yet decided in code (no `UniqLty` column exists); for the stage-8 agent: the conversion
+  lemmas are ready (`ltype_obowncb_col`: `col = false ⊢ col = true` for every place type,
+  `col = true ⊢ col = false` at `lty_couniq lt = false`; `ltype_obowncb_col_eq`,
+  `ltype_own_cogcp_col(_eq)`, `ltype_obowncb_colok_in`, lty_wf.v). A first attempt at `col = true`
+  elements (with `lty_colok` temporarily excluding `UniqLty`) is kept outside the repository as
+  `~/vb-scratch/s8/col-true-wiring-attempt.patch` (against `ee8719ed`): it shows the downstream
+  sites (the 18 files of the second round, then the element lemmas above).
+- The `@decl ltype_obownb` header (now naming the notation for `ltype_obowncb false`): fine as an
+  internal-declaration change; the manifest must print something sensible and self-contained
+  (`ltype_obowncb` with the flag `col`), and it is listed in the closing classification.
+
+**Done in this round (clean `make -j16 vos && make -j16 vok`, see "State of the check"):**
+- `ltype.v`: the elements at `col = false` (comments updated); generalized over `col`:
+  `ltype_own_maybe_moved`, `ltype_obown_maybe_moved`, `ltype_bown_shrblk_sized(_nf)`,
+  `ltype_own_shrblk_sized`, `ltype_bown_shrblk_facts`, `ltype_bown_own`, `ltype_own_iv_false`,
+  `fields_ofty_bown(_const)`.
+- `lty_wf.v` (new, internal): `lty_couniq` (a unique borrow node outside bodies and outside the
+  elements of slices; meant as the premise of the stage-8 variants), `ltype_obowncb_col`,
+  `ltype_obowncb_col_eq`, `ltype_own_cogcp_col`, `ltype_own_cogcp_col_eq`,
+  `ltype_obowncb_colok_in`.
+- `bown_obs.v`: `bown_obs_stmt`, `bown_dep_stmt`, `bown_pin_stmt`, `bown_pin_pok_stmt`,
+  `bown_len_stmt` (and their `fields_*`, `_gen` lemmas) quantify over `col` (the plain node: the
+  pointer cell); also `ltype_bown_obs`, `ltype_bown_dep`, `ltype_bown_pins`, `ltype_bown_len`,
+  `ltype_obownb_maybe_moved`, `ltype_bown_uin_sized*`, `fields_bown_sized(_pok)`,
+  `ltype_own_shrblk_mobs`, `fields_fat_mobs`, `ltype_own_fat_mobs`.
+- `place_resolve.v`: `ltype_own_ogcp_omem`, `fields_owned_omem` over `col`; `pctx_tree.v`:
+  `sibs_bown_len` over `col`; `place_share_comp.v`, `slice_absorb_dep_box.v`: the `col` argument
+  of the `_gen` lemmas.
+
+**State of the check:** `make -j16 vos && make -j16 vok` clean (no errors); `make interface` not
+run (it needs the `.vo` files: closing). The manifest gets `@decl ltype_obowncb` (the header with
+the flag `col`) next to `@decl ltype_obownb` (now the notation `ltype_obowncb false`); check the
+printed result and the closure at closing.
+
+**Where the attempt at `col = true` elements stopped (for the stage-8 agent; line numbers of the
+attempt patch):** after `lty_wf.v`, `bown_obs.v`, `place_resolve.v`, `place_slice.v`,
+`place_res_view.v`, `place_share_comp.v`, `slice_focus_place.v` and `pctx_tree.v` checked, the
+first failing lines were slice_absorb_place.v:221, :661 (`obown_plug_cpos_phantom`),
+slice_split_place.v:331, :353, :388, slice_unblock_place.v:156, :218, slice_absorb_dep.v:306,
+slice_unblock_own.v:464, slice_absorb_dep_box.v:144, :602, slice_enum_share.v:123,
+slice_enum_place.v:225, :552, :739, slice_share_place.v:149, slice_enum_unblock.v:364, :454,
+slice_unblock_box.v:320, :401, :722: element lemmas stated at `ltype_obownb [] true …` (col
+false) applied to column elements. The likely cheapest general fix is a `col` parameter of
+`pctx_obgownb` (a notation at `false` for the existing statements) and `col`-generalized plug /
+unplug lemmas (`ltype_obown_gplug_open`/`_close`, pctx_tree.v), so that the `pctx_cpos` element
+lemmas hold at any `col`.
+
+**Next (stage 8):** set `col = true` at the elements (above), then the column unfold of `UniqLty`
+(plain nodes, reserving the outer borrow on every element's variable), the focus minting the
+receipts of the focused copy's unique borrow nodes, the column unblock; examples m1, m2, k; then
+stage 9.
 
 ### Stage 9: state, first round (2026-12-29): a union field written in the focus form
 
