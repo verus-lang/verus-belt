@@ -130,6 +130,7 @@
 !assumptions lrust.typing.examples.slice_box.get_whole_box_type -- `&mut a[i].0` for `a: &mut [(Box<u64>, u64)]` (the whole box): the D3 (b) absorb (`type_vplace_slice_absorb_dep_instr`), `Box<u64>` not being `syn_pindep`
 !assumptions lrust.typing.examples.slice_box.read_box_type -- `let x = &*a[i].0; *x` for `a: &mut [(Box<u64>, u64)]`: the share-absorb below the boxes (`type_vplace_slice_share_absorb_instr` at `pctx_cpos`), `a` given up with the shared column
 !assumptions lrust.typing.examples.slice_box.get_set_box_type -- `let y = { let x = &*a[i].0; *x }; *a[j].0 = y` for `a: &mut [(Box<u64>, u64)]`: the share-absorb below the boxes at a local lifetime, the column unblocked through the boxes at its end (`unblock_tctx_vplace_slice_comp` with `scunblk_slice` and `cunblk_own`)
+!assumptions lrust.typing.examples.slice_box.get_inner_type -- `&mut *a[i].0` for `a: &mut [(Box<Box<u64>>, u64)]`: the D3 (b) absorb below the boxes (`type_vplace_slice_absorb_dep_instr` at `pctx_cpos`), `Box<u64>` not `syn_pindep`
 !assumptions lrust.typing.examples.slice.raw_len_type -- raw slice pointers
 !assumptions lrust.typing.examples.tstruct.get_type -- a struct with a slice tail behind `&S`
 !assumptions lrust.typing.examples.tstruct.bx_type -- a struct with a slice tail in a `Box<S>`

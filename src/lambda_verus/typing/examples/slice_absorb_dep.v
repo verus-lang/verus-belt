@@ -2,7 +2,7 @@ From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int value_ctx own slice uniq_bor place_resolve
   place_read place_write.
 From lrust.typing Require Import uniq_util tyapply place_fat place_proj_cases place_puniq
-  slice_uniq_place slice_elem_place slice_focus_place slice_absorb_place slice_absorb_dep minirust_ops.
+  slice_uniq_place slice_elem_place slice_focus_place slice_absorb_place slice_absorb_dep slice_absorb_dep_box minirust_ops.
 From lrust.lang Require Import lang notation.
 Set Default Proof Using "Type".
 

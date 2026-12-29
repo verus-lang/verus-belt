@@ -2,7 +2,7 @@ From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int value_ctx own slice uniq_bor place_resolve
   place_read place_write.
 From lrust.typing Require Import uniq_util tyapply place_fat place_proj_cases place_puniq
-  slice_uniq_place slice_elem_place slice_focus_place slice_absorb_place slice_absorb_dep slice_box_place slice_unblock_box slice_share_place minirust_ops
+  slice_uniq_place slice_elem_place slice_focus_place slice_absorb_place slice_absorb_dep slice_box_place slice_unblock_box slice_absorb_dep_box slice_share_place minirust_ops
   place_view.
 From lrust.lang Require Import lang notation.
 Set Default Proof Using "Type".
@@ -888,3 +888,128 @@ Section slice_box.
   Qed.
 
 End slice_box.
+
+(** * A box of a box inside the elements: the D3 (b) absorb below a box
+
+[get_inner] borrows the pointee [Box<u64>] of the box [a[i].0: Box<Box<u64>>]: the boxes of the
+column [.0] are unfolded, and since [Box<u64>] is not prophecy-independent ([syn_pindep]), the
+absorb below the box is that of decision 1 ([type_vplace_slice_absorb_dep_instr] at the column
+position [Kb0]): the pointee of the box of every other element is refined by a fresh variable,
+resolved to its current value. *)
+
+Section slice_box_box.
+  Context `{!typeG Σ}.
+
+  Notation u64t := (int_ty u64).
+  Notation u64ₛ := (intₛ u64).
+  Notation bxt := (own_ty (ty_bsize u64t) u64t).
+  Notation bxₛ := (boxₛ u64ₛ).
+  Notation bbt := (own_ty (ty_bsize bxt) bxt).
+  Notation bbₛ := (boxₛ bxₛ).
+  Local Definition QL := c_layout [syn_mty bbₛ; MInt u64].
+  Local Definition Ql := [bbₛ; u64ₛ].
+  Local Definition Qt := struct_ty QL +[bbt; u64t].
+  Local Definition Qₛ := structₛ QL Ql.
+  (** A default value of an element. *)
+  Local Definition qdflt : ~~ Qₛ := -[((inhabitant, []), ((inhabitant, []), 0%Z)); 0%Z].
+
+  (** The field [.0] of a pair. *)
+  Notation Kf0 := (PField QL +[] PHole +[OfTy u64t]).
+  (** The element place type with the outer box of the field [.0] unfolded. *)
+  Notation Q1 := (pctx_plug Kf0 (OwnPtrLty (ty_bsize bxt) (OfTy bxt))).
+  (** The pointee of the outer box of the field [.0] of a pair. *)
+  Notation Kb0 := (PField QL +[] (POwn (ty_bsize bxt) PHole) +[OfTy u64t]).
+  (** The pointee of the outer box [.0] of the focused element [i]. *)
+  Notation Kel vi := (PSliceAt Q1 (VariableLength (of_val vi)) qdflt Kb0).
+  (** The place [*a[i].0] of the referent of the pointer [a]. *)
+  Notation fstb a i := ((((PEIndex (VariableLength i) (syn_bsize Qₛ) ((PEVal a) .*{sliceₛ Qₛ}))
+    .[struct_offset QL Ql 0]) .*{bxₛ})).
+
+  Lemma Kelq_uniq_vptr α (va vi: val) : pctx_vptr (PUniq α (Kel vi)) va = pe_ptr (fstb va vi).
+  Proof. done. Qed.
+
+  (** The values of the pairs [xs] as Rust sees them: the pointee of the inner box and the field
+      [.1]. *)
+  Local Definition qvals (xs: list (~~ Qₛ)) : list (Z * Z) :=
+    (λ x, ((phd x).2.2, phd (ptl x))) <$> xs.
+
+  (*
+  ```
+  fn get_inner<'a>(a: &'a mut [(Box<Box<u64>>, u64)], i: usize) -> &'a mut Box<u64> {
+      &mut *a[i].0
+  }
+  ```
+  *)
+  Definition get_inner : expr := (
+    Skip;;                                                           (* a as a place *)
+    Seq Skip Skip;;                                                  (* the elements of *a unfolded *)
+    Seq Skip Skip;;                                                  (* the boxes a[_].0 unfolded *)
+    Seq Skip Skip;;                                                  (* focus on a[i] *)
+    let: "r" := &ᵘ (pe_ptr (fstb "a" "i")) in                        (* &mut *a[i].0 *)
+    Seq Skip Skip;;                                                  (* absorb *)
+    jump: "return" ["r"])%E.
+
+  Definition ret_ri : predl_trans' [uniq_borₛ bxₛ] (uniq_borₛ bxₛ) := λ post '-[r], post r.
+
+  (** RustHorn's specification: the result is a borrow of the pointee of the box of the element
+      [i]; the final value of the slice, as Rust sees it, is its current value with the pointee
+      of that pointee at the final value of the result. *)
+  Definition get_inner_spec : predl_trans' [uniq_borₛ (sliceₛ Qₛ); intₛ usize] (uniq_borₛ bxₛ) :=
+    λ post '-[a; i], λ mask π, (Z.to_nat i < length (uniq_bor_current a))%nat ∧
+      ∀ r: ~~ (uniq_borₛ bxₛ),
+        uniq_bor_current r = (phd (nth (Z.to_nat i) (uniq_bor_current a) qdflt)).2 →
+        qvals (uniq_bor_future a π) = imap (λ j (v: Z * Z), if decide (j = Z.to_nat i)
+          then ((uniq_bor_future r π).2, v.2) else v) (qvals (uniq_bor_current a)) →
+        post r mask π.
+
+  Lemma get_inner_type ϝ α (kr va vi: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [kr ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} bxt] } ret_ri]
+        +[va ◁ᵥ &uniq{α} (slice_ty Qt); vi ◁ᵥ int_ty usize]
+        (subst "return" kr (subst "a" va (subst "i" vi get_inner))) get_inner_spec.
+  Proof.
+    rewrite /get_inner. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ va α Qt). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va QL (PUniq α PHole)
+          (+[bbt; u64t] : typel Ql)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_unfold_own_at_instr _ _ _ va (ty_bsize bxt) Kf0 (PUniq α PHole) bxt);
+          [by left|done|done|done|done|solve_typing]).
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole Q1 vi);
+          [done|done|by intros|done|done|done|solve_typing]).
+      cbn [pctx_plug].
+      (* &mut *a[i].0, at α *)
+      tylet (rewrite -(Kelq_uniq_vptr α); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kel vi)) α bxt);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vr); pe_simpl_subst.
+      cbn [pctx_plug].
+      (* the element i absorbed below the box; [Box<u64>] is not prophecy-independent *)
+      tyseq (apply (type_vplace_slice_absorb_dep_instr _ _ _ va (PUniq α PHole) Kb0 bxt α (VariableLength vi));
+          [done|done|done|by eexists|solve_typing]).
+      tyapply typed_body_tctx_incl.
+      { apply (tctx_incl_frame_r +[_] +[]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
+      ty_jump_ret.
+    }
+    intros post [a [i []]] mask π. simpl.
+    intros [Hi Hspec]. rewrite /trans_upper /trans_tail /ret_ri /=.
+    set kk := match eval_path vi with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    split; [exact Hi|]. intros Hk m1 Hm1 ξs Hξl Hobs Hfin.
+    apply Hspec; [by rewrite Hm1 Hk|]. rewrite Hfin.
+    rewrite /qvals -list_fmap_compose fmap_imap imap_fmap. apply imap_ext=> j x Hx. unfold compose.
+    have Hp : ∀ n, false :: false :: false :: replicate n true ++ [] = [false; false] ++ fcode n ++ [] by done.
+    rewrite !Hp. destruct (decide (j = kk)) as [->|Hj].
+    - rewrite decide_True; [|done]. rewrite /blk_rfn blk_lookup_opt_col_entries_out; last first.
+      { rewrite col_path_elem. by intros ?. }
+      cbn [blk_lookup_opt]. rewrite ?decide_True //=.
+      destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. rewrite uniq_bor_future_eq.
+      destruct x as [[[xl xb] y0] [x1 []]]. simpl. by rewrite (uniq_prvar_app_irrel (𝔄:=bxₛ) y0 y1).
+    - rewrite decide_False; [|by rewrite -Hk].
+      have [ξ Hξ] : is_Some (ξs !! j).
+      { apply lookup_lt_is_Some_2. rewrite Hξl. by eapply lookup_lt_Some. }
+      rewrite /blk_rfn (blk_lookup_opt_col_entries_in _ _ _ _ _ j ξ) //.
+      have Hπ := Hobs j x Hj Hx. rewrite (list_lookup_total_correct _ _ _ Hξ) in Hπ.
+      destruct x as [[[xl xb] [[yl yb] x0]] [x1 []]]. simpl in *. by rewrite Hπ.
+  Qed.
+End slice_box_box.
