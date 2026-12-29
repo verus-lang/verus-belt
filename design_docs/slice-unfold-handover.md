@@ -708,6 +708,22 @@ without a box (`pctx_fields Ke`, in the region) keeps `unblock_tctx_vplace_slice
 (boxes of slices); the tail/`AsSliceLty` forms of the `pctx_cpos` unblock only if a program needs
 them.
 
+**Plan for the share-absorb at `pctx_cpos` (`&*a[i].0`, `a: &mut [(Box<u64>, u64)]`; analysed, not
+started):** every leaf of the column is at the same mode `pctx_mode Ke m` and depth `pctx_depth Ke
+d`, so `copy_share_list` applies unchanged at `m := pctx_mode Ke m`, `d := pctx_depth Ke d`; its
+credits `£(k + (d - k))` (`k := pctx_mode Ke 0`) are those of today (`£ d`) once `k ≤ d` is known
+(the `d ≠ 0` of the box nodes, from the focused element, which exists: `px_len px 0 < length ys` of
+the `SliceAtLty` node). Steps: (1) `obown_plug_cpos_split_same`: `obown_plug_fields_split_same` with
+the leaf's `A`/`B` at `pctx_mode Ke m`, `pctx_depth Ke d`, returning `⌜pctx_mode Ke 0 ≤ d⌝`; the box
+case as `obown_plug_cpos_gho` (`own_bnodeb`, `ltype_obownb_unfat`), the validity of the pointee from
+the box node's `oroot_ok` (`syn_vbsize_sized`); (2) `slice_share_absorb_split` at `pctx_cpos` with the
+outputs at that mode and depth and `⌜pctx_mode Ke 0 ≤ d⌝` (the focused element through (1) with
+trivial `A`/`B` after `ltype_obownb_colok_o`); (3) the two conversions, `lty_num_receipts_share_absorb`
+(`lty_ncol_plug_cpos_eq`, `lty_num_receipts_plug_cpos_ge`), the ghost rule and
+`type_vplace_slice_share_absorb_instr` with `pctx_cpos Ke` instead of `pctx_fields Ke` (a weakening
+of new rules of this branch); (4) an example `&*a[i].0` given up at the borrow's lifetime (as `f`;
+a local lifetime would need `scunblk_slice` through `OwnPtrLty`, to be checked).
+
 ### Stage 6: state, second round (2026-12-29): the column unblock through boxes
 
 **Done (clean `make -j16 vos && make -j16 vok`; no existing printed statement changed):**
