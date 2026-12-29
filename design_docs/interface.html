@@ -2187,13 +2187,13 @@ nav ul { margin: 0.1em 0; }
 <p class="item" id="def-tctx_incl"><strong><code>tctx_incl</code></strong> — type-context inclusion (with a transformer) <span class="loc">typing/type_context.v:166</span></p>
 <pre><code>Definition tctx_incl {𝔄l 𝔅l} (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx</a>) (T: <a href="#def-tctx">tctx</a> 𝔄l) (T': <a href="#def-tctx">tctx</a> 𝔅l)
   (tr: <a href="#def-predl_trans">predl_trans</a> 𝔄l 𝔅l) : Prop := …</code></pre>
-<p class="item" id="def-subtype"><strong><code>subtype</code></strong> — subtyping, witnessed by a model function <code>f</code> <span class="loc">typing/type.v:2363</span></p>
+<p class="item" id="def-subtype"><strong><code>subtype</code></strong> — subtyping, witnessed by a model function <code>f</code> <span class="loc">typing/type.v:2356</span></p>
 <pre><code>Definition subtype `{!<a href="#def-typeG">typeG</a> Σ} {𝔄 𝔅} E L (ty: <a href="#def-type">type</a> 𝔄) (ty': <a href="#def-type">type</a> 𝔅) (f: 𝔄 →ₛ 𝔅)
   : Prop := …</code></pre>
-<p class="item" id="def-eqtype"><strong><code>eqtype</code></strong> — type equivalence, witnessed by an isomorphism <span class="loc">typing/type.v:2367</span></p>
+<p class="item" id="def-eqtype"><strong><code>eqtype</code></strong> — type equivalence, witnessed by an isomorphism <span class="loc">typing/type.v:2360</span></p>
 <pre><code>Definition eqtype `{!<a href="#def-typeG">typeG</a> Σ} {𝔄 𝔅} E L (ty: <a href="#def-type">type</a> 𝔄) (ty': <a href="#def-type">type</a> 𝔅)
   (f: 𝔄 →ₛ 𝔅) (g: 𝔅 →ₛ 𝔄) : Prop := …</code></pre>
-<p class="item" id="def-resolve"><strong><code>resolve</code></strong> — resolving a value of <code>ty</code> gives the prophecy fact <code>Φ</code> <span class="loc">typing/type.v:2237</span></p>
+<p class="item" id="def-resolve"><strong><code>resolve</code></strong> — resolving a value of <code>ty</code> gives the prophecy fact <code>Φ</code> <span class="loc">typing/type.v:2230</span></p>
 <pre><code>Definition resolve `{!<a href="#def-typeG">typeG</a> Σ} {𝔄} (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx</a>) (ty: <a href="#def-type">type</a> 𝔄) (Φ: ~~ 𝔄 → <a href="#def-proph_asn">proph_asn</a> → Prop) : Prop := …</code></pre>
 <p class="item" id="notation-u25c1-u1d65"><strong>notation <code>"p ◁ᵥ ty"</code></strong> — a value owned at type <code>ty</code> <span class="loc">typing/value_ctx.v:42</span></p>
 <pre><code>Notation "p ◁ᵥ ty" := (<a href="#def-tctx_elt">TCtx_sem</a> _ p (<a href="#def-val_own">val_own</a> ty%T)) (at level 55).</code></pre>
@@ -2891,12 +2891,12 @@ nav ul { margin: 0.1em 0; }
   <a href="#def-resolve">resolve</a> E L (<a href="#def-enum_ty">enum_ty</a> EL tyl) (λ s, let '<a href="#def-xsum">xinj</a> i x := <a href="#def-to_xsum">to_xsum</a> s in (Φl -!! i) x).</code></pre>
 <h3 id="unions-1">Unions</h3>
 <p><code><a href="#def-syn_type">unionₛ</a> UL 𝔄l</code>: the spec value is the chunks (fancy bytes) and an optional value per field (<code>Some</code> = valid field); the prophetic value has no chunks. <code><a href="#def-syn_val">syn_val</a></code> checks that each <code>Some</code> entry is what the chunks decode to at its field (<code><a href="#def-union_val">union_val</a></code>).</p>
-<p class="item" id="def-union_meta"><strong><code>union_meta</code></strong> — the layout metadata of a union: the cells of its fields at their offsets (Rust's conservative <code>!Freeze</code> for unions), any bytes <span class="loc">prophecy/syn_type.v:1047</span></p>
+<p class="item" id="def-union_meta"><strong><code>union_meta</code></strong> — the layout metadata of a union: the cells of its fields at their offsets (Rust's conservative <code>!Freeze</code> for unions), any bytes <span class="loc">prophecy/syn_type.v:966</span></p>
 <pre><code>Definition union_meta (UL : <a href="#def-union_layout">union_layout</a>) (ms : list <a href="#def-mty">mty</a>) (cs : list <a href="#def-cell_region">cell_region</a>) : <a href="#def-layout_meta">layout_meta</a> :=
   <a href="#def-layout_meta">LMSized</a> (<a href="#def-sized_meta">SM</a> (<a href="#def-union_mty">union_mty</a> UL ms)
     (concat (zip_with <a href="#def-cells_shift">cells_shift</a> (<a href="#def-union_lay">union_lay</a> UL ms).(<a href="#def-union_layout">ul_offsets</a>) cs))
     (<a href="#def-pbytes">PBAny</a> (<a href="#def-mty_size">mty_size</a> (<a href="#def-union_mty">union_mty</a> UL ms)))).</code></pre>
-<p class="item" id="def-union_val"><strong><code>union_val</code></strong> — the MiniRust value of a union: <code><a href="#def-Value">VUnion</a></code> of its chunks, if the <code>Some</code> entries are valid <span class="loc">prophecy/syn_type.v:1145</span></p>
+<p class="item" id="def-union_val"><strong><code>union_val</code></strong> — the MiniRust value of a union: <code><a href="#def-Value">VUnion</a></code> of its chunks, if the <code>Some</code> entries are valid <span class="loc">prophecy/syn_type.v:1064</span></p>
 <pre><code>Definition union_val (UL : <a href="#def-union_layout">union_layout</a>) (ms : list <a href="#def-mty">mty</a>) (cs : list (list <a href="#def-AbstractByte">AbstractByte</a>))
     (ovs : list (option (option <a href="#def-Value">Value</a>))) : option <a href="#def-Value">Value</a> :=
   let L := <a href="#def-union_lay">union_lay</a> UL ms in
@@ -2904,17 +2904,17 @@ nav ul { margin: 0.1em 0; }
   if bool_decide (Forall2 (λ c ch, length c = ch.2) cs L.(<a href="#def-union_layout">ul_chunks</a>)) &amp;&amp;
      forallb (λ e, <a href="#def-ufield_okb">ufield_okb</a> bs e.1.1 e.1.2 e.2) (zip (zip L.(<a href="#def-union_layout">ul_offsets</a>) ms) ovs)
   then Some (<a href="#def-Value">VUnion</a> cs) else None.</code></pre>
-<p class="item" id="def-ufield_okb"><strong><code>ufield_okb</code></strong> — the validity check of one entry <span class="loc">prophecy/syn_type.v:1139</span></p>
+<p class="item" id="def-ufield_okb"><strong><code>ufield_okb</code></strong> — the validity check of one entry <span class="loc">prophecy/syn_type.v:1058</span></p>
 <pre><code>Definition ufield_okb (bs : list <a href="#def-AbstractByte">AbstractByte</a>) (o : nat) (m : <a href="#def-mty">mty</a>) (oov : option (option <a href="#def-Value">Value</a>)) : bool :=
   match oov with
   | Some (Some v) =&gt; bool_decide (<a href="#def-decode_value">decode_value</a> m (<a href="#def-list_slice">list_slice</a> o (<a href="#def-mty_size">mty_size</a> m) bs) = Some v)
   | Some None =&gt; false
   | None =&gt; true
   end.</code></pre>
-<p class="item" id="def-uothers_nocell"><strong><code>uothers_nocell</code></strong> — the valid entries other than <code>i</code> have types without cells (precondition of the field write) <span class="loc">prophecy/syn_type.v:3535</span></p>
+<p class="item" id="def-uothers_nocell"><strong><code>uothers_nocell</code></strong> — the valid entries other than <code>i</code> have types without cells (precondition of the field write) <span class="loc">prophecy/syn_type.v:3340</span></p>
 <pre><code>Definition uothers_nocell {UL 𝔄l} (i: fin (length 𝔄l)) (x: ~~(<a href="#def-syn_type">unionₛ</a> UL 𝔄l)) : Prop :=
   ∀ j : fin (length 𝔄l), j ≠ i → is_Some (x.2 -!! j) → <a href="#def-syn_nocell">syn_nocell</a> (𝔄l !!ₗ j).</code></pre>
-<p class="item" id="def-uall_nocell"><strong><code>uall_nocell</code></strong> — no valid entry has a type with cells (precondition of R1) <span class="loc">prophecy/syn_type.v:3538</span></p>
+<p class="item" id="def-uall_nocell"><strong><code>uall_nocell</code></strong> — no valid entry has a type with cells (precondition of R1) <span class="loc">prophecy/syn_type.v:3343</span></p>
 <pre><code>Definition uall_nocell {UL 𝔄l} (x: ~~(<a href="#def-syn_type">unionₛ</a> UL 𝔄l)) : Prop :=
   ∀ j : fin (length 𝔄l), is_Some (x.2 -!! j) → <a href="#def-syn_nocell">syn_nocell</a> (𝔄l !!ₗ j).</code></pre>
 <p class="item" id="def-union_nocell"><strong><code>union_nocell</code></strong> — a union has no cells if its fields have none <span class="loc">typing/union.v:304</span></p>
@@ -2946,7 +2946,7 @@ nav ul { margin: 0.1em 0; }
 <pre><code>Lemma union_resolve {𝔄l} UL (tyl: <a href="#def-typel">typel</a> 𝔄l) Φl E L' :
   <a href="#def-resolvel">resolvel</a> E L' tyl Φl →
   <a href="#def-resolve">resolve</a> E L' (<a href="#def-union_ty">union_ty</a> UL tyl) (λ x π, ∀ i y, x.2 -!! i = Some y → (Φl -!! i) y π).</code></pre>
-<p class="item" id="def-ucanon"><strong><code>ucanon</code></strong> — the chunks of the union value of one field (MiniRust's <code>ValueExpr::Union</code>) <span class="loc">prophecy/syn_type.v:2936</span></p>
+<p class="item" id="def-ucanon"><strong><code>ucanon</code></strong> — the chunks of the union value of one field (MiniRust's <code>ValueExpr::Union</code>) <span class="loc">prophecy/syn_type.v:2741</span></p>
 <pre><code>Definition ucanon (UL: <a href="#def-union_layout">union_layout</a>) (𝔄l: <a href="#def-syn_typel">syn_typel</a>) (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i))
     : list (list <a href="#def-fbyte">fbyte</a>) :=
   match <a href="#def-syn_val">syn_val</a> a with
@@ -2955,7 +2955,7 @@ nav ul { margin: 0.1em 0; }
         (replicate (<a href="#def-union_lay">union_lay</a> UL (<a href="#def-syn_mty">syn_mty</a> &lt;$&gt; 𝔄l)).(<a href="#def-union_layout">ul_size</a>) <a href="#def-AbstractByte">Uninit</a>)))
   | None =&gt; []
   end.</code></pre>
-<p class="item" id="def-syn_val_ucanon"><strong><code>syn_val_ucanon</code></strong> — the union value of one field is valid <span class="loc">prophecy/syn_type.v:3354</span></p>
+<p class="item" id="def-syn_val_ucanon"><strong><code>syn_val_ucanon</code></strong> — the union value of one field is valid <span class="loc">prophecy/syn_type.v:3159</span></p>
 <pre><code>Lemma syn_val_ucanon UL 𝔄l (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i)) v :
   <a href="#def-syn_val">syn_val</a> a = Some v →
   <a href="#def-syn_val">syn_val</a> (𝔄:=<a href="#def-syn_type">unionₛ</a> UL 𝔄l) (<a href="#def-ucanon">ucanon</a> UL 𝔄l i a, <a href="#def-ponly">ponly</a> i (Some a)) =
@@ -2970,12 +2970,12 @@ nav ul { margin: 0.1em 0; }
     (λ v, +[v <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-union_ty">union_ty</a> UL tyl])
     (λ post '-[a], post -[(if <a href="#def-syn_nocell">syn_nocell</a> (𝔄l !!ₗ i) then <a href="#def-ucanon">ucanon</a> UL 𝔄l i a else <a href="#def-ucanon_f">ucanon_f</a> UL 𝔄l i a,
       <a href="#def-ponly">ponly</a> i (Some a))]).</code></pre>
-<p class="item" id="def-ucanon_f"><strong><code>ucanon_f</code></strong> — the chunks of the union value of one field, for any value: the canonical fancy bytes of the field (with the canonical labels of its cells) over <code><a href="#def-AbstractByte">Uninit</a></code> <span class="loc">prophecy/syn_type.v:3901</span></p>
+<p class="item" id="def-ucanon_f"><strong><code>ucanon_f</code></strong> — the chunks of the union value of one field, for any value: the canonical fancy bytes of the field (with the canonical labels of its cells) over <code><a href="#def-AbstractByte">Uninit</a></code> <span class="loc">prophecy/syn_type.v:3706</span></p>
 <pre><code>Definition ucanon_f (UL: <a href="#def-union_layout">union_layout</a>) (𝔄l: <a href="#def-syn_typel">syn_typel</a>) (i: fin (length 𝔄l)) (a: ~~(𝔄l !!ₗ i))
     : list (list <a href="#def-fbyte">fbyte</a>) :=
   <a href="#def-union_fchunks">union_fchunks</a> UL 𝔄l
     (list_inserts (<a href="#def-union_offset">union_offset</a> UL 𝔄l i) (<a href="#def-syn_cfbytes">syn_cfbytes</a> a) (replicate (<a href="#def-union_size">union_size</a> UL 𝔄l) (inr <a href="#def-AbstractByte">Uninit</a>))).</code></pre>
-<p class="item" id="def-union_map-u209b"><strong><code>union_mapₛ</code></strong> — the field-wise map of a union: the chunks are kept, each <code>Some</code> entry is mapped by its field's map <span class="loc">prophecy/syn_type.v:2669</span></p>
+<p class="item" id="def-union_map-u209b"><strong><code>union_mapₛ</code></strong> — the field-wise map of a union: the chunks are kept, each <code>Some</code> entry is mapped by its field's map <span class="loc">prophecy/syn_type.v:2474</span></p>
 <pre><code>Program Definition union_mapₛ {𝔄l 𝔅l} (UL: <a href="#def-union_layout">union_layout</a>) (fl : <a href="#def-plist2">plist2</a> (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l)
     : <a href="#def-syn_type">unionₛ</a> UL 𝔄l →ₛ <a href="#def-syn_type">unionₛ</a> UL 𝔅l := …</code></pre>
 <p class="item" id="def-union_subtype"><strong><code>union_subtype</code></strong> — field-wise (covariant) subtyping: same field MiniRust types (fields may have cells) <span class="loc">typing/union.v:733</span></p>
@@ -3025,11 +3025,11 @@ nav ul { margin: 0.1em 0; }
     (λ post '-[x], post -[-[x]]).</code></pre>
 <h3 id="slices">Slices</h3>
 <p><code>[T]</code> (<code>design_docs/layout-meta-and-slices.md</code>) is the first unsized type: its metadata is <code><a href="#def-layout_meta">LMSlice</a></code> of the element's, it has no MiniRust type (<code><a href="#def-never_mty">never_mty</a></code>) and no MiniRust value, and it is reached only through pointers.</p>
-<p class="item" id="def-syn_sized"><strong><code>syn_sized</code></strong> — the sized syntactic types: all but the slices, the unsized cells (<code><a href="#def-syn_type">pcellₛ</a> lm</code>, <code>lm</code> unsized) and the structs with an unsized tail <span class="loc">prophecy/syn_type.v:1424</span></p>
+<p class="item" id="def-syn_sized"><strong><code>syn_sized</code></strong> — the sized syntactic types: all but the slices, the unsized cells (<code><a href="#def-syn_type">pcellₛ</a> lm</code>, <code>lm</code> unsized) and the structs with an unsized tail <span class="loc">prophecy/syn_type.v:1343</span></p>
 <pre><code>Definition syn_sized (𝔄: <a href="#def-syn_type">syn_type</a>) : bool := <a href="#def-lm_sized">lm_sized</a> (<a href="#def-syn_meta">syn_meta</a> 𝔄).</code></pre>
 <p class="item" id="def-never_mty"><strong><code>never_mty</code></strong> — the uninhabited MiniRust type of an unsized type <span class="loc">lang/minirust.v:3934</span></p>
 <pre><code>Definition never_mty (a : nat) : <a href="#def-mty">mty</a> := <a href="#def-mty">MEnum</a> [] <a href="#def-discr">DInvalid</a> (a * <a href="#def-never_size">never_size</a>) a.</code></pre>
-<p class="item" id="def-slice_meta"><strong><code>slice_meta</code></strong> — the metadata of <code>[T]</code>: <code><a href="#def-layout_meta">LMSlice</a></code> of the element's (<code><a href="#def-layout_meta">LMInvalid</a></code> if the element is unsized) <span class="loc">prophecy/syn_type.v:1006</span></p>
+<p class="item" id="def-slice_meta"><strong><code>slice_meta</code></strong> — the metadata of <code>[T]</code>: <code><a href="#def-layout_meta">LMSlice</a></code> of the element's (<code><a href="#def-layout_meta">LMInvalid</a></code> if the element is unsized) <span class="loc">prophecy/syn_type.v:925</span></p>
 <pre><code>Definition slice_meta (lm : <a href="#def-layout_meta">layout_meta</a>) : <a href="#def-layout_meta">layout_meta</a> :=
   match lm with <a href="#def-layout_meta">LMSized</a> em =&gt; <a href="#def-layout_meta">LMSlice</a> em | _ =&gt; <a href="#def-layout_meta">LMInvalid</a> <a href="#def-meta_kind">MKLen</a> end.</code></pre>
 <p class="item" id="def-slice_ty"><strong><code>slice_ty</code></strong> — <code>[ty]</code>: refined by the list of its elements <span class="loc">typing/slice_ty.v:184</span></p>
@@ -3038,7 +3038,7 @@ nav ul { margin: 0.1em 0; }
 <pre><code>Lemma slice_resolve {𝔄} E L (ty: <a href="#def-type">type</a> 𝔄) Φ :
   <a href="#def-resolve">resolve</a> E L ty Φ →
   <a href="#def-resolve">resolve</a> E L (<a href="#def-slice_ty">slice_ty</a> ty) (λ xs π, Forall (λ x, Φ x π) xs).</code></pre>
-<p class="item" id="def-syn_vmty"><strong><code>syn_vmty</code></strong> — the value-dependent MiniRust type: the array of the elements of a slice <span class="loc">prophecy/syn_type.v:1701</span></p>
+<p class="item" id="def-syn_vmty"><strong><code>syn_vmty</code></strong> — the value-dependent MiniRust type: the array of the elements of a slice <span class="loc">prophecy/syn_type.v:1620</span></p>
 <pre><code>Definition syn_vmty {𝔄} (x: ~~𝔄) : <a href="#def-mty">mty</a> := <a href="#def-lm_vmty">lm_vmty</a> (<a href="#def-syn_meta">syn_meta</a> 𝔄) (<a href="#def-syn_pmeta">syn_pmeta</a> x).</code></pre>
 <p class="item" id="def-pctx_sstep"><strong><code>pctx_sstep</code></strong> — (used by <code><a href="#def-pctx_hnsl">pctx_hnsl</a></code>) the context is a slice step (<code><a href="#def-pctx">PConcatL</a></code>/<code><a href="#def-pctx">PConcatR</a></code>/<code><a href="#def-pctx">PElem</a></code>), not the hole itself <span class="loc">typing/lpath.v:1226</span></p>
 <pre><code>Fixpoint pctx_sstep {𝔅 𝔄} (K: <a href="#def-pctx">pctx</a> 𝔅 𝔄) : Prop :=
@@ -3119,7 +3119,7 @@ nav ul { margin: 0.1em 0; }
 <p>Pointers to unsized types (slices, structs with an unsized tail) are fat: the address and the metadata (<code><a href="#def-ptr_meta">ptr_meta</a></code>). Unsizing turns a pointer to a sized type into a fat pointer.</p>
 <p class="item" id="def-ptr_meta"><strong><code>ptr_meta</code></strong> — the metadata of a pointer: thin, or the length of a slice <span class="loc">lang/minirust.v:3959</span></p>
 <pre><code>Inductive ptr_meta := PMThin | PMLen (n : nat) | PMVtable (vtable : <a href="#def-thin_ptr">thin_ptr</a>) (m : <a href="#def-mty">mty</a>).</code></pre>
-<p class="item" id="def-syn_kind"><strong><code>syn_kind</code></strong> — the pointers to a slice, or to a struct with an unsized tail (inherited from the tail), are fat <span class="loc">prophecy/syn_type.v:907</span></p>
+<p class="item" id="def-syn_kind"><strong><code>syn_kind</code></strong> — the pointers to a slice, or to a struct with an unsized tail (inherited from the tail), are fat <span class="loc">prophecy/syn_type.v:826</span></p>
 <pre><code>Fixpoint syn_kind (𝔄 : <a href="#def-syn_type">syn_type</a>) : <a href="#def-meta_kind">meta_kind</a> :=
   match 𝔄 with
   | <a href="#def-syn_type">sliceₛ</a> _ =&gt; <a href="#def-meta_kind">MKLen</a> | <a href="#def-syn_type">pcellₛ</a> lm =&gt; <a href="#def-lm_kind">lm_kind</a> (`lm) | <a href="#def-syn_type">uninit_lmₛ</a> lm =&gt; <a href="#def-lm_kind">lm_kind</a> (`lm)
@@ -3127,7 +3127,7 @@ nav ul { margin: 0.1em 0; }
   | <a href="#def-syn_type">gstructₛ</a> _ u 𝔄l =&gt; if u then default <a href="#def-meta_kind">MKThin</a> (last ((λ 𝔅, syn_kind 𝔅) &lt;$&gt; 𝔄l)) else <a href="#def-meta_kind">MKThin</a>
   | _ =&gt; <a href="#def-meta_kind">MKThin</a>
   end.</code></pre>
-<p class="item" id="def-syn_pmeta"><strong><code>syn_pmeta</code></strong> — the metadata of a pointer to <code>x</code>, from the value <code>x</code> <span class="loc">prophecy/syn_type.v:953</span></p>
+<p class="item" id="def-syn_pmeta"><strong><code>syn_pmeta</code></strong> — the metadata of a pointer to <code>x</code>, from the value <code>x</code> <span class="loc">prophecy/syn_type.v:872</span></p>
 <pre><code>Fixpoint syn_pmeta {𝔄} : ~~𝔄 → <a href="#def-ptr_meta">ptr_meta</a> :=
   match 𝔄 return ~~𝔄 → <a href="#def-ptr_meta">ptr_meta</a> with
   | <a href="#def-syn_type">sliceₛ</a> _ =&gt; λ xs, <a href="#def-ptr_meta">PMLen</a> (length xs)
@@ -3139,9 +3139,9 @@ nav ul { margin: 0.1em 0; }
       else <a href="#def-ptr_meta">PMThin</a>
   | _ =&gt; λ _, <a href="#def-ptr_meta">PMThin</a>
   end.</code></pre>
-<p class="item" id="def-ptr_mty"><strong><code>ptr_mty</code></strong> — the MiniRust type of the raw pointers of a kind (<code><a href="#def-mty">MPtr</a> (<a href="#def-ptr_type">PTRaw</a> k)</code>) <span class="loc">prophecy/syn_type.v:983</span></p>
+<p class="item" id="def-ptr_mty"><strong><code>ptr_mty</code></strong> — the MiniRust type of the raw pointers of a kind (<code><a href="#def-mty">MPtr</a> (<a href="#def-ptr_type">PTRaw</a> k)</code>) <span class="loc">prophecy/syn_type.v:902</span></p>
 <pre><code>Definition ptr_mty (k : <a href="#def-meta_kind">meta_kind</a>) : <a href="#def-mty">mty</a> := <a href="#def-mty">MPtr</a> (<a href="#def-ptr_type">PTRaw</a> k).</code></pre>
-<p class="item" id="def-ptr_val"><strong><code>ptr_val</code></strong> — the MiniRust value of a pointer (thin <code><a href="#def-Value">VPtr</a> <a href="#def-bin_op_eval">l</a></code>, wide <code><a href="#def-Value">VWPtr</a> <a href="#def-bin_op_eval">l</a> (<a href="#def-ptr_vmeta">VMLen</a> n)</code> or <code><a href="#def-Value">VWPtr</a> <a href="#def-bin_op_eval">l</a> (<a href="#def-ptr_vmeta">VMVtable</a> <a href="#def-vtable">vtable</a>)</code>) <span class="loc">prophecy/syn_type.v:996</span></p>
+<p class="item" id="def-ptr_val"><strong><code>ptr_val</code></strong> — the MiniRust value of a pointer (thin <code><a href="#def-Value">VPtr</a> <a href="#def-bin_op_eval">l</a></code>, wide <code><a href="#def-Value">VWPtr</a> <a href="#def-bin_op_eval">l</a> (<a href="#def-ptr_vmeta">VMLen</a> n)</code> or <code><a href="#def-Value">VWPtr</a> <a href="#def-bin_op_eval">l</a> (<a href="#def-ptr_vmeta">VMVtable</a> <a href="#def-vtable">vtable</a>)</code>) <span class="loc">prophecy/syn_type.v:915</span></p>
 <pre><code>Definition ptr_val (l : <a href="#def-thin_ptr">thin_ptr</a>) (pm : <a href="#def-ptr_meta">ptr_meta</a>) : option <a href="#def-Value">Value</a> :=
   if decide (<a href="#def-ptr_valid">ptr_valid</a> l) then
     match pm with
@@ -3424,7 +3424,7 @@ nav ul { margin: 0.1em 0; }
   | <a href="#def-layout_meta">LMSized</a> _ =&gt; <a href="#def-meta_kind">MKThin</a> | <a href="#def-layout_meta">LMSlice</a> _ =&gt; <a href="#def-meta_kind">MKLen</a> | <a href="#def-layout_meta">LMTail</a> _ _ tm =&gt; lm_kind tm | <a href="#def-layout_meta">LMInvalid</a> k =&gt; k
   | <a href="#def-layout_meta">LMDyn</a> _ =&gt; <a href="#def-meta_kind">MKVtable</a>
   end.</code></pre>
-<p class="item" id="def-gtail_meta"><strong><code>gtail_meta</code></strong> — the metadata of <code><a href="#def-tstruct-u209b">tstructₛ</a> L 𝔄l</code>: <code><a href="#def-layout_meta">LMTail</a></code> for an unsized last field, the sized struct at <code><a href="#def-tail_sized_layout">tail_sized_layout</a></code> for a sized one <span class="loc">prophecy/syn_type.v:1027</span></p>
+<p class="item" id="def-gtail_meta"><strong><code>gtail_meta</code></strong> — the metadata of <code><a href="#def-tstruct-u209b">tstructₛ</a> L 𝔄l</code>: <code><a href="#def-layout_meta">LMTail</a></code> for an unsized last field, the sized struct at <code><a href="#def-tail_sized_layout">tail_sized_layout</a></code> for a sized one <span class="loc">prophecy/syn_type.v:946</span></p>
 <pre><code>Definition gtail_meta (L : <a href="#def-struct_layout">struct_layout</a>) (lms : list <a href="#def-layout_meta">layout_meta</a>) : <a href="#def-layout_meta">layout_meta</a> :=
   let hms := <a href="#def-lm_mty">lm_mty</a> &lt;$&gt; removelast lms in
   match last lms with
@@ -3701,9 +3701,9 @@ nav ul { margin: 0.1em 0; }
     (λ post '(a -:: al), post (<a href="#def-at_thin_ptr_map-u209b">at_thin_ptr_mapₛ</a> f ~~$ₛ a -:: al)).</code></pre>
 <h3 id="trait-objects">Trait objects</h3>
 <p><code>dyn Tr + 'α</code> (<code>design_docs/vtables.md</code>): a trait is a list of method signatures over a model type <code>𝔐</code> (<code><a href="#def-trait_spec">trait_spec</a></code>); an impl is a sized type <code>ty : <a href="#def-type">type</a> ℭ</code> with a view <code>vw : ℭ →ₛ 𝔐</code>. The value of a trait object is its metadata (the vtable pointer and the concrete MiniRust type), the fancy value and the depth of the concrete value, and its model (<code><a href="#def-dyn_model">dyn_model</a></code>); specifications see the model only. A vtable (<code><a href="#def-expr">VtableAlloc</a></code>, MiniRust's <code>Constant::VTablePointer</code>) holds the size, the alignment and the method pointers of an impl and pins the impl (<code>vtable_pin</code>). A value whose metadata (outside pointers) is that of a trait object owns its vtable (<code><a href="#def-syn_vtables">syn_vtables</a></code>, <code><a href="#def-syn_vtable_own">syn_vtable_own</a></code>, the law <code>ty_gho_pers_vtable</code> of <code><a href="#def-type">type</a></code>).</p>
-<p class="item" id="def-pm_vtables"><strong><code>pm_vtables</code></strong> — the trait-object metadata of a pointer metadata <span class="loc">prophecy/syn_type.v:969</span></p>
+<p class="item" id="def-pm_vtables"><strong><code>pm_vtables</code></strong> — the trait-object metadata of a pointer metadata <span class="loc">prophecy/syn_type.v:888</span></p>
 <pre><code>Definition pm_vtables (pm : <a href="#def-ptr_meta">ptr_meta</a>) : list (<a href="#def-thin_ptr">thin_ptr</a> * <a href="#def-mty">mty</a>) := if pm is <a href="#def-ptr_meta">PMVtable</a> <a href="#def-vtable">vtable</a> m then [(<a href="#def-vtable">vtable</a>, m)] else [].</code></pre>
-<p class="item" id="def-syn_vtables"><strong><code>syn_vtables</code></strong> — the trait-object metadata of a value outside pointers: trait objects, uninitialized memory and cells of the layout of a trait object, the fields of structs <span class="loc">prophecy/syn_type.v:971</span></p>
+<p class="item" id="def-syn_vtables"><strong><code>syn_vtables</code></strong> — the trait-object metadata of a value outside pointers: trait objects, uninitialized memory and cells of the layout of a trait object, the fields of structs <span class="loc">prophecy/syn_type.v:890</span></p>
 <pre><code>Fixpoint syn_vtables {𝔄} : ~~𝔄 → list (<a href="#def-thin_ptr">thin_ptr</a> * <a href="#def-mty">mty</a>) :=
   match 𝔄 return ~~𝔄 → list (<a href="#def-thin_ptr">thin_ptr</a> * <a href="#def-mty">mty</a>) with
   | <a href="#def-syn_type">pcellₛ</a> lm =&gt; λ g, <a href="#def-pm_vtables">pm_vtables</a> (<a href="#def-pcell_pmeta">pcell_pmeta</a> (<a href="#def-lm_kind">lm_kind</a> (`lm)) g)
@@ -4001,23 +4001,23 @@ nav ul { margin: 0.1em 0; }
   end.</code></pre>
 <p class="item" id="def-wf_lm"><strong><code>wf_lm</code></strong> — the index of the cell type: a well-formed cell metadata <span class="loc">lang/minirust.v:4296</span></p>
 <pre><code>Definition wf_lm : Type := { lm : <a href="#def-layout_meta">layout_meta</a> | <a href="#def-lm_wfb">lm_wfb</a> lm = true }.</code></pre>
-<p class="item" id="def-syn_wlm"><strong><code>syn_wlm</code></strong> — the index of the cell of contents of type <code>𝔄</code>: <code><a href="#def-cell_meta">cell_meta</a> (<a href="#def-syn_meta">syn_meta</a> 𝔄)</code> <span class="loc">prophecy/syn_type.v:1955</span></p>
+<p class="item" id="def-syn_wlm"><strong><code>syn_wlm</code></strong> — the index of the cell of contents of type <code>𝔄</code>: <code><a href="#def-cell_meta">cell_meta</a> (<a href="#def-syn_meta">syn_meta</a> 𝔄)</code> <span class="loc">prophecy/syn_type.v:1859</span></p>
 <pre><code>Definition syn_wlm 𝔄 : <a href="#def-wf_lm">wf_lm</a> :=
   <a href="#def-mk_wf_lm">mk_wf_lm</a> (<a href="#def-cell_meta">cell_meta</a> (<a href="#def-syn_meta">syn_meta</a> 𝔄)) (Is_true_true_1 _ (lm_wf_cell_meta _ (syn_meta_wf 𝔄))).</code></pre>
-<p class="item" id="def-pcell_pmeta"><strong><code>pcell_pmeta</code></strong> — the metadata of a cell of id <code>g</code>: the length (a slice) or the metadata of a trait object encoded in <code>g</code> <span class="loc">prophecy/syn_type.v:939</span></p>
+<p class="item" id="def-pcell_pmeta"><strong><code>pcell_pmeta</code></strong> — the metadata of a cell of id <code>g</code>: the length (a slice) or the metadata of a trait object encoded in <code>g</code> <span class="loc">prophecy/syn_type.v:858</span></p>
 <pre><code>Definition pcell_pmeta (k : <a href="#def-meta_kind">meta_kind</a>) (g : positive) : <a href="#def-ptr_meta">ptr_meta</a> :=
   match k with
   | <a href="#def-meta_kind">MKLen</a> =&gt; <a href="#def-ptr_meta">PMLen</a> (<a href="#def-pcell_slice_len">pcell_slice_len</a> g)
   | <a href="#def-meta_kind">MKVtable</a> =&gt; <a href="#def-ptr_meta">PMVtable</a> (<a href="#def-pcell_vtable">pcell_vtable</a> g).1 (<a href="#def-pcell_vtable">pcell_vtable</a> g).2
   | <a href="#def-meta_kind">MKThin</a> =&gt; <a href="#def-ptr_meta">PMThin</a>
   end.</code></pre>
-<p class="item" id="def-pcell_vtable"><strong><code>pcell_vtable</code></strong> — the metadata of a trait object encoded in the id of a cell (chosen at creation, <code>gcell_create</code>) <span class="loc">prophecy/syn_type.v:927</span></p>
+<p class="item" id="def-pcell_vtable"><strong><code>pcell_vtable</code></strong> — the metadata of a trait object encoded in the id of a cell (chosen at creation, <code>gcell_create</code>) <span class="loc">prophecy/syn_type.v:846</span></p>
 <pre><code>Definition pcell_vtable (g : positive) : <a href="#def-thin_ptr">thin_ptr</a> * <a href="#def-mty">mty</a> := (<a href="#def-pcell_key">pcell_key</a> g).2.</code></pre>
-<p class="item" id="def-pcell_key"><strong><code>pcell_key</code></strong> — the key encoded in the id of a cell: a length and the metadata of a trait object <span class="loc">prophecy/syn_type.v:923</span></p>
+<p class="item" id="def-pcell_key"><strong><code>pcell_key</code></strong> — the key encoded in the id of a cell: a length and the metadata of a trait object <span class="loc">prophecy/syn_type.v:842</span></p>
 <pre><code>Definition pcell_key (g : positive) : nat * (<a href="#def-thin_ptr">thin_ptr</a> * <a href="#def-mty">mty</a>) :=
   match decode (A:=positive * (nat * (<a href="#def-thin_ptr">thin_ptr</a> * <a href="#def-mty">mty</a>))) g with
   | Some (_, k) =&gt; k | None =&gt; (0%nat, ((1%positive, 0%Z), <a href="#def-mty">MBool</a>)) end.</code></pre>
-<p class="item" id="def-lm_cell_len"><strong><code>lm_cell_len</code></strong> — the length encoded in the id of a cell: the metadata of an unsized value, the number of fields of a sized one <span class="loc">prophecy/syn_type.v:948</span></p>
+<p class="item" id="def-lm_cell_len"><strong><code>lm_cell_len</code></strong> — the length encoded in the id of a cell: the metadata of an unsized value, the number of fields of a sized one <span class="loc">prophecy/syn_type.v:867</span></p>
 <pre><code>Definition lm_cell_len (lm : <a href="#def-layout_meta">layout_meta</a>) (pm : <a href="#def-ptr_meta">ptr_meta</a>) : nat :=
   if pm is <a href="#def-ptr_meta">PMLen</a> n then n else <a href="#def-mty_nfields">mty_nfields</a> (<a href="#def-lm_mty">lm_mty</a> lm).</code></pre>
 <p class="item" id="def-pcell_ty"><strong><code>pcell_ty</code></strong> — <code>PCell&lt;T&gt;</code> for any <code>T</code> (<code><a href="#def-syn_type">pcellₛ</a> lm</code>): the id of the cell, registered at the value-dependent MiniRust type of its contents; a sized cell's id encodes its number of fields <span class="loc">typing/pcell.v:82</span></p>
@@ -4107,7 +4107,7 @@ nav ul { margin: 0.1em 0; }
         (<a href="#def-uniq_bor_future">uniq_bor_future</a> bor π).1 = g →
         <a href="#def-uniq_bor_thin_ptr">uniq_bor_thin_ptr</a> bor' = <a href="#def-bin_op_eval">l</a> →
         post -[bor'] mask π).</code></pre>
-<p class="item" id="def-pcell_slice_len"><strong><code>pcell_slice_len</code></strong> — the length encoded in the id of a cell (chosen at creation, <code>gcell_create</code>) <span class="loc">prophecy/syn_type.v:926</span></p>
+<p class="item" id="def-pcell_slice_len"><strong><code>pcell_slice_len</code></strong> — the length encoded in the id of a cell (chosen at creation, <code>gcell_create</code>) <span class="loc">prophecy/syn_type.v:845</span></p>
 <pre><code>Definition pcell_slice_len (g : positive) : nat := (<a href="#def-pcell_key">pcell_key</a> g).1.</code></pre>
 <p class="item" id="def-type_unsize_pcell_own_instr"><strong><code>type_unsize_pcell_own_instr</code></strong> — unsizing <code>Box&lt;PCell&lt;[T; n]&gt;&gt;</code> to <code>Box&lt;PCell&lt;[T]&gt;&gt;</code> (the same cell) <span class="loc">typing/pcell_slice.v:118</span></p>
 <pre><code>Lemma type_unsize_pcell_own_instr {𝔄} `{!<a href="#def-Sized">Sized</a> 𝔄} k n `{!<a href="#def-ArrayLen">ArrayLen</a> n} (ty: <a href="#def-type">type</a> 𝔄) p E L I :
@@ -4663,23 +4663,23 @@ nav ul { margin: 0.1em 0; }
     (λ post '-[(<a href="#def-bin_op_eval">l</a>, (γ, a))], λ mask π, post -[(<a href="#def-bin_op_eval">l</a>, (γ, a)); (γ, vsp_unit)] mask π).</code></pre>
 <h3 id="invariants">Invariants</h3>
 <p class="item" id="def-local_inv_ty"><strong><code>local_inv_ty</code></strong> — a thread-local invariant (owns its contents; shared as RustBelt's <code>na_bor</code>) <span class="loc">typing/local_inv.v:37</span></p>
-<pre><code>Program Definition local_inv_ty {𝔄 ℭ} (ty: <a href="#def-type">type</a> 𝔄) (pred: <a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄 → ~~ℭ → Prop)
+<pre><code>Program Definition local_inv_ty {𝔄 ℭ} (ty: <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop)
     : <a href="#def-type">type</a> (<a href="#def-syn_type">local_invₛ</a> ℭ) := …</code></pre>
 <p class="item" id="def-local_closer_ty"><strong><code>local_closer_ty</code></strong> — the closer of an open local invariant (holds the open tokens) <span class="loc">typing/local_inv.v:99</span></p>
 <pre><code>Program Definition local_closer_ty {𝔄 ℭ} (κ: <a href="#def-lft">lft</a>) (κl: list <a href="#def-lkey">lkey</a>) (ty: <a href="#def-type">type</a> 𝔄)
-    (pred: <a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄 → ~~ℭ → Prop) : <a href="#def-type">type</a> (<a href="#def-syn_type">local_invₛ</a> ℭ) := …</code></pre>
+    (pred: ~~𝔄 → ~~ℭ → Prop) : <a href="#def-type">type</a> (<a href="#def-syn_type">local_invₛ</a> ℭ) := …</code></pre>
 <p class="item" id="def-typed_local_inv_alloc"><strong><code>typed_local_inv_alloc</code></strong> — allocate <span class="loc">typing/local_inv.v:143</span></p>
-<pre><code>Lemma typed_local_inv_alloc {𝔄 ℭ} (p1 p2 : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄)
-    (pred: <a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄 → ~~ℭ → Prop) (tyCN : <a href="#def-type">type</a> (ℭ * <a href="#def-syn_type">namespaceₛ</a>)) E L I :
+<pre><code>Lemma typed_local_inv_alloc {𝔄 ℭ} (p1 p2 : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop)
+    (tyCN : <a href="#def-type">type</a> (ℭ * <a href="#def-syn_type">namespaceₛ</a>)) E L I :
   <a href="#def-typed_inv_instr">typed_inv_instr</a> E L I
     +[p1 <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-ghost_ty">ghost_ty</a> tyCN; p2 <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-tracked_ty">tracked_ty</a> ty]
     <a href="#def-GhostOp">GhostOp</a>
     I
     (λ v, +[v <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-local_inv_ty">local_inv_ty</a> ty pred])
-    (λ post '-[(c, N); v], λ mask π, pred (<a href="#def-syn_abstract">syn_abstract</a> v) c ∧ post -[(N, c)] mask π).</code></pre>
+    (λ post '-[(c, N); v], λ mask π, pred v c ∧ post -[(N, c)] mask π).</code></pre>
 <p class="item" id="def-typed_local_inv_open"><strong><code>typed_local_inv_open</code></strong> — open (gives the contents and a closer) <span class="loc">typing/local_inv.v:195</span></p>
-<pre><code>Lemma typed_local_inv_open {𝔄 ℭ} (p : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄) (pred: <a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄 → ~~ℭ → Prop)
-    E L L' Il ϝ 𝛼 κ κl :
+<pre><code>Lemma typed_local_inv_open {𝔄 ℭ} (p : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop) E L L' Il ϝ 𝛼 κ
+    κl :
   <a href="#def-lctx_lft_alive_count">lctx_lft_alive_count</a> E L κ κl L' →
   <a href="#def-typed_ctx_instr">typed_ctx_instr</a> E L (<a href="#def-invctx">InvCtx</a> Il ϝ 𝛼)
     +[p <a href="#notation-u25c1-u1d65">◁ᵥ</a> &amp;shr{κ} (<a href="#def-local_inv_ty">local_inv_ty</a> ty pred)]
@@ -4688,10 +4688,10 @@ nav ul { margin: 0.1em 0; }
     (<a href="#def-invctx">InvCtx</a> (InvCtx_open κ :: Il) ϝ 𝛼)
     (λ v, +[v <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-tracked_ty">tracked_ty</a> ty; v <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-local_closer_ty">local_closer_ty</a> κ κl ty pred])
     (λ post '-[(_, (N, c))], λ mask π, (↑N ⊆ mask) ∧
-       ∀ v, pred (<a href="#def-syn_abstract">syn_abstract</a> v) c → post -[v; (N, c)] (mask ∖ ↑N) π).</code></pre>
+       ∀ v, pred v c → post -[v; (N, c)] (mask ∖ ↑N) π).</code></pre>
 <p class="item" id="def-typed_local_inv_close"><strong><code>typed_local_inv_close</code></strong> — close with the closer (returns the open tokens) <span class="loc">typing/local_inv.v:248</span></p>
-<pre><code>Lemma typed_local_inv_close {𝔄 ℭ} (p1 p2 : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄)
-    (pred: <a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄 → ~~ℭ → Prop) E L L' Il ϝ 𝛼 κ κl :
+<pre><code>Lemma typed_local_inv_close {𝔄 ℭ} (p1 p2 : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop) E L L' Il ϝ
+    𝛼 κ κl :
   <a href="#def-llctx_release">llctx_release</a> L κl L' →
   <a href="#def-typed_ctx_instr">typed_ctx_instr</a> E L (<a href="#def-invctx">InvCtx</a> (InvCtx_open κ :: Il) ϝ 𝛼)
     +[p1 <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-tracked_ty">tracked_ty</a> ty; p2 <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-local_closer_ty">local_closer_ty</a> κ κl ty pred]
@@ -4699,57 +4699,56 @@ nav ul { margin: 0.1em 0; }
     L'
     (<a href="#def-invctx">InvCtx</a> Il ϝ 𝛼)
     (λ _, +[])
-    (λ post '-[v; (N, c)], λ mask π, pred (<a href="#def-syn_abstract">syn_abstract</a> v) c ∧ post -[] (mask ∪ ↑N) π).</code></pre>
+    (λ post '-[v; (N, c)], λ mask π, pred v c ∧ post -[] (mask ∪ ↑N) π).</code></pre>
 <p class="item" id="def-typed_local_inv_destroy"><strong><code>typed_local_inv_destroy</code></strong> — deallocate, getting the contents back <span class="loc">typing/local_inv.v:164</span></p>
-<pre><code>Lemma typed_local_inv_destroy {𝔄 ℭ} (p : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄)
-    (pred: <a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄 → ~~ℭ → Prop) E L I :
+<pre><code>Lemma typed_local_inv_destroy {𝔄 ℭ} (p : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop) E L I :
   <a href="#def-typed_instr">typed_instr</a> E L I
     +[p <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-local_inv_ty">local_inv_ty</a> ty pred]
     <a href="#def-GhostOp">GhostOp</a>
     (λ v, +[v <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-tracked_ty">tracked_ty</a> ty])
-    (λ post '-[(N, c)], λ mask π, ∀ v, pred (<a href="#def-syn_abstract">syn_abstract</a> v) c → post -[v] mask π).</code></pre>
-<p class="item" id="def-atomic_inv_ty"><strong><code>atomic_inv_ty</code></strong> — an atomic invariant <span class="loc">typing/atomic_inv.v:34</span></p>
-<pre><code>Program Definition atomic_inv_ty {𝔄 ℭ} (ty: <a href="#def-type">type</a> 𝔄) (pred: (<a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄) → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) : <a href="#def-type">type</a> (<a href="#def-syn_type">invₛ</a> ℭ) := …</code></pre>
-<p class="item" id="def-atomic_closer_ty"><strong><code>atomic_closer_ty</code></strong> — the obligation to close an opened atomic invariant <span class="loc">typing/atomic_inv.v:74</span></p>
-<pre><code>Program Definition atomic_closer_ty {𝔄 ℭ} (κ: <a href="#def-lft">lft</a>) (ty: <a href="#def-type">type</a> 𝔄) (pred: (<a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄) → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) : <a href="#def-type">type</a> (<a href="#def-syn_type">invₛ</a> ℭ) := …</code></pre>
-<p class="item" id="def-typed_atomic_inv_alloc"><strong><code>typed_atomic_inv_alloc</code></strong> — allocate <span class="loc">typing/atomic_inv.v:209</span></p>
-<pre><code>Lemma typed_atomic_inv_alloc {𝔄 ℭ} (p1 p2 : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄)
-    (pred: (<a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄) → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) (tyCN : <a href="#def-type">type</a> (ℭ * <a href="#def-syn_type">namespaceₛ</a>)) E L I :
+    (λ post '-[(N, c)], λ mask π, ∀ v, pred v c → post -[v] mask π).</code></pre>
+<p class="item" id="def-atomic_inv_ty"><strong><code>atomic_inv_ty</code></strong> — an atomic invariant <span class="loc">typing/atomic_inv.v:35</span></p>
+<pre><code>Program Definition atomic_inv_ty {𝔄 ℭ} (ty: <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) : <a href="#def-type">type</a> (<a href="#def-syn_type">invₛ</a> ℭ) := …</code></pre>
+<p class="item" id="def-atomic_closer_ty"><strong><code>atomic_closer_ty</code></strong> — the obligation to close an opened atomic invariant <span class="loc">typing/atomic_inv.v:75</span></p>
+<pre><code>Program Definition atomic_closer_ty {𝔄 ℭ} (κ: <a href="#def-lft">lft</a>) (ty: <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) : <a href="#def-type">type</a> (<a href="#def-syn_type">invₛ</a> ℭ) := …</code></pre>
+<p class="item" id="def-typed_atomic_inv_alloc"><strong><code>typed_atomic_inv_alloc</code></strong> — allocate <span class="loc">typing/atomic_inv.v:210</span></p>
+<pre><code>Lemma typed_atomic_inv_alloc {𝔄 ℭ} (p1 p2 : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop)
+    (tyCN : <a href="#def-type">type</a> (ℭ * <a href="#def-syn_type">namespaceₛ</a>)) E L I :
   <a href="#def-typed_inv_instr">typed_inv_instr</a> E L I
     +[p1 <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-ghost_ty">ghost_ty</a> tyCN; p2 <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-tracked_ty">tracked_ty</a> ty]
     <a href="#def-GhostOp">GhostOp</a>
     I
     (λ v, +[v <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-atomic_inv_ty">atomic_inv_ty</a> ty pred])
-    (λ post '-[(c, N); v], λ mask π, pred (<a href="#def-syn_abstract">syn_abstract</a> v) c π ∧ ∀ γ, post -[(N, γ, c)] mask π).</code></pre>
-<p class="item" id="def-typed_atomic_inv_open"><strong><code>typed_atomic_inv_open</code></strong> — open (inside an atomic block) <span class="loc">typing/atomic_inv.v:286</span></p>
-<pre><code>Lemma typed_atomic_inv_open {𝔄 ℭ} (p : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄)
-    (pred: (<a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄) → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) E L Il ϝ n κ :
+    (λ post '-[(c, N); v], λ mask π, pred v c π ∧ ∀ γ, post -[(N, γ, c)] mask π).</code></pre>
+<p class="item" id="def-typed_atomic_inv_open"><strong><code>typed_atomic_inv_open</code></strong> — open (inside an atomic block) <span class="loc">typing/atomic_inv.v:287</span></p>
+<pre><code>Lemma typed_atomic_inv_open {𝔄 ℭ} (p : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) E L
+    Il ϝ n κ :
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L κ →
   <a href="#def-typed_inv_instr">typed_inv_instr</a> E L (<a href="#def-invctx">InvCtx</a> Il ϝ (AtomicOpen n))
     +[p <a href="#notation-u25c1-u1d65">◁ᵥ</a> &amp;shr{κ} (<a href="#def-atomic_inv_ty">atomic_inv_ty</a> ty pred)]
     <a href="#def-GhostOp">GhostOp</a>
     (<a href="#def-invctx">InvCtx</a> Il ϝ (AtomicOpen (n+1)))
     (λ v, +[v <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-tracked_ty">tracked_ty</a> ty; v <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-atomic_closer_ty">atomic_closer_ty</a> κ ty pred])
-    (λ post '-[(_, (N, γ, c))], λ mask π, (↑N ⊆ mask) ∧ ∀ v, pred (<a href="#def-syn_abstract">syn_abstract</a> v) c π
+    (λ post '-[(_, (N, γ, c))], λ mask π, (↑N ⊆ mask) ∧ ∀ v, pred v c π
       → post -[v; (N, γ, c)] (mask ∖ ↑N) π).</code></pre>
-<p class="item" id="def-typed_atomic_inv_close"><strong><code>typed_atomic_inv_close</code></strong> — close <span class="loc">typing/atomic_inv.v:349</span></p>
-<pre><code>Lemma typed_atomic_inv_close {𝔄 ℭ} (p1 p2 : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄)
-    (pred: (<a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄) → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) E L Il ϝ n κ :
+<p class="item" id="def-typed_atomic_inv_close"><strong><code>typed_atomic_inv_close</code></strong> — close <span class="loc">typing/atomic_inv.v:350</span></p>
+<pre><code>Lemma typed_atomic_inv_close {𝔄 ℭ} (p1 p2 : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop)
+    E L Il ϝ n κ :
   <a href="#def-typed_inv_instr">typed_inv_instr</a> E L (<a href="#def-invctx">InvCtx</a> Il ϝ (AtomicOpen (n+1)))
     +[p2 <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-tracked_ty">tracked_ty</a> ty; p1 <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-atomic_closer_ty">atomic_closer_ty</a> κ ty pred]
     <a href="#def-GhostOp">GhostOp</a>
     (<a href="#def-invctx">InvCtx</a> Il ϝ (AtomicOpen n))
     (λ _, +[])
-    (λ post '-[v; (N, γ, c)], λ mask π, pred (<a href="#def-syn_abstract">syn_abstract</a> v) c π ∧ post -[] (mask ∪ ↑N) π).</code></pre>
-<p class="item" id="def-typed_atomic_inv_destroy"><strong><code>typed_atomic_inv_destroy</code></strong> — deallocate <span class="loc">typing/atomic_inv.v:240</span></p>
-<pre><code>Lemma typed_atomic_inv_destroy {𝔄 ℭ} (p : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄)
-    (pred: (<a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄) → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) E L Il ϝ n :
+    (λ post '-[v; (N, γ, c)], λ mask π, pred v c π ∧ post -[] (mask ∪ ↑N) π).</code></pre>
+<p class="item" id="def-typed_atomic_inv_destroy"><strong><code>typed_atomic_inv_destroy</code></strong> — deallocate <span class="loc">typing/atomic_inv.v:241</span></p>
+<pre><code>Lemma typed_atomic_inv_destroy {𝔄 ℭ} (p : <a href="#def-path">path</a>) (ty : <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) E
+    L Il ϝ n :
   <a href="#def-typed_inv_instr">typed_inv_instr</a> E L (<a href="#def-invctx">InvCtx</a> Il ϝ (AtomicOpen n))
     +[p <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-atomic_inv_ty">atomic_inv_ty</a> ty pred]
     <a href="#def-GhostOp">GhostOp</a>
     (<a href="#def-invctx">InvCtx</a> Il ϝ (AtomicOpen n))
     (λ v, +[v <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-tracked_ty">tracked_ty</a> ty])
-    (λ post '-[(N, γ, c)], λ mask π, ↑N ⊆ mask ∧ ∀ v, pred (<a href="#def-syn_abstract">syn_abstract</a> v) c π → post -[v] mask π).</code></pre>
+    (λ post '-[(N, γ, c)], λ mask π, ↑N ⊆ mask ∧ ∀ v, pred v c π → post -[v] mask π).</code></pre>
 <h3 id="type-constructors-modification-and-fixpoints">Type constructors: modification and fixpoints</h3>
 <p class="item" id="def-mod_ty"><strong><code>mod_ty</code></strong> — <code>&lt;{f; fⁱ}&gt; ty</code>: change the model along an isomorphism <span class="loc">typing/mod_ty.v:11</span></p>
 <pre><code>Program Definition mod_ty {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) (fⁱ: 𝔅 →ₛ 𝔄) `{!<a href="#def-Iso-u209b">Isoₛ</a> f fⁱ} (ty: <a href="#def-type">type</a> 𝔄) : <a href="#def-type">type</a> 𝔅 := …</code></pre>
@@ -4765,9 +4764,9 @@ nav ul { margin: 0.1em 0; }
 <pre><code>Lemma fix_unfold_fold {𝔄} (T: <a href="#def-type">type</a> 𝔄 → <a href="#def-type">type</a> 𝔄) {HT: <a href="#def-TypeContractive">TypeContractive</a> T} E L :
   <a href="#def-eqtype">eqtype</a> E L (<a href="#def-fix_ty">fix_ty</a> T) (T (<a href="#def-fix_ty">fix_ty</a> T)) <a href="#def-id-u209b">idₛ</a> <a href="#def-id-u209b">idₛ</a>.</code></pre>
 <h3 id="threads">Threads</h3>
-<p class="item" id="def-join_handle"><strong><code>join_handle</code></strong> — the handle of a spawned thread <span class="loc">typing/spawn.v:28</span></p>
+<p class="item" id="def-join_handle"><strong><code>join_handle</code></strong> — the handle of a spawned thread <span class="loc">typing/spawn.v:27</span></p>
 <pre><code>Program Definition join_handle {𝔄 ℭ} (spec: (~~ℭ) → <a href="#def-pred-u27">pred'</a> (~~𝔄)) (ty: <a href="#def-type">type</a> 𝔄) : <a href="#def-type">type</a> (<a href="#def-syn_type">at_thin_ptrₛ</a> (<a href="#def-syn_type">join_handleₛ</a> ℭ))%ST := …</code></pre>
-<p class="item" id="def-spawn_type"><strong><code>spawn_type</code></strong> — typing of <code><a href="#def-spawn">spawn</a></code> <span class="loc">typing/spawn.v:109</span></p>
+<p class="item" id="def-spawn_type"><strong><code>spawn_type</code></strong> — typing of <code><a href="#def-spawn">spawn</a></code> <span class="loc">typing/spawn.v:108</span></p>
 <pre><code>Lemma spawn_type {𝔄 𝔅 ℭ} (c: ~~ℭ) (Φ: (~~ℭ) → <a href="#def-pred-u27">pred'</a> (~~𝔅)) call_once_val call_once_tr (fty: <a href="#def-type">type</a> 𝔄)
     (retty: <a href="#def-type">type</a> 𝔅)
     call_once `{!<a href="#def-Send">Send</a> fty, !<a href="#def-Send">Send</a> retty} :
@@ -4776,9 +4775,8 @@ nav ul { margin: 0.1em 0; }
   let E ϝ := <a href="#def-ty_outlives_E">ty_outlives_E</a> fty <a href="#def-static">static</a> ++ <a href="#def-ty_outlives_E">ty_outlives_E</a> retty <a href="#def-static">static</a> in
   <a href="#def-typed_val">typed_val</a> (<a href="#def-spawn">spawn</a> (<a href="#def-syn_mty">syn_mty</a> 𝔅) call_once) ((<a href="#def-fn">fn</a>(E; fty) → <a href="#def-join_handle">join_handle</a> Φ retty)
     (λ c,
-      (λ post _ '-[a], λ Mask π, ∀ a', <a href="#def-syn_abstract">syn_abstract</a> a = <a href="#def-syn_abstract">syn_abstract</a> a'
-      → call_once_tr c (λ b Mask π, Φ c b Mask π) (λ _ _, False%<a href="#def-type">type</a>) -[a'] ⊤ π ∧ ∀ li,
-      post (li, c) Mask π)))
+      (λ post _ '-[a], λ Mask π, call_once_tr c (λ b Mask π, Φ c b Mask π) (λ _ _, False%<a href="#def-type">type</a>) -[a]
+      ⊤ π ∧ ∀ li, post (li, c) Mask π)))
     (<a href="#def-spawn">spawn</a> (<a href="#def-syn_mty">syn_mty</a> 𝔅) call_once, c).</code></pre>
 <h3 id="definitions-used-by-the-statements-1">Definitions used by the statements</h3>
 <p>Definitions that the statements above refer to, in full (the interface closure, <code>tools/interface/closure_check.py</code>).</p>
@@ -4801,21 +4799,21 @@ nav ul { margin: 0.1em 0; }
 <pre><code>Definition PPtrBorrow : <a href="#def-val">val</a> := (λ: ["ptr"; "perm_ref"], "ptr")%V.</code></pre>
 <p class="item" id="def-PPtrMutBorrow"><strong><code>PPtrMutBorrow</code></strong> — the program of <code>PPtr::borrow_mut</code>: the pointer itself <span class="loc">typing/pptr.v:170</span></p>
 <pre><code>Definition PPtrMutBorrow : <a href="#def-val">val</a> := (λ: ["ptr"; "perm_ref"], "ptr")%V.</code></pre>
-<p class="item" id="def-ResOwn"><strong><code>ResOwn</code></strong> — The types whose resolved ownership is their ownership (no unique borrow is reachable from their values) <span class="loc">typing/type.v:2264</span></p>
+<p class="item" id="def-ResOwn"><strong><code>ResOwn</code></strong> — The types whose resolved ownership is their ownership (no unique borrow is reachable from their values) <span class="loc">typing/type.v:2257</span></p>
 <pre><code>Class ResOwn `{!<a href="#def-typeG">typeG</a> Σ} {𝔄} (ty: <a href="#def-type">type</a> 𝔄) :=
   res_own x d g tid : ty.(ty_gho_res) x d g tid ⊣⊢ ty.(ty_gho_own) x d g tid.</code></pre>
-<p class="item" id="def-GhostTrivial"><strong><code>GhostTrivial</code></strong> — The types whose ownership holds of every value at any depths (no ghost state or resources owned: integers, booleans, raw pointers, <code>()</code>, structs of those) <span class="loc">typing/type.v:2270</span></p>
+<p class="item" id="def-GhostTrivial"><strong><code>GhostTrivial</code></strong> — The types whose ownership holds of every value at any depths (no ghost state or resources owned: integers, booleans, raw pointers, <code>()</code>, structs of those) <span class="loc">typing/type.v:2263</span></p>
 <pre><code>Class GhostTrivial `{!<a href="#def-typeG">typeG</a> Σ} {𝔄} (ty: <a href="#def-type">type</a> 𝔄) : Prop :=
   ghost_trivial x d g tid : ⊢ ty.(ty_gho_own) x d g tid.</code></pre>
 <p class="item" id="def-array_lay"><strong><code>array_lay</code></strong> — Arrays (constant indices)  An array ``𝔄; n`` is the struct of <code>n</code> fields of type <code>𝔄</code> at the array layout (<code><a href="#def-array_layout">array_layout</a></code> of <code>lang/minirust.v</code>: element <code>i</code> … <span class="loc">typing/bytes_layout.v:918</span></p>
 <pre><code>Notation array_lay n 𝔄 := (<a href="#def-array_layout">array_layout</a> n (<a href="#def-syn_bsize">syn_bsize</a> 𝔄) (<a href="#def-syn_align">syn_align</a> 𝔄)).</code></pre>
 <p class="item" id="def-box_addr_expr"><strong><code>box_addr_expr</code></strong> — the address of a box value (its thin pointer) <span class="loc">typing/drop_box.v:35</span></p>
 <pre><code>Notation box_addr_expr e := (<a href="#def-expr">UnOp</a> <a href="#def-un_op">ThinPtrOp</a> e%E).</code></pre>
-<p class="item" id="def-box_map-u209b"><strong><code>box_mapₛ</code></strong> — The map of the pointee of a box; the location and the bytes are kept <span class="loc">prophecy/syn_type.v:2530</span></p>
+<p class="item" id="def-box_map-u209b"><strong><code>box_mapₛ</code></strong> — The map of the pointee of a box; the location and the bytes are kept <span class="loc">prophecy/syn_type.v:2335</span></p>
 <pre><code>Program Definition box_mapₛ {𝔄 𝔄'} (f : 𝔄 →ₛ 𝔄') : (<a href="#def-syn_type">boxₛ</a> 𝔄 →ₛ <a href="#def-syn_type">boxₛ</a> 𝔄') := …</code></pre>
-<p class="item" id="def-bx_fbs"><strong><code>bx_fbs</code></strong> — the bytes of a box value <span class="loc">prophecy/syn_type.v:795</span></p>
+<p class="item" id="def-bx_fbs"><strong><code>bx_fbs</code></strong> — the bytes of a box value <span class="loc">prophecy/syn_type.v:714</span></p>
 <pre><code>Definition bx_fbs {A} (x: (<a href="#def-thin_ptr">thin_ptr</a> * list <a href="#def-fbyte">fbyte</a>) * A) : list <a href="#def-fbyte">fbyte</a> := x.1.2.</code></pre>
-<p class="item" id="def-bx_val"><strong><code>bx_val</code></strong> — the pointee value of a box value <span class="loc">prophecy/syn_type.v:796</span></p>
+<p class="item" id="def-bx_val"><strong><code>bx_val</code></strong> — the pointee value of a box value <span class="loc">prophecy/syn_type.v:715</span></p>
 <pre><code>Definition bx_val {A} (x: (<a href="#def-thin_ptr">thin_ptr</a> * list <a href="#def-fbyte">fbyte</a>) * A) : A := x.2.</code></pre>
 <p class="item" id="def-cctx_elt"><strong><code>cctx_elt</code></strong> — an element of a continuation context <span class="loc">typing/cont_context.v:14</span></p>
 <pre><code>Record cctx_elt 𝔄 := CCtxe {
@@ -4827,7 +4825,7 @@ nav ul { margin: 0.1em 0; }
   cctxe_T: vec <a href="#def-val">val</a> cctxe_n → <a href="#def-tctx">tctx</a> cctxe_Al;
   cctxe_tr: <a href="#def-predl_trans-u27">predl_trans'</a> cctxe_Al 𝔄;
 }.</code></pre>
-<p class="item" id="def-cells_shift"><strong><code>cells_shift</code></strong> — a cell region shifted by <code>o</code> bytes <span class="loc">prophecy/syn_type.v:884</span></p>
+<p class="item" id="def-cells_shift"><strong><code>cells_shift</code></strong> — a cell region shifted by <code>o</code> bytes <span class="loc">prophecy/syn_type.v:803</span></p>
 <pre><code>Definition cells_shift (o : nat) (r : <a href="#def-cell_region">cell_region</a>) : <a href="#def-cell_region">cell_region</a> :=
   (λ c, ((o + c.1)%nat, c.2)) &lt;$&gt; r.</code></pre>
 <p class="item" id="def-elctx_elt"><strong><code>elctx_elt</code></strong> — an element of an external lifetime context: an inclusion <code>κ ⊑ κ'</code> <span class="loc">typing/lft_contexts.v:10</span></p>
@@ -4836,7 +4834,7 @@ nav ul { margin: 0.1em 0; }
 <pre><code>Definition elctx_elt_interp `{!invGS Σ, !<a href="#amb-llft_logicGS">llft_logicGS</a> Σ} (x : <a href="#def-elctx_elt">elctx_elt</a>) : iProp Σ := …</code></pre>
 <p class="item" id="def-enum_discr"><strong><code>enum_discr</code></strong> — the discriminant of an enum layout <span class="loc">typing/bytes_layout.v:198</span></p>
 <pre><code>Definition enum_discr (EL: <a href="#def-enum_layout">enum_layout</a>) (𝔄l: <a href="#def-syn_typel">syn_typel</a>) : <a href="#def-discr">discr</a> := (<a href="#def-enum_ly">enum_ly</a> EL 𝔄l).(<a href="#def-enum_layout">el_discr</a>).</code></pre>
-<p class="item" id="def-enum_meta"><strong><code>enum_meta</code></strong> — the layout metadata of an enum <span class="loc">prophecy/syn_type.v:1037</span></p>
+<p class="item" id="def-enum_meta"><strong><code>enum_meta</code></strong> — the layout metadata of an enum <span class="loc">prophecy/syn_type.v:956</span></p>
 <pre><code>Definition enum_meta (EL : <a href="#def-enum_layout">enum_layout</a>) (ms : list <a href="#def-mty">mty</a>) (cs : list <a href="#def-cell_region">cell_region</a>)
     (pbs : list <a href="#def-pbytes">pbytes</a>) : <a href="#def-layout_meta">layout_meta</a> :=
   let EL' := <a href="#def-enum_lay">enum_lay</a> EL ms pbs in
@@ -4880,16 +4878,16 @@ nav ul { margin: 0.1em 0; }
 <p class="item" id="def-pcell_pair_layout"><strong><code>pcell_pair_layout</code></strong> — The struct of a cell and its permission, for contents of MiniRust type <code>m</code> <span class="loc">typing/pcell.v:610</span></p>
 <pre><code>Definition pcell_pair_layout (m: <a href="#def-mty">mty</a>) : <a href="#def-struct_layout">struct_layout</a> :=
   <a href="#def-struct_layout">SL</a> [0; <a href="#def-mty_size">mty_size</a> m]%nat (<a href="#def-mty_size">mty_size</a> m) (<a href="#def-mty_align">mty_align</a> m).</code></pre>
-<p class="item" id="def-plain_meta"><strong><code>plain_meta</code></strong> — A type without cells whose possible bytes are those of its MiniRust type <span class="loc">prophecy/syn_type.v:1010</span></p>
+<p class="item" id="def-plain_meta"><strong><code>plain_meta</code></strong> — A type without cells whose possible bytes are those of its MiniRust type <span class="loc">prophecy/syn_type.v:929</span></p>
 <pre><code>Definition plain_meta (m : <a href="#def-mty">mty</a>) : <a href="#def-layout_meta">layout_meta</a> := <a href="#def-layout_meta">LMSized</a> (<a href="#def-sized_meta">SM</a> m [] (<a href="#def-mty_pbytes">mty_pbytes</a> m)).</code></pre>
-<p class="item" id="def-plist_to_list"><strong><code>plist_to_list</code></strong> — the list of a list of values of the same type <span class="loc">prophecy/syn_type.v:611</span></p>
+<p class="item" id="def-plist_to_list"><strong><code>plist_to_list</code></strong> — the list of a list of values of the same type <span class="loc">prophecy/syn_type.v:574</span></p>
 <pre><code>Fixpoint plist_to_list {A: Type} {U: Type} {Xl} (xl: <a href="#def-plist">plist</a> (λ (_ : A), U) Xl) : list U :=
   match Xl, xl with [], _ =&gt; [] | _::_, x -:: xl' =&gt; x :: (plist_to_list xl') end.</code></pre>
 <p class="item" id="def-pm_len"><strong><code>pm_len</code></strong> — The length of a raw pointer: its metadata (<code>0</code> for a thin pointer) <span class="loc">typing/rptr.v:56</span></p>
 <pre><code>Definition pm_len (pm: <a href="#def-ptr_meta">ptr_meta</a>) : nat := if pm is <a href="#def-ptr_meta">PMLen</a> n then n else 0.</code></pre>
-<p class="item" id="def-proph"><strong><code>proph</code></strong> — prophetic values (functions of the prophecy assignment) <span class="loc">prophecy/syn_type.v:531</span></p>
+<p class="item" id="def-proph"><strong><code>proph</code></strong> — prophetic values (functions of the prophecy assignment) <span class="loc">prophecy/syn_type.v:494</span></p>
 <pre><code>Notation proph A := (<a href="#def-proph_asn">proph_asn</a> → A).</code></pre>
-<p class="item" id="def-proph_var"><strong><code>proph_var</code></strong> — a prophecy variable: its type and its identifier <span class="loc">prophecy/syn_type.v:522</span></p>
+<p class="item" id="def-proph_var"><strong><code>proph_var</code></strong> — a prophecy variable: its type and its identifier <span class="loc">prophecy/syn_type.v:485</span></p>
 <pre><code>Record proph_var := PrVar { pv_ty: <a href="#def-syn_typei">syn_typei</a>; pv_id: positive }.</code></pre>
 <p class="item" id="def-pset"><strong><code>pset</code></strong> — Replacing the entry <code>i</code> of a <code><a href="#def-plist">plist</a></code> <span class="loc">typing/union.v:257</span></p>
 <pre><code>Fixpoint pset {A} {F: A → Type} {Xl: list A} : <a href="#def-plist">plist</a> F Xl → ∀ i, F (Xl !!ₗ i) → <a href="#def-plist">plist</a> F Xl :=
@@ -4898,14 +4896,14 @@ nav ul { margin: 0.1em 0; }
   | X :: Xl' =&gt; λ xl, fin_S_inv (λ i, F ((X :: Xl') !!ₗ i) → <a href="#def-plist">plist</a> F (X :: Xl'))
       (λ x, x -:: ptl xl) (λ j x, phd xl -:: @pset A F Xl' (ptl xl) j x)
   end.</code></pre>
-<p class="item" id="def-ptr_value"><strong><code>ptr_value</code></strong> — the MiniRust pointer value of a location and a metadata <span class="loc">prophecy/syn_type.v:987</span></p>
+<p class="item" id="def-ptr_value"><strong><code>ptr_value</code></strong> — the MiniRust pointer value of a location and a metadata <span class="loc">prophecy/syn_type.v:906</span></p>
 <pre><code>Definition ptr_value (l : <a href="#def-thin_ptr">thin_ptr</a>) (pm : <a href="#def-ptr_meta">ptr_meta</a>) : <a href="#def-Value">Value</a> :=
   match pm with
   | <a href="#def-ptr_meta">PMThin</a> =&gt; <a href="#def-Value">VPtr</a> l
   | <a href="#def-ptr_meta">PMLen</a> n =&gt; <a href="#def-Value">VWPtr</a> l (<a href="#def-ptr_vmeta">VMLen</a> (Z.of_nat n))
   | <a href="#def-ptr_meta">PMVtable</a> <a href="#def-vtable">vtable</a> _ =&gt; <a href="#def-Value">VWPtr</a> l (<a href="#def-ptr_vmeta">VMVtable</a> <a href="#def-vtable">vtable</a>)
   end.</code></pre>
-<p class="item" id="def-resolve_keep"><strong><code>resolve_keep</code></strong> — Resolution that keeps the resolved ownership <code>ty_gho_res</code> (see the place type <code><a href="#def-lty">OfRes</a></code> of <code>typing/ltype.v</code>): as <code><a href="#def-resolve">resolve</a></code>, and in addition the resolved … <span class="loc">typing/type.v:2254</span></p>
+<p class="item" id="def-resolve_keep"><strong><code>resolve_keep</code></strong> — Resolution that keeps the resolved ownership <code>ty_gho_res</code> (see the place type <code><a href="#def-lty">OfRes</a></code> of <code>typing/ltype.v</code>): as <code><a href="#def-resolve">resolve</a></code>, and in addition the resolved … <span class="loc">typing/type.v:2247</span></p>
 <pre><code>Definition resolve_keep `{!<a href="#def-typeG">typeG</a> Σ} {𝔄} (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx</a>) (ty: <a href="#def-type">type</a> 𝔄)
     (Φ: ~~ 𝔄 → <a href="#def-proph_asn">proph_asn</a> → Prop) : Prop :=
   ∀G F x d g tid, Timeless G → ↑Nllft ∪ ↑prophN ∪ ↑uniqN ∪ ↑gmbN ⊆ F →
@@ -4915,7 +4913,7 @@ nav ul { margin: 0.1em 0; }
 <p class="item" id="def-struct_goffset"><strong><code>struct_goffset</code></strong> — The offset of field <code>j</code> (<code><a href="#def-struct_offset">struct_offset</a></code> for <code>u = false</code>) <span class="loc">typing/bytes_layout.v:808</span></p>
 <pre><code>Definition struct_goffset (L: <a href="#def-struct_layout">struct_layout</a>) (u: bool) (𝔄l: <a href="#def-syn_typel">syn_typel</a>) (pm: <a href="#def-ptr_meta">ptr_meta</a>) (j: nat) : nat :=
   if u then default 0%nat (<a href="#def-tstruct_goffsets">tstruct_goffsets</a> L 𝔄l pm !! j) else <a href="#def-struct_offset">struct_offset</a> L 𝔄l j.</code></pre>
-<p class="item" id="def-struct_meta"><strong><code>struct_meta</code></strong> — the layout metadata of a struct <span class="loc">prophecy/syn_type.v:1012</span></p>
+<p class="item" id="def-struct_meta"><strong><code>struct_meta</code></strong> — the layout metadata of a struct <span class="loc">prophecy/syn_type.v:931</span></p>
 <pre><code>Definition struct_meta (L : <a href="#def-struct_layout">struct_layout</a>) (ms : list <a href="#def-mty">mty</a>) (cs : list <a href="#def-cell_region">cell_region</a>)
     (pbs : list <a href="#def-pbytes">pbytes</a>) : <a href="#def-layout_meta">layout_meta</a> :=
   let L' := <a href="#def-struct_lay">struct_lay</a> L ms in
@@ -4927,13 +4925,13 @@ nav ul { margin: 0.1em 0; }
   | [], _, _ =&gt; e
   | _::_, b -:: bl', v -:: vl' =&gt; <a href="#def-subst-u27">subst'</a> b v (subst_plv bl' vl' e)
   end.</code></pre>
-<p class="item" id="def-syn_cfbytes"><strong><code>syn_cfbytes</code></strong> — The canonical fancy bytes of a value (<code><a href="#def-fv_fbytes">fv_fbytes</a></code> of its fancy value): the bytes that a typed store writes, with the canonical labels of its cells <span class="loc">prophecy/syn_type.v:3889</span></p>
+<p class="item" id="def-syn_cfbytes"><strong><code>syn_cfbytes</code></strong> — The canonical fancy bytes of a value (<code><a href="#def-fv_fbytes">fv_fbytes</a></code> of its fancy value): the bytes that a typed store writes, with the canonical labels of its cells <span class="loc">prophecy/syn_type.v:3694</span></p>
 <pre><code>Definition syn_cfbytes {𝔄} (x: ~~𝔄) : list <a href="#def-fbyte">fbyte</a> :=
   match <a href="#def-syn_fval">syn_fval</a> x with
   | Some fv =&gt; <a href="#def-fv_fbytes">fv_fbytes</a> (<a href="#def-syn_mty">syn_mty</a> 𝔄) fv
   | None =&gt; replicate (<a href="#def-syn_bsize">syn_bsize</a> 𝔄) (inr <a href="#def-AbstractByte">Uninit</a>)
   end.</code></pre>
-<p class="item" id="def-syn_nocell"><strong><code>syn_nocell</code></strong> — The syntactic types whose values embed no cells (<code><a href="#def-syn_type">pcellₛ</a></code>): those with no <code><a href="#def-syn_type">pcellₛ</a></code> in a product or sum component <span class="loc">prophecy/syn_type.v:1375</span></p>
+<p class="item" id="def-syn_nocell"><strong><code>syn_nocell</code></strong> — The syntactic types whose values embed no cells (<code><a href="#def-syn_type">pcellₛ</a></code>): those with no <code><a href="#def-syn_type">pcellₛ</a></code> in a product or sum component <span class="loc">prophecy/syn_type.v:1294</span></p>
 <pre><code>Fixpoint syn_nocell (𝔄: <a href="#def-syn_type">syn_type</a>) : bool :=
   match 𝔄 with
   | <a href="#def-syn_type">pcellₛ</a> _ | <a href="#def-syn_type">sliceₛ</a> _ | <a href="#def-syn_type">dynₛ</a> _ =&gt; false
@@ -4955,10 +4953,10 @@ nav ul { margin: 0.1em 0; }
 <pre><code>Definition thread_id := <a href="#def-na_inv_pool_name">na_inv_pool_name</a>.</code></pre>
 <p class="item" id="def-ty_vsize"><strong><code>ty_vsize</code></strong> — the size of a value of a type (that of its MiniRust type at the value) <span class="loc">typing/type.v:961</span></p>
 <pre><code>Definition ty_vsize `{!<a href="#def-typeG">typeG</a> Σ} {𝔄} (ty: <a href="#def-type">type</a> 𝔄) (x: ~~𝔄) : nat := <a href="#def-mty_size">mty_size</a> (<a href="#def-ty_vmty">ty_vmty</a> ty x).</code></pre>
-<p class="item" id="def-tyl_E"><strong><code>tyl_E</code></strong> — the external lifetime contexts of the types of a list <span class="loc">typing/type.v:1354</span></p>
+<p class="item" id="def-tyl_E"><strong><code>tyl_E</code></strong> — the external lifetime contexts of the types of a list <span class="loc">typing/type.v:1347</span></p>
 <pre><code>Definition tyl_E `{!<a href="#def-typeG">typeG</a> Σ} {𝔄l} (tyl: <a href="#def-typel">typel</a> 𝔄l) : <a href="#def-elctx">elctx</a> :=
   concat ((λ _, ty_E) +c&lt;$&gt; tyl).</code></pre>
-<p class="item" id="def-tyl_outlives_E"><strong><code>tyl_outlives_E</code></strong> — the types of a list outlive <code>κ</code> <span class="loc">typing/type.v:1356</span></p>
+<p class="item" id="def-tyl_outlives_E"><strong><code>tyl_outlives_E</code></strong> — the types of a list outlive <code>κ</code> <span class="loc">typing/type.v:1349</span></p>
 <pre><code>Definition tyl_outlives_E `{!<a href="#def-typeG">typeG</a> Σ} {𝔄l} (tyl: <a href="#def-typel">typel</a> 𝔄l) (κ: <a href="#def-lft">lft</a>) : <a href="#def-elctx">elctx</a> :=
   concat ((λ _ ty, <a href="#def-ty_outlives_E">ty_outlives_E</a> ty κ) +c&lt;$&gt; tyl).</code></pre>
 <p class="item" id="def-typel_idx"><strong><code>typel_idx</code></strong> — The index of a list of types <span class="loc">typing/struct.v:381</span></p>
@@ -4974,10 +4972,10 @@ nav ul { margin: 0.1em 0; }
 <pre><code>Program Definition unil_ty (UL: <a href="#def-union_layout">union_layout</a>) : <a href="#def-type">type</a> (<a href="#def-syn_type">unionₛ</a> UL []) := …</code></pre>
 <p class="item" id="def-uninit-u209b"><strong><code>uninitₛ</code></strong> — Uninitialized memory of a layout metadata (<code><a href="#def-syn_type">uninit_lmₛ</a> lm</code>, <code>lm : <a href="#def-wf_ulm">wf_ulm</a></code>, see <code><a href="#def-uninit_meta">uninit_meta</a></code> in <code>lang/minirust.v</code>); <code>uninitₛ n a</code> is <code>n</code> bytes aligned to <code>a</code> <span class="loc">prophecy/syn_type.v:65</span></p>
 <pre><code>Notation uninitₛ n a := (<a href="#def-syn_type">uninit_lmₛ</a> (<a href="#def-ulm_sz">ulm_sz</a> n a)).</code></pre>
-<p class="item" id="def-union_chs"><strong><code>union_chs</code></strong> — the chunks of a union of a given layout and field types <span class="loc">prophecy/syn_type.v:1398</span></p>
+<p class="item" id="def-union_chs"><strong><code>union_chs</code></strong> — the chunks of a union of a given layout and field types <span class="loc">prophecy/syn_type.v:1317</span></p>
 <pre><code>Definition union_chs (UL: <a href="#def-union_layout">union_layout</a>) (𝔄l: list <a href="#def-syn_type">syn_type</a>) : list (nat * nat) :=
   (<a href="#def-union_lay">union_lay</a> UL (<a href="#def-syn_mty">syn_mty</a> &lt;$&gt; 𝔄l)).(<a href="#def-union_layout">ul_chunks</a>).</code></pre>
-<p class="item" id="def-union_fchunks"><strong><code>union_fchunks</code></strong> — The chunks of a union are part of its prophetic value (<code>design_docs/unions.md</code>, §5.5); <code><a href="#def-fchunks">fchunks</a></code> is in <code>lang/fvalue.v</code> <span class="loc">prophecy/syn_type.v:1403</span></p>
+<p class="item" id="def-union_fchunks"><strong><code>union_fchunks</code></strong> — The chunks of a union are part of its prophetic value (<code>design_docs/unions.md</code>, §5.5); <code><a href="#def-fchunks">fchunks</a></code> is in <code>lang/fvalue.v</code> <span class="loc">prophecy/syn_type.v:1322</span></p>
 <pre><code>Definition union_fchunks (UL: <a href="#def-union_layout">union_layout</a>) (𝔄l: list <a href="#def-syn_type">syn_type</a>) (fbs: list <a href="#def-fbyte">fbyte</a>)
     : list (list <a href="#def-fbyte">fbyte</a>) := <a href="#def-fchunks">fchunks</a> (<a href="#def-union_chs">union_chs</a> UL 𝔄l) fbs.</code></pre>
 <p class="item" id="def-union_merge_at"><strong><code>union_merge_at</code></strong> — The chunks <code>rc</code> of a union with the bytes at <code>o, o + length fb) replaced by [fb</code> (<code>design_docs/union-cells-and-byte-prophecies.md</code>, §6.3) <span class="loc">typing/bytes_layout.v:1447</span></p>
@@ -4986,18 +4984,18 @@ nav ul { margin: 0.1em 0; }
   zip_with (λ ch c, imap (λ j b,
       if decide (o ≤ ch.1 + j &lt; o + length fb)%nat then default b (fb !! (ch.1 + j - o)%nat)
       else b) c) chs rc.</code></pre>
-<p class="item" id="def-union_size"><strong><code>union_size</code></strong> — The size of the effective layout <span class="loc">prophecy/syn_type.v:3392</span></p>
+<p class="item" id="def-union_size"><strong><code>union_size</code></strong> — The size of the effective layout <span class="loc">prophecy/syn_type.v:3197</span></p>
 <pre><code>Definition union_size (UL: <a href="#def-union_layout">union_layout</a>) (𝔄l: <a href="#def-syn_typel">syn_typel</a>) : nat :=
   (<a href="#def-union_lay">union_lay</a> UL (<a href="#def-syn_mty">syn_mty</a> &lt;$&gt; 𝔄l)).(<a href="#def-union_layout">ul_size</a>).</code></pre>
 <p class="item" id="def-uniq_bor_fbytes"><strong><code>uniq_bor_fbytes</code></strong> — The final fancy bytes of the referent of a unique borrow: the byte component of its prophecy variable (<code>design_docs/byte-prophecies.md</code>) <span class="loc">typing/uniq_util.v:183</span></p>
 <pre><code>Definition uniq_bor_fbytes {𝔄} (m: ~~ (<a href="#def-syn_type">uniq_borₛ</a> 𝔄)) (π : <a href="#def-proph_asn">proph_asn</a>) : list <a href="#def-fbyte">fbyte</a> :=
     (π (<a href="#def-uniq_prvar">uniq_prvar</a> (<a href="#def-uniq_bor_current">uniq_bor_current</a> m) (<a href="#def-uniq_bor_-u3bei">uniq_bor_ξi</a> m))).2.1.</code></pre>
-<p class="item" id="def-uniq_prvar"><strong><code>uniq_prvar</code></strong> — the prophecy variable of a unique borrow <span class="loc">prophecy/syn_type.v:726</span></p>
+<p class="item" id="def-uniq_prvar"><strong><code>uniq_prvar</code></strong> — the prophecy variable of a unique borrow <span class="loc">prophecy/syn_type.v:689</span></p>
 <pre><code>Definition uniq_prvar {𝔄} (x₀: ~~𝔄) (ξi: positive) : <a href="#def-proph_var">proph_var</a> :=
   <a href="#def-proph_var">PrVar</a> (<a href="#def-uniq_cell_tyi">uniq_cell_tyi</a> x₀) ξi.</code></pre>
 <p class="item" id="def-val_own"><strong><code>val_own</code></strong> — the ownership of a value at a type (its validity and the ownership of its value) <span class="loc">typing/value_ctx.v:37</span></p>
 <pre><code>Definition val_own {𝔄} (ty: <a href="#def-type">type</a> 𝔄) (x: ~~𝔄) (tid: <a href="#amb-thread_id">thread_id</a>) (v: <a href="#def-val">val</a>) : iProp Σ := …</code></pre>
-<p class="item" id="def-zst_mty"><strong><code>zst_mty</code></strong> — the MiniRust type of zero-sized values <span class="loc">prophecy/syn_type.v:859</span></p>
+<p class="item" id="def-zst_mty"><strong><code>zst_mty</code></strong> — the MiniRust type of zero-sized values <span class="loc">prophecy/syn_type.v:778</span></p>
 <pre><code>Definition zst_mty : <a href="#def-mty">mty</a> := <a href="#def-mty">MTuple</a> [] 0 1.</code></pre>
 <p class="item" id="def-fields_cons_ty"><strong><code>fields_cons_ty</code></strong> — the type of a list of fields with a first field <span class="loc">typing/struct.v:61</span></p>
 <pre><code>Program Definition fields_cons_ty {𝔄 𝔄l} (ty: <a href="#def-type">type</a> 𝔄) (ty': <a href="#def-type">type</a> (Π! 𝔄l))
@@ -5013,9 +5011,9 @@ nav ul { margin: 0.1em 0; }
 <p class="item" id="def-struct_offset"><strong><code>struct_offset</code></strong> — The offset of field <code>j</code> <span class="loc">typing/bytes_layout.v:703</span></p>
 <pre><code>Definition struct_offset (L: <a href="#def-struct_layout">struct_layout</a>) (𝔄l: <a href="#def-syn_typel">syn_typel</a>) (j: nat) : nat :=
   default 0%nat (<a href="#def-struct_offsets">struct_offsets</a> L 𝔄l !! j).</code></pre>
-<p class="item" id="def-syn_typei"><strong><code>syn_typei</code></strong> — the inhabited syntactic types <span class="loc">prophecy/syn_type.v:515</span></p>
+<p class="item" id="def-syn_typei"><strong><code>syn_typei</code></strong> — the inhabited syntactic types <span class="loc">prophecy/syn_type.v:478</span></p>
 <pre><code>Definition syn_typei: Type := {𝔄 | <a href="#def-inh_syn_type">inh_syn_type</a> 𝔄}.</code></pre>
-<p class="item" id="def-tuple_cells"><strong><code>tuple_cells</code></strong> — The regions of the fields of a tuple type, at their offsets <span class="loc">prophecy/syn_type.v:888</span></p>
+<p class="item" id="def-tuple_cells"><strong><code>tuple_cells</code></strong> — The regions of the fields of a tuple type, at their offsets <span class="loc">prophecy/syn_type.v:807</span></p>
 <pre><code>Definition tuple_cells (m : <a href="#def-mty">mty</a>) (rs : list <a href="#def-cell_region">cell_region</a>) : <a href="#def-cell_region">cell_region</a> :=
   match m with
   | <a href="#def-mty">MTuple</a> fs _ _ =&gt; concat (zip_with (λ f r, <a href="#def-cells_shift">cells_shift</a> f.1 r) fs rs)
@@ -5024,26 +5022,26 @@ nav ul { margin: 0.1em 0; }
 <p class="item" id="def-ty_vmty"><strong><code>ty_vmty</code></strong> — The value-dependent MiniRust type of a value (<code><a href="#def-syn_vmty">syn_vmty</a></code>): the type's, for a sized type; the array of its elements, for a slice (see … <span class="loc">typing/type.v:959</span></p>
 <pre><code>Definition ty_vmty `{!<a href="#def-typeG">typeG</a> Σ} {𝔄} (ty: <a href="#def-type">type</a> 𝔄) (x: ~~𝔄) : <a href="#def-mty">mty</a> :=
   <a href="#def-lm_vmty">lm_vmty</a> ty.(<a href="#def-ty_meta">ty_meta</a>) (<a href="#def-syn_pmeta">syn_pmeta</a> x).</code></pre>
-<p class="item" id="def-uniq_cell_tyi"><strong><code>uniq_cell_tyi</code></strong> — The type of the prophecy variable of a unique borrow of current value <code>x₀</code> <span class="loc">prophecy/syn_type.v:724</span></p>
+<p class="item" id="def-uniq_cell_tyi"><strong><code>uniq_cell_tyi</code></strong> — The type of the prophecy variable of a unique borrow of current value <code>x₀</code> <span class="loc">prophecy/syn_type.v:687</span></p>
 <pre><code>Definition uniq_cell_tyi {𝔄} (x₀: ~~𝔄) : <a href="#def-syn_typei">syn_typei</a> :=
   <a href="#def-uniq_cell-u209b">uniq_cellₛ</a> 𝔄 ↾ to_inh_syn_type (<a href="#def-uniq_cell_dflt">uniq_cell_dflt</a> (@<a href="#def-v-u3c0">vπ</a> 𝔄 x₀ inhabitant)).</code></pre>
-<p class="item" id="def-proph_ghost_tyi"><strong><code>proph_ghost_tyi</code></strong> — the type of the prophecy variable of a value of <code><a href="#def-syn_type">proph_ghostₛ</a> 𝔄</code>: <code><a href="#def-syn_type">ghostₛ</a> 𝔄</code>, inhabited by the witness <code>x₀</code> <span class="loc">prophecy/syn_type.v:553</span></p>
+<p class="item" id="def-proph_ghost_tyi"><strong><code>proph_ghost_tyi</code></strong> — the type of the prophecy variable of a value of <code><a href="#def-syn_type">proph_ghostₛ</a> 𝔄</code>: <code><a href="#def-syn_type">ghostₛ</a> 𝔄</code>, inhabited by the witness <code>x₀</code> <span class="loc">prophecy/syn_type.v:516</span></p>
 <pre><code>Definition proph_ghost_tyi {𝔄} (x₀: ~~𝔄) : <a href="#def-syn_typei">syn_typei</a> :=
   <a href="#def-syn_type">ghostₛ</a> 𝔄 ↾ to_inh_syn_type (𝔄:=<a href="#def-syn_type">ghostₛ</a> 𝔄) x₀.</code></pre>
-<p class="item" id="def-proph_ghost_prvar"><strong><code>proph_ghost_prvar</code></strong> — the prophecy variable of a value <code>(x₀, ξi)</code> of <code><a href="#def-syn_type">proph_ghostₛ</a> 𝔄</code> <span class="loc">prophecy/syn_type.v:555</span></p>
+<p class="item" id="def-proph_ghost_prvar"><strong><code>proph_ghost_prvar</code></strong> — the prophecy variable of a value <code>(x₀, ξi)</code> of <code><a href="#def-syn_type">proph_ghostₛ</a> 𝔄</code> <span class="loc">prophecy/syn_type.v:518</span></p>
 <pre><code>Definition proph_ghost_prvar {𝔄} (x₀: ~~𝔄) (ξi: positive) : <a href="#def-proph_var">proph_var</a> :=
   <a href="#def-proph_var">PrVar</a> (<a href="#def-proph_ghost_tyi">proph_ghost_tyi</a> x₀) ξi.</code></pre>
 <p class="item" id="def-uniq_ctx"><strong><code>uniq_ctx</code></strong> — the invariant of the unique borrows <span class="loc">typing/uniq_cmra.v:48</span></p>
 <pre><code>Definition uniq_ctx: iProp Σ := …</code></pre>
 <p class="item" id="def-val_cells"><strong><code>val_cells</code></strong> — The cells of a MiniRust value <code>w</code> in transit (<code>gtransit</code>, <code>typing/gmb_cells.v</code>): a typed <code><a href="#def-expr">Load</a></code> of the contents of the fancy value <code>fv</code> moves the cells out … <span class="loc">typing/value_ctx.v:35</span></p>
 <pre><code>Definition val_cells (m: <a href="#def-mty">mty</a>) (fv: <a href="#def-FValue">FValue</a>) (w: <a href="#def-Value">Value</a>) : iProp Σ := …</code></pre>
-<p class="item" id="def-variant_cells"><strong><code>variant_cells</code></strong> — The regions of the payloads of an enum type, at their offsets <span class="loc">prophecy/syn_type.v:894</span></p>
+<p class="item" id="def-variant_cells"><strong><code>variant_cells</code></strong> — The regions of the payloads of an enum type, at their offsets <span class="loc">prophecy/syn_type.v:813</span></p>
 <pre><code>Definition variant_cells (m : <a href="#def-mty">mty</a>) (rs : list <a href="#def-cell_region">cell_region</a>) : <a href="#def-cell_region">cell_region</a> :=
   match m with
   | <a href="#def-mty">MEnum</a> vars _ _ _ =&gt; concat (zip_with (λ v r, <a href="#def-cells_shift">cells_shift</a> v.1.2 r) vars rs)
   | _ =&gt; []
   end.</code></pre>
-<p class="item" id="def-inh_syn_type-u27"><strong><code>inh_syn_type'</code></strong> — the inhabitedness of a syntactic type, decided (the auxiliary function of <code><a href="#def-inh_syn_type">inh_syn_type</a></code>) <span class="loc">prophecy/syn_type.v:323</span></p>
+<p class="item" id="def-inh_syn_type-u27"><strong><code>inh_syn_type'</code></strong> — the inhabitedness of a syntactic type, decided (the auxiliary function of <code><a href="#def-inh_syn_type">inh_syn_type</a></code>) <span class="loc">prophecy/syn_type.v:286</span></p>
 <pre><code>Fixpoint inh_syn_type' 𝔄 : bool :=
   match 𝔄 with
   | <a href="#def-syn_type">vecₛ</a> 𝔄₀ n =&gt; bool_decide (n = 0%nat) || inh_syn_type' 𝔄₀
@@ -5058,7 +5056,7 @@ nav ul { margin: 0.1em 0; }
     =&gt; inh_syn_type' 𝔄₀
   | _ =&gt; true
   end.</code></pre>
-<p class="item" id="def-inh_syn_type"><strong><code>inh_syn_type</code></strong> — the syntactic type is inhabited <span class="loc">prophecy/syn_type.v:338</span></p>
+<p class="item" id="def-inh_syn_type"><strong><code>inh_syn_type</code></strong> — the syntactic type is inhabited <span class="loc">prophecy/syn_type.v:301</span></p>
 <pre><code>Fixpoint inh_syn_type 𝔄 : bool :=
   match 𝔄 with
   | <a href="#def-syn_type">vecₛ</a> 𝔄₀ n =&gt; bool_decide (n = 0%nat) || inh_syn_type 𝔄₀
@@ -5072,9 +5070,9 @@ nav ul { margin: 0.1em 0; }
   | <a href="#def-syn_type">proph_ghostₛ</a> 𝔄₀ =&gt; <a href="#def-inh_syn_type-u27">inh_syn_type'</a> 𝔄₀
   | _ =&gt; true
   end.</code></pre>
-<p class="item" id="def-uniq_cell_dflt"><strong><code>uniq_cell_dflt</code></strong> — the default value of the type of the prophecy variable of a unique borrow <span class="loc">prophecy/syn_type.v:548</span></p>
+<p class="item" id="def-uniq_cell_dflt"><strong><code>uniq_cell_dflt</code></strong> — the default value of the type of the prophecy variable of a unique borrow <span class="loc">prophecy/syn_type.v:511</span></p>
 <pre><code>Definition uniq_cell_dflt {𝔄} (v: 𝔄) : <a href="#def-uniq_cell-u209b">uniq_cellₛ</a> 𝔄 := (v, ([], (1%positive, (1%positive, 1%positive)))).</code></pre>
-<p class="item" id="def-uniq_cell-u209b"><strong><code>uniq_cellₛ</code></strong> — The prophecy variable backing a unique borrow <span class="loc">prophecy/syn_type.v:547</span></p>
+<p class="item" id="def-uniq_cell-u209b"><strong><code>uniq_cellₛ</code></strong> — The prophecy variable backing a unique borrow <span class="loc">prophecy/syn_type.v:510</span></p>
 <pre><code>Definition uniq_cellₛ (𝔄: <a href="#def-syn_type">syn_type</a>) : <a href="#def-syn_type">syn_type</a> := (𝔄 * (<a href="#def-syn_type">fbytesₛ</a> * (<a href="#def-syn_type">positiveₛ</a> * (<a href="#def-syn_type">positiveₛ</a> * <a href="#def-syn_type">positiveₛ</a>))))%ST.</code></pre>
 <p class="item" id="def-HForall2_1"><strong><code>HForall2_1</code></strong> — a relation holds between the elements at the same positions of two heterogeneous lists <span class="loc">util/fancy_lists.v:564</span></p>
 <pre><code>Inductive HForall2_1 {H: A → A → Type} (Φ: ∀X Y, F X → G Y → H X Y → Prop)
@@ -5094,7 +5092,7 @@ nav ul { margin: 0.1em 0; }
   { #[global] iso_semi_iso_l :: <a href="#def-SemiIso">SemiIso</a> f g; #[global] iso_semi_iso_r :: <a href="#def-SemiIso">SemiIso</a> g f }.</code></pre>
 <p class="item" id="def-SemiIso"><strong><code>SemiIso</code></strong> — <code>g</code> is a left inverse of <code>f</code> <span class="loc">util/basic.v:10</span></p>
 <pre><code>Class SemiIso {A B} (f: A → B) (g: B → A) := semi_iso: g ∘ f = id.</code></pre>
-<p class="item" id="def-TypeLftMorphism"><strong><code>TypeLftMorphism</code></strong> — a type morphism with lifetimes and outlives-conditions computed from those of its argument <span class="loc">typing/type.v:1813</span></p>
+<p class="item" id="def-TypeLftMorphism"><strong><code>TypeLftMorphism</code></strong> — a type morphism with lifetimes and outlives-conditions computed from those of its argument <span class="loc">typing/type.v:1806</span></p>
 <pre><code>Inductive TypeLftMorphism `{!<a href="#def-typeG">typeG</a> Σ} {𝔄 𝔅} (T: <a href="#def-type">type</a> 𝔄 → <a href="#def-type">type</a> 𝔅) : Prop :=
 | type_lft_morphism_add α βs E :
     (∀ty, ⊢ <a href="#def-ty_lft">ty_lft</a> (T ty) ≡ₗ α ⊓ <a href="#def-ty_lft">ty_lft</a> ty) →
@@ -5105,7 +5103,7 @@ nav ul { margin: 0.1em 0; }
     (∀ty, ⊢ <a href="#def-ty_lft">ty_lft</a> (T ty) ≡ₗ α) →
     (∀ty, <a href="#def-elctx_interp">elctx_interp</a> (T ty).(ty_E) ⊣⊢ <a href="#def-elctx_interp">elctx_interp</a> E) →
     TypeLftMorphism T.</code></pre>
-<p class="item" id="def-fb_plain"><strong><code>fb_plain</code></strong> — the plain byte of a fancy byte, if it is not a byte-cell <span class="loc">prophecy/syn_type.v:1131</span></p>
+<p class="item" id="def-fb_plain"><strong><code>fb_plain</code></strong> — the plain byte of a fancy byte, if it is not a byte-cell <span class="loc">prophecy/syn_type.v:1050</span></p>
 <pre><code>Definition fb_plain (fb : <a href="#def-fbyte">fbyte</a>) : option <a href="#def-AbstractByte">AbstractByte</a> :=
   match fb with inl _ =&gt; None | inr b =&gt; Some b end.</code></pre>
 <p class="item" id="def-fbs_decode"><strong><code>fbs_decode</code></strong> — the fancy bytes are plain and decode to the value at the MiniRust type <span class="loc">prophecy/pbrel.v:122</span></p>
@@ -5176,14 +5174,14 @@ nav ul { margin: 0.1em 0; }
 <p class="item" id="def-rest_plain"><strong><code>rest_plain</code></strong> — the bytes outside the payload of an enum (and outside the fields) are plain <span class="loc">prophecy/pbrel.v:50</span></p>
 <pre><code>Definition rest_plain (o n: nat) (fbs: list <a href="#def-fbyte">fbyte</a>) : Prop :=
   ∀ i fb, fbs !! i = Some fb → ¬ (o ≤ i &lt; o + n)%nat → <a href="#def-is_plain">is_plain</a> fb.</code></pre>
-<p class="item" id="def-struct_cons-u209b"><strong><code>struct_consₛ</code></strong> — the map of a struct with a first field, from the maps of the field and of the rest <span class="loc">prophecy/syn_type.v:2573</span></p>
+<p class="item" id="def-struct_cons-u209b"><strong><code>struct_consₛ</code></strong> — the map of a struct with a first field, from the maps of the field and of the rest <span class="loc">prophecy/syn_type.v:2378</span></p>
 <pre><code>Program Definition struct_consₛ {𝔄 𝔄l 𝔅 𝔅l} (L: <a href="#def-struct_layout">struct_layout</a>) (f: 𝔄 →ₛ 𝔅)
     (fl: <a href="#def-struct-u209b">structₛ</a> L 𝔄l →ₛ <a href="#def-struct-u209b">structₛ</a> L 𝔅l) : (<a href="#def-struct-u209b">structₛ</a> L (𝔄 :: 𝔄l) →ₛ <a href="#def-struct-u209b">structₛ</a> L (𝔅 :: 𝔅l)) := …</code></pre>
-<p class="item" id="def-struct_relay-u209b"><strong><code>struct_relayₛ</code></strong> — a struct seen at another layout parameter <span class="loc">prophecy/syn_type.v:2596</span></p>
+<p class="item" id="def-struct_relay-u209b"><strong><code>struct_relayₛ</code></strong> — a struct seen at another layout parameter <span class="loc">prophecy/syn_type.v:2401</span></p>
 <pre><code>Program Definition struct_relayₛ {𝔄l} (L L': <a href="#def-struct_layout">struct_layout</a>) : <a href="#def-struct-u209b">structₛ</a> L 𝔄l →ₛ <a href="#def-struct-u209b">structₛ</a> L' 𝔄l := …</code></pre>
-<p class="item" id="def-syn_bincl"><strong><code>syn_bincl</code></strong> — the map preserves fancy byte representations <span class="loc">prophecy/syn_type.v:3150</span></p>
+<p class="item" id="def-syn_bincl"><strong><code>syn_bincl</code></strong> — the map preserves fancy byte representations <span class="loc">prophecy/syn_type.v:2955</span></p>
 <pre><code>Definition syn_bincl {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : Prop := …</code></pre>
-<p class="item" id="def-syn_bytes_pres"><strong><code>syn_bytes_pres</code></strong> — the map preserves plain byte representations <span class="loc">prophecy/syn_type.v:3208</span></p>
+<p class="item" id="def-syn_bytes_pres"><strong><code>syn_bytes_pres</code></strong> — the map preserves plain byte representations <span class="loc">prophecy/syn_type.v:3013</span></p>
 <pre><code>Definition syn_bytes_pres {𝔄 𝔅} (f: 𝔄 →ₛ 𝔅) : Prop := …</code></pre>
 <p class="item" id="def-ucfields"><strong><code>ucfields</code></strong> — the fields of the valid entries of a union whose types may have cells <span class="loc">prophecy/pbrel.v:91</span></p>
 <pre><code>Fixpoint ucfields {F : <a href="#def-syn_type">syn_type</a> → Type} (𝔄l : <a href="#def-syn_typel">syn_typel</a>) (os : list nat)
@@ -5202,13 +5200,13 @@ nav ul { margin: 0.1em 0; }
   | <a href="#def-layout_meta">LMTail</a> _ hms tm =&gt; <a href="#def-Value">VTuple</a> (replicate (length hms) (<a href="#def-Value">VTuple</a> []) ++ [ulm_val tm pm])
   | <a href="#def-layout_meta">LMDyn</a> _ =&gt; <a href="#def-Value">VTuple</a> []
   end.</code></pre>
-<p class="item" id="def-union_fval"><strong><code>union_fval</code></strong> — the fancy value of a union from its chunks <span class="loc">prophecy/syn_type.v:1200</span></p>
+<p class="item" id="def-union_fval"><strong><code>union_fval</code></strong> — the fancy value of a union from its chunks <span class="loc">prophecy/syn_type.v:1119</span></p>
 <pre><code>Definition union_fval (UL : <a href="#def-union_layout">union_layout</a>) (ms : list <a href="#def-mty">mty</a>) (cs : list (list <a href="#def-fbyte">fbyte</a>))
     (ovs : list (option (option <a href="#def-FValue">FValue</a>))) : option <a href="#def-FValue">FValue</a> := …</code></pre>
-<p class="item" id="def-union_offsets"><strong><code>union_offsets</code></strong> — the offsets of the fields of the effective layout of a union <span class="loc">prophecy/syn_type.v:1396</span></p>
+<p class="item" id="def-union_offsets"><strong><code>union_offsets</code></strong> — the offsets of the fields of the effective layout of a union <span class="loc">prophecy/syn_type.v:1315</span></p>
 <pre><code>Definition union_offsets (UL: <a href="#def-union_layout">union_layout</a>) (𝔄l: list <a href="#def-syn_type">syn_type</a>) : list nat :=
   (<a href="#def-union_lay">union_lay</a> UL (<a href="#def-syn_mty">syn_mty</a> &lt;$&gt; 𝔄l)).(<a href="#def-union_layout">ul_offsets</a>).</code></pre>
-<p class="item" id="def--u3bel"><strong><code>ξl</code></strong> — the prophecy variables of a value <span class="loc">prophecy/syn_type.v:656</span></p>
+<p class="item" id="def--u3bel"><strong><code>ξl</code></strong> — the prophecy variables of a value <span class="loc">prophecy/syn_type.v:619</span></p>
 <pre><code>Fixpoint ξl {𝔄} : ~~𝔄 → list <a href="#def-proph_var">proph_var</a> :=
   match 𝔄 return ~~𝔄 → list <a href="#def-proph_var">proph_var</a> with
   | <a href="#def-syn_type">intₛ</a> _ =&gt; λ x , []
@@ -5302,7 +5300,7 @@ nav ul { margin: 0.1em 0; }
     end.</code></pre>
 <p class="item" id="def-ty_lft"><strong><code>ty_lft</code></strong> — the lifetime of a type: the intersection of its lifetimes <span class="loc">typing/type.v:883</span></p>
 <pre><code>Notation ty_lft ty := (<a href="#def-lft_intersect_list">lft_intersect_list</a> ty.(ty_lfts)).</code></pre>
-<p class="item" id="def-ty_outlives_E"><strong><code>ty_outlives_E</code></strong> — the external lifetime context that a type outlives <code>κ</code> <span class="loc">typing/type.v:1314</span></p>
+<p class="item" id="def-ty_outlives_E"><strong><code>ty_outlives_E</code></strong> — the external lifetime context that a type outlives <code>κ</code> <span class="loc">typing/type.v:1307</span></p>
 <pre><code>Definition ty_outlives_E `{!<a href="#def-typeG">typeG</a> Σ} {𝔄} (ty: <a href="#def-type">type</a> 𝔄) (κ: <a href="#def-lft">lft</a>) : <a href="#def-elctx">elctx</a> :=
   (λ α, κ ⊑ₑ α) &lt;$&gt; ty.(ty_lfts).</code></pre>
 <h4 id="type-contexts-continuation-contexts-specifications">Type contexts, continuation contexts, specifications</h4>
@@ -5349,7 +5347,7 @@ nav ul { margin: 0.1em 0; }
   (λ s, k ◁cont{s.(<a href="#def-csig">cs_L</a>), s.(<a href="#def-csig">cs_I</a>), s.(<a href="#def-csig">cs_T</a>)} s.(<a href="#def-csig">cs_tr</a>)) &lt;$&gt; S.</code></pre>
 <p class="item" id="def-Mask"><strong><code>Mask</code></strong> — masks of invariant namespaces <span class="loc">prophecy/syn_type.v:9</span></p>
 <pre><code>Definition Mask := coPset.</code></pre>
-<p class="item" id="def-proph_asn"><strong><code>proph_asn</code></strong> — prophecy assignments: a value for each prophecy variable <span class="loc">prophecy/syn_type.v:530</span></p>
+<p class="item" id="def-proph_asn"><strong><code>proph_asn</code></strong> — prophecy assignments: a value for each prophecy variable <span class="loc">prophecy/syn_type.v:493</span></p>
 <pre><code>Definition proph_asn := ∀ξ: <a href="#def-proph_var">proph_var</a>, ξ.(<a href="#def-proph_var">pv_ty</a>).</code></pre>
 <p class="item" id="def-pred-u27"><strong><code>pred'</code></strong> — predicates over a value, a mask and a prophecy assignment <span class="loc">typing/type_context.v:21</span></p>
 <pre><code>Notation pred' A := (A → <a href="#def-Mask">Mask</a> → <a href="#def-proph_asn">proph_asn</a> → Prop) (only parsing).</code></pre>
@@ -5401,43 +5399,6 @@ nav ul { margin: 0.1em 0; }
 .</code></pre>
 <p class="item" id="def-syn_typel"><strong><code>syn_typel</code></strong> — lists of syntactic types <span class="loc">prophecy/syn_type.v:114</span></p>
 <pre><code>Notation syn_typel := (list <a href="#def-syn_type">syn_type</a>).</code></pre>
-<p class="item" id="def-abstracted_syn_type"><strong><code>abstracted_syn_type</code></strong> — the abstract (prophetic) values of a syntactic type <span class="loc">prophecy/syn_type.v:236</span></p>
-<pre><code>Fixpoint abstracted_syn_type (𝔄: <a href="#def-syn_type">syn_type</a>) : Type :=
-  match 𝔄 with
-  | <a href="#def-syn_type">intₛ</a> _ =&gt; Z | <a href="#def-syn_type">boolₛ</a> =&gt; bool | <a href="#def-syn_type">unitₛ</a> =&gt; () | <a href="#def-syn_type">Propₛ</a> =&gt; Prop | <a href="#def-syn_type">positiveₛ</a> =&gt; positive
-  | <a href="#def-syn_type">optionₛ</a> 𝔄₀ =&gt; option (abstracted_syn_type 𝔄₀) | <a href="#def-syn_type">listₛ</a> 𝔄₀ =&gt; list (abstracted_syn_type 𝔄₀)
-  | <a href="#def-syn_type">vecₛ</a> 𝔄₀ n =&gt; vec (abstracted_syn_type 𝔄₀) n
-  | <a href="#def-syn_type">prodₛ</a> 𝔄₀ 𝔄₁ =&gt; abstracted_syn_type 𝔄₀ * abstracted_syn_type 𝔄₁
-  | <a href="#def-syn_type">sumₛ</a> 𝔄₀ 𝔄₁ =&gt; abstracted_syn_type 𝔄₀ + abstracted_syn_type 𝔄₁
-  | <a href="#def-syn_type">xprodₛ</a> 𝔄l =&gt; <a href="#def-plist">plist</a> abstracted_syn_type 𝔄l
-  | <a href="#def-syn_type">xsumₛ</a> 𝔄l =&gt; <a href="#def-psum">psum</a> abstracted_syn_type 𝔄l
-  | <a href="#def-syn_type">at_thin_ptrₛ</a> 𝔄₀ | <a href="#def-syn_type">uniq_dropₛ</a> 𝔄₀ =&gt; <a href="#def-thin_ptr">thin_ptr</a> * abstracted_syn_type 𝔄₀
-  | <a href="#def-syn_type">uniq_borₛ</a> 𝔄₀  =&gt; <a href="#def-thin_ptr">thin_ptr</a> * abstracted_syn_type 𝔄₀ * positive
-  | <a href="#def-syn_type">blockedₛ</a> 𝔄₀ =&gt; ()
-  | <a href="#def-syn_type">ghostₛ</a> 𝔄₀ =&gt; abstracted_syn_type 𝔄₀
-  | <a href="#def-syn_type">trackedₛ</a> 𝔄₀ =&gt; abstracted_syn_type 𝔄₀
-  | <a href="#def-syn_type">storableₛ</a> 𝔄₀ =&gt; abstracted_syn_type 𝔄₀ * (nat * nat) * <a href="#def-lft">lft</a>
-  | <a href="#def-syn_type">invₛ</a> 𝔄₀ =&gt; namespace * gname * abstracted_syn_type 𝔄₀
-  | <a href="#def-syn_type">local_invₛ</a> 𝔄₀ =&gt; namespace * abstracted_syn_type 𝔄₀
-  | <a href="#def-syn_type">namespaceₛ</a> =&gt; namespace
-  | <a href="#def-syn_type">uninit_lmₛ</a> lm =&gt; <a href="#def-ulm_car">ulm_car</a> (<a href="#def-lm_kind">lm_kind</a> (`lm))
-  | <a href="#def-syn_type">pcellₛ</a> _ =&gt; positive
-  | <a href="#def-syn_type">thin_ptrₛ</a> =&gt; <a href="#def-thin_ptr">thin_ptr</a>
-  | <a href="#def-syn_type">funₛ</a> 𝔄₀ 𝔄₁ =&gt; (<a href="#def-indep_interp_of_syn_type">indep_interp_of_syn_type</a> 𝔄₀ → <a href="#def-indep_interp_of_syn_type">indep_interp_of_syn_type</a> 𝔄₁)
-  | <a href="#def-syn_type">exec_funₛ</a> 𝔄₀ =&gt; <a href="#def-val">val</a> * abstracted_syn_type 𝔄₀
-  | <a href="#def-syn_type">join_handleₛ</a> 𝔄₀ =&gt; abstracted_syn_type 𝔄₀
-  | <a href="#def-syn_type">maskₛ</a> =&gt; <a href="#def-Mask">Mask</a>
-  | <a href="#def-syn_type">vtable_ptrₛ</a> =&gt; <a href="#def-thin_ptr">thin_ptr</a> * ()
-  | <a href="#def-syn_type">gstructₛ</a> _ _ 𝔄l =&gt; <a href="#def-plist">plist</a> abstracted_syn_type 𝔄l
-  | <a href="#def-syn_type">enumₛ</a> _ 𝔄l =&gt; <a href="#def-psum">psum</a> abstracted_syn_type 𝔄l
-  | <a href="#def-syn_type">sliceₛ</a> 𝔄₀ =&gt; list (abstracted_syn_type 𝔄₀)
-  | <a href="#def-syn_type">rptrₛ</a> _ =&gt; <a href="#def-thin_ptr">thin_ptr</a> * <a href="#def-ptr_meta">ptr_meta</a>
-  | <a href="#def-syn_type">unionₛ</a> _ 𝔄l =&gt; list (list <a href="#def-fbyte">fbyte</a>) * <a href="#def-plist">plist</a> (λ 𝔄, option (abstracted_syn_type 𝔄)) 𝔄l
-  | <a href="#def-syn_type">boxₛ</a> 𝔄₀ =&gt; (<a href="#def-thin_ptr">thin_ptr</a> * list <a href="#def-fbyte">fbyte</a>) * abstracted_syn_type 𝔄₀
-  | <a href="#def-syn_type">fbytesₛ</a> =&gt; list <a href="#def-fbyte">fbyte</a>
-  | <a href="#def-syn_type">dynₛ</a> 𝔄₀ =&gt; (<a href="#def-thin_ptr">thin_ptr</a> * <a href="#def-mty">mty</a>) * <a href="#def-FValue">FValue</a> * (nat * nat) * abstracted_syn_type 𝔄₀
-  | <a href="#def-syn_type">proph_ghostₛ</a> 𝔄₀ =&gt; abstracted_syn_type 𝔄₀ * positive
-  end.</code></pre>
 <p class="item" id="def-indep_interp_of_syn_type"><strong><code>indep_interp_of_syn_type</code></strong> — the concrete values of a syntactic type (<code>~~𝔄</code>) <span class="loc">prophecy/syn_type.v:152</span></p>
 <pre><code>Fixpoint indep_interp_of_syn_type (𝔄: <a href="#def-syn_type">syn_type</a>) : Type :=
   match 𝔄 with
@@ -5477,51 +5438,7 @@ nav ul { margin: 0.1em 0; }
   | <a href="#def-syn_type">dynₛ</a> 𝔄₀ =&gt; (<a href="#def-thin_ptr">thin_ptr</a> * <a href="#def-mty">mty</a>) * <a href="#def-FValue">FValue</a> * (nat * nat) * indep_interp_of_syn_type 𝔄₀
   | <a href="#def-syn_type">proph_ghostₛ</a> 𝔄₀ =&gt; indep_interp_of_syn_type 𝔄₀ * positive
   end.</code></pre>
-<p class="item" id="def-syn_abstract"><strong><code>syn_abstract</code></strong> — the abstract value of a concrete value <span class="loc">prophecy/syn_type.v:744</span></p>
-<pre><code>Fixpoint syn_abstract {𝔄} : ~~𝔄 → <a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄 :=
-  match 𝔄 return ~~𝔄 → <a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄 with
-  | <a href="#def-syn_type">intₛ</a> _ =&gt; λ x , x
-  | <a href="#def-syn_type">boolₛ</a> =&gt; λ x , x
-  | <a href="#def-syn_type">unitₛ</a> =&gt; λ x , x
-  | <a href="#def-syn_type">Propₛ</a> =&gt; λ x , x
-  | <a href="#def-syn_type">positiveₛ</a> =&gt; λ x , x
-  | <a href="#def-syn_type">thin_ptrₛ</a> =&gt; λ x , x
-  | <a href="#def-syn_type">optionₛ</a> 𝔄₀ =&gt; λ x , (match x with Some x0 =&gt; Some (@syn_abstract 𝔄₀ x0) | None =&gt; None end)
-  | <a href="#def-syn_type">listₛ</a> 𝔄₀ =&gt; λ x , fmap (λ x0 , @syn_abstract 𝔄₀ x0) x
-  | <a href="#def-syn_type">vecₛ</a> 𝔄₀ n =&gt; λ x , vmap (λ x0 , @syn_abstract 𝔄₀ x0) x
-  | <a href="#def-syn_type">prodₛ</a> 𝔄₀ 𝔄₁ =&gt; λ x , (@syn_abstract 𝔄₀ (fst x), @syn_abstract 𝔄₁ (snd x))
-  | <a href="#def-syn_type">sumₛ</a> 𝔄₀ 𝔄₁ =&gt; λ x , match x with inl x0 =&gt; inl (@syn_abstract 𝔄₀ x0) | inr x1 =&gt; inr (@syn_abstract 𝔄₁ x1) end
-  | <a href="#def-syn_type">xprodₛ</a> 𝔄l =&gt; λ x , <a href="#def-pmap">pmap</a> (λ _ x0 , syn_abstract x0) x
-  | <a href="#def-syn_type">xsumₛ</a> 𝔄l =&gt; λ x , <a href="#def-psum_map1">psum_map1</a> (λ _ x0, syn_abstract x0) x
-  | <a href="#def-syn_type">at_thin_ptrₛ</a> 𝔄₀ | <a href="#def-syn_type">uniq_dropₛ</a> 𝔄₀ =&gt; λ x , (fst x, @syn_abstract 𝔄₀ (snd x))
-  | <a href="#def-syn_type">invₛ</a> 𝔄₀  =&gt; λ x , (fst (fst x), snd (fst x), @syn_abstract 𝔄₀ (snd x))
-  | <a href="#def-syn_type">local_invₛ</a> 𝔄₀  =&gt; λ x , (fst x, @syn_abstract 𝔄₀ (snd x))
-  | <a href="#def-syn_type">uniq_borₛ</a> 𝔄₀  =&gt; λ x ,
-      (match x with (<a href="#def-bin_op_eval">l</a>, x₀, ξi, d', g', idx) =&gt; (<a href="#def-bin_op_eval">l</a>, @syn_abstract 𝔄₀ x₀, ξi) end)
-  | <a href="#def-syn_type">blockedₛ</a> 𝔄₀ =&gt; λ '(x₀, ξi, ζi) , ()
-  | <a href="#def-syn_type">ghostₛ</a> 𝔄₀ =&gt; λ x , @syn_abstract 𝔄₀ x
-  | <a href="#def-syn_type">trackedₛ</a> 𝔄₀ =&gt; λ x , @syn_abstract 𝔄₀ x
-  | <a href="#def-syn_type">storableₛ</a> 𝔄₀ =&gt; λ x , (@syn_abstract 𝔄₀ x.1.1, x.1.2, x.2)
-  | <a href="#def-syn_type">uninit_lmₛ</a> _ =&gt; λ x , x
-  | <a href="#def-syn_type">pcellₛ</a> _ =&gt; λ x , x
-  | <a href="#def-syn_type">funₛ</a> 𝔄₀ 𝔄₁ =&gt; λ x , x
-  | <a href="#def-syn_type">join_handleₛ</a> 𝔄₀  =&gt; λ x , @syn_abstract 𝔄₀ x
-  | <a href="#def-syn_type">exec_funₛ</a> 𝔄₀  =&gt; λ x  , (fst x, @syn_abstract 𝔄₀ (snd x))
-  | <a href="#def-syn_type">maskₛ</a> =&gt; λ x , x
-  | <a href="#def-syn_type">vtable_ptrₛ</a> =&gt; λ x , x
-  | <a href="#def-syn_type">namespaceₛ</a> =&gt; λ x , x
-  | <a href="#def-syn_type">gstructₛ</a> _ _ 𝔄l =&gt; λ x , <a href="#def-pmap">pmap</a> (λ _ x0 , syn_abstract x0) x
-  | <a href="#def-syn_type">enumₛ</a> _ 𝔄l =&gt; λ x , <a href="#def-psum_map1">psum_map1</a> (λ _ x0, syn_abstract x0) x
-  | <a href="#def-syn_type">sliceₛ</a> 𝔄₀ =&gt; λ x , fmap (λ x0 , @syn_abstract 𝔄₀ x0) x
-  | <a href="#def-syn_type">rptrₛ</a> _ =&gt; λ x , x
-  | <a href="#def-syn_type">unionₛ</a> _ 𝔄l =&gt; λ x ,
-      (x.1, <a href="#def-pmap">pmap</a> (λ _ o, match o with Some y =&gt; Some (syn_abstract y) | None =&gt; None end) x.2)
-  | <a href="#def-syn_type">boxₛ</a> 𝔄₀ =&gt; λ x, (x.1, @syn_abstract 𝔄₀ x.2)
-  | <a href="#def-syn_type">fbytesₛ</a> =&gt; λ x, x
-  | <a href="#def-syn_type">dynₛ</a> 𝔄₀ =&gt; λ x, (x.1, @syn_abstract 𝔄₀ x.2)
-  | <a href="#def-syn_type">proph_ghostₛ</a> 𝔄₀ =&gt; λ x, (@syn_abstract 𝔄₀ x.1, x.2)
-  end.</code></pre>
-<p class="item" id="def-v-u3c0"><strong><code>vπ</code></strong> — the prophetic value of a concrete value at a prophecy assignment <span class="loc">prophecy/syn_type.v:562</span></p>
+<p class="item" id="def-v-u3c0"><strong><code>vπ</code></strong> — the prophetic value of a concrete value at a prophecy assignment <span class="loc">prophecy/syn_type.v:525</span></p>
 <pre><code>Fixpoint vπ {𝔄} : ~~𝔄 → <a href="#def-proph_asn">proph_asn</a> → 𝔄 :=
   match 𝔄 return ~~𝔄 → <a href="#def-proph_asn">proph_asn</a> → 𝔄 with
   | <a href="#def-syn_type">intₛ</a> _ =&gt; λ x π , x
@@ -5578,13 +5495,13 @@ nav ul { margin: 0.1em 0; }
 <pre><code>Notation arrayₛ n 𝔄 := (<a href="#def-struct-u209b">structₛ</a> (<a href="#def-array_lay">array_lay</a> n 𝔄) (replicate n 𝔄%ST)).</code></pre>
 <p class="item" id="def-fbyte"><strong><code>fbyte</code></strong> — fancy bytes: a byte-cell or a plain byte <span class="loc">prophecy/syn_type.v:118</span></p>
 <pre><code>Notation fbyte := (positive + <a href="#def-AbstractByte">AbstractByte</a>)%<a href="#def-type">type</a>.</code></pre>
-<p class="item" id="def-syn_bsize"><strong><code>syn_bsize</code></strong> — the size in bytes of a syntactic type <span class="loc">prophecy/syn_type.v:1384</span></p>
+<p class="item" id="def-syn_bsize"><strong><code>syn_bsize</code></strong> — the size in bytes of a syntactic type <span class="loc">prophecy/syn_type.v:1303</span></p>
 <pre><code>Definition syn_bsize (𝔄: <a href="#def-syn_type">syn_type</a>) : nat := <a href="#def-mty_size">mty_size</a> (<a href="#def-syn_mty">syn_mty</a> 𝔄).</code></pre>
-<p class="item" id="def-syn_align"><strong><code>syn_align</code></strong> — the alignment of a syntactic type <span class="loc">prophecy/syn_type.v:1385</span></p>
+<p class="item" id="def-syn_align"><strong><code>syn_align</code></strong> — the alignment of a syntactic type <span class="loc">prophecy/syn_type.v:1304</span></p>
 <pre><code>Definition syn_align (𝔄: <a href="#def-syn_type">syn_type</a>) : nat := <a href="#def-mty_align">mty_align</a> (<a href="#def-syn_mty">syn_mty</a> 𝔄).</code></pre>
-<p class="item" id="def-syn_layout"><strong><code>syn_layout</code></strong> — the size and alignment of a syntactic type <span class="loc">prophecy/syn_type.v:1389</span></p>
+<p class="item" id="def-syn_layout"><strong><code>syn_layout</code></strong> — the size and alignment of a syntactic type <span class="loc">prophecy/syn_type.v:1308</span></p>
 <pre><code>Definition syn_layout (𝔄: <a href="#def-syn_type">syn_type</a>) : nat * nat := (<a href="#def-syn_bsize">syn_bsize</a> 𝔄, <a href="#def-syn_align">syn_align</a> 𝔄).</code></pre>
-<p class="item" id="def-syn_val"><strong><code>syn_val</code></strong> — the MiniRust value of a concrete value, if any <span class="loc">prophecy/syn_type.v:1205</span></p>
+<p class="item" id="def-syn_val"><strong><code>syn_val</code></strong> — the MiniRust value of a concrete value, if any <span class="loc">prophecy/syn_type.v:1124</span></p>
 <pre><code>Fixpoint syn_val {𝔄} : ~~𝔄 → option <a href="#def-Value">Value</a> :=
   match 𝔄 return ~~𝔄 → option <a href="#def-Value">Value</a> with
   | <a href="#def-syn_type">intₛ</a> it =&gt; λ z, if decide (<a href="#def-int_in_range">int_in_range</a> it z) then Some (<a href="#def-Value">VInt</a> z) else None
@@ -5610,7 +5527,7 @@ nav ul { margin: 0.1em 0; }
         (<a href="#def-plist_to_list">plist_to_list</a> (<a href="#def-pmap">pmap</a> (λ _ o, match o with Some y =&gt; Some (syn_val y) | None =&gt; None end) x.2))
   | _ =&gt; λ _, Some (<a href="#def-Value">VTuple</a> [])
   end.</code></pre>
-<p class="item" id="def-syn_fval"><strong><code>syn_fval</code></strong> — the fancy value of a concrete value (a cell is its group) <span class="loc">prophecy/syn_type.v:1241</span></p>
+<p class="item" id="def-syn_fval"><strong><code>syn_fval</code></strong> — the fancy value of a concrete value (a cell is its group) <span class="loc">prophecy/syn_type.v:1160</span></p>
 <pre><code>Fixpoint syn_fval {𝔄} : ~~𝔄 → option <a href="#def-FValue">FValue</a> :=
   match 𝔄 return ~~𝔄 → option <a href="#def-FValue">FValue</a> with
   | <a href="#def-syn_type">pcellₛ</a> _ =&gt; λ g, Some (<a href="#def-FValue">FVCell</a> g)
@@ -5630,11 +5547,11 @@ nav ul { margin: 0.1em 0; }
            Some y =&gt; Some (syn_fval y) | None =&gt; None end) x.2))
   | 𝔄 =&gt; λ x, <a href="#def-fv_lift">fv_lift</a> &lt;$&gt; @<a href="#def-syn_val">syn_val</a> 𝔄 x
   end.</code></pre>
-<p class="item" id="def-syn_fbytes"><strong><code>syn_fbytes</code></strong> — the fancy bytes represent the value, with the cells of the regions <code>R</code> <span class="loc">prophecy/syn_type.v:2822</span></p>
+<p class="item" id="def-syn_fbytes"><strong><code>syn_fbytes</code></strong> — the fancy bytes represent the value, with the cells of the regions <code>R</code> <span class="loc">prophecy/syn_type.v:2627</span></p>
 <pre><code>Definition syn_fbytes {𝔄} (R: gmap positive (<a href="#def-mty">mty</a> * list positive)) (x: ~~𝔄)
     (fbs: list (positive + <a href="#def-abyte">abyte</a>)) : Prop :=
   length fbs = <a href="#def-syn_bsize">syn_bsize</a> 𝔄 ∧ ∃ fv, <a href="#def-syn_fval">syn_fval</a> x = Some fv ∧ <a href="#def-frepr">frepr</a> R (<a href="#def-syn_mty">syn_mty</a> 𝔄) fbs fv.</code></pre>
-<p class="item" id="def-sem_pmeta"><strong><code>sem_pmeta</code></strong> — the pointer metadata of a prophetic value <span class="loc">prophecy/syn_type.v:1628</span></p>
+<p class="item" id="def-sem_pmeta"><strong><code>sem_pmeta</code></strong> — the pointer metadata of a prophetic value <span class="loc">prophecy/syn_type.v:1547</span></p>
 <pre><code>Fixpoint sem_pmeta {𝔄} : 𝔄 → <a href="#def-ptr_meta">ptr_meta</a> :=
   match 𝔄 return 𝔄 → <a href="#def-ptr_meta">ptr_meta</a> with
   | <a href="#def-syn_type">sliceₛ</a> _ =&gt; λ xs, <a href="#def-ptr_meta">PMLen</a> (length xs)
@@ -5707,7 +5624,7 @@ nav ul { margin: 0.1em 0; }
   | <a href="#def-syn_type">dynₛ</a> _ =&gt; λ v fbs, length fbs = <a href="#def-mty_size">mty_size</a> (<a href="#def-vtable_mty">vtable_mty</a> v.1.2)
   | _ =&gt; λ _ fbs, fbs = []
   end.</code></pre>
-<p class="item" id="def-union_offset"><strong><code>union_offset</code></strong> — the offset of field <code>i</code> of a union in its effective layout <span class="loc">prophecy/syn_type.v:2930</span></p>
+<p class="item" id="def-union_offset"><strong><code>union_offset</code></strong> — the offset of field <code>i</code> of a union in its effective layout <span class="loc">prophecy/syn_type.v:2735</span></p>
 <pre><code>Definition union_offset (UL: <a href="#def-union_layout">union_layout</a>) (𝔄l: <a href="#def-syn_typel">syn_typel</a>) (i: nat) : nat :=
   nth i (<a href="#def-union_lay">union_lay</a> UL (<a href="#def-syn_mty">syn_mty</a> &lt;$&gt; 𝔄l)).(<a href="#def-union_layout">ul_offsets</a>) 0%nat.</code></pre>
 <p class="item" id="def-struct_offsets"><strong><code>struct_offsets</code></strong> — the offsets of the fields of a struct <span class="loc">typing/lstate.v:314</span></p>
@@ -5722,7 +5639,7 @@ nav ul { margin: 0.1em 0; }
 <p class="item" id="def-tstruct_lay"><strong><code>tstruct_lay</code></strong> — the effective head layout of a struct with an unsized tail <span class="loc">typing/tstruct_ty.v:30</span></p>
 <pre><code>Notation tstruct_lay L 𝔄l := (<a href="#def-struct_hlay">struct_hlay</a> L (<a href="#def-syn_mty">syn_mty</a> &lt;$&gt; 𝔄l)).</code></pre>
 <h4 id="maps-between-syntactic-types">Maps between syntactic types</h4>
-<p class="item" id="def-Iso-u209b"><strong><code>Isoₛ</code></strong> — an isomorphism of syntactic types (preserving byte representations) <span class="loc">prophecy/syn_type.v:3224</span></p>
+<p class="item" id="def-Iso-u209b"><strong><code>Isoₛ</code></strong> — an isomorphism of syntactic types (preserving byte representations) <span class="loc">prophecy/syn_type.v:3029</span></p>
 <pre><code>Class Isoₛ {𝔄 𝔅 : <a href="#def-syn_type">syn_type</a>} (f : 𝔄 →ₛ 𝔅) (g : 𝔅 →ₛ 𝔄) := {
     syn_iso : <a href="#def-Iso">Iso</a> (syn_type_morphism_fn f) (syn_type_morphism_fn g) ;
     syn_iso_proph : <a href="#def-Iso">Iso</a> (syn_type_morphism_proph_fn f) (syn_type_morphism_proph_fn g) ;
@@ -5736,11 +5653,11 @@ nav ul { margin: 0.1em 0; }
         (<a href="#def-check_value">check_value</a> σ (<a href="#def-syn_mty">syn_mty</a> 𝔄) v → <a href="#def-check_value">check_value</a> σ (<a href="#def-syn_mty">syn_mty</a> 𝔅) w) ;
     syn_iso_nsafe : <a href="#def-mty_nsafe">mty_nsafe</a> (<a href="#def-syn_mty">syn_mty</a> 𝔄) ≤ <a href="#def-mty_nsafe">mty_nsafe</a> (<a href="#def-syn_mty">syn_mty</a> 𝔅) ;
 }.</code></pre>
-<p class="item" id="def-id-u209b"><strong><code>idₛ</code></strong> — the identity map of a syntactic type <span class="loc">prophecy/syn_type.v:2497</span></p>
+<p class="item" id="def-id-u209b"><strong><code>idₛ</code></strong> — the identity map of a syntactic type <span class="loc">prophecy/syn_type.v:2302</span></p>
 <pre><code>Program Definition idₛ {𝔄} : 𝔄 →ₛ 𝔄 := …</code></pre>
-<p class="item" id="def-at_thin_ptr_map-u209b"><strong><code>at_thin_ptr_mapₛ</code></strong> — the map of a located value (shared references), from a map of its pointee <span class="loc">prophecy/syn_type.v:2517</span></p>
+<p class="item" id="def-at_thin_ptr_map-u209b"><strong><code>at_thin_ptr_mapₛ</code></strong> — the map of a located value (shared references), from a map of its pointee <span class="loc">prophecy/syn_type.v:2322</span></p>
 <pre><code>Program Definition at_thin_ptr_mapₛ {𝔄 𝔄'} (f : 𝔄 →ₛ 𝔄') : ((<a href="#def-syn_type">at_thin_ptrₛ</a> 𝔄) →ₛ (<a href="#def-syn_type">at_thin_ptrₛ</a> 𝔄')) := …</code></pre>
-<p class="item" id="def-struct_map-u209b"><strong><code>struct_mapₛ</code></strong> — the field-wise map of structs <span class="loc">prophecy/syn_type.v:2586</span></p>
+<p class="item" id="def-struct_map-u209b"><strong><code>struct_mapₛ</code></strong> — the field-wise map of structs <span class="loc">prophecy/syn_type.v:2391</span></p>
 <pre><code>Fixpoint struct_mapₛ {𝔄l 𝔅l} (L: <a href="#def-struct_layout">struct_layout</a>) :
   (<a href="#def-plist2">plist2</a> (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) → (<a href="#def-struct-u209b">structₛ</a> L 𝔄l →ₛ <a href="#def-struct-u209b">structₛ</a> L 𝔅l) :=
   match 𝔄l, 𝔅l with
@@ -5748,7 +5665,7 @@ nav ul { margin: 0.1em 0; }
   | _::_, _::_ =&gt; λ '(f -:: fl'), <a href="#def-struct_cons-u209b">struct_consₛ</a> L f (struct_mapₛ L fl')
   | _, _ =&gt; absurd
   end.</code></pre>
-<p class="item" id="def-enum_map-u209b"><strong><code>enum_mapₛ</code></strong> — the variant-wise map of enums <span class="loc">prophecy/syn_type.v:2642</span></p>
+<p class="item" id="def-enum_map-u209b"><strong><code>enum_mapₛ</code></strong> — the variant-wise map of enums <span class="loc">prophecy/syn_type.v:2447</span></p>
 <pre><code>Program Definition enum_mapₛ {𝔄l 𝔅l} (EL: <a href="#def-enum_layout">enum_layout</a>) (fl : <a href="#def-plist2">plist2</a> (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l)
     : <a href="#def-syn_type">enumₛ</a> EL 𝔄l →ₛ <a href="#def-syn_type">enumₛ</a> EL 𝔅l := …</code></pre>
 <p class="item" id="def-slice_map-u209b"><strong><code>slice_mapₛ</code></strong> — the element-wise map of slices <span class="loc">typing/slice_subtype.v:23</span></p>
@@ -5767,9 +5684,9 @@ nav ul { margin: 0.1em 0; }
 <h4 id="semantic-types">Semantic types</h4>
 <p class="item" id="def-typeG"><strong><code>typeG</code></strong> — the ghost state of the type system <span class="loc">typing/type.v:27</span></p>
 <pre><code>Class typeG Σ := …</code></pre>
-<p class="item" id="def-typel"><strong><code>typel</code></strong> — lists of types (heterogeneous) <span class="loc">typing/type.v:1312</span></p>
+<p class="item" id="def-typel"><strong><code>typel</code></strong> — lists of types (heterogeneous) <span class="loc">typing/type.v:1305</span></p>
 <pre><code>Notation typel := (<a href="#def-hlist">hlist</a> <a href="#def-type">type</a>).</code></pre>
-<p class="item" id="def-TypeContractive"><strong><code>TypeContractive</code></strong> — a type constructor is contractive (for recursive types) <span class="loc">typing/type.v:1931</span></p>
+<p class="item" id="def-TypeContractive"><strong><code>TypeContractive</code></strong> — a type constructor is contractive (for recursive types) <span class="loc">typing/type.v:1924</span></p>
 <pre><code>Class TypeContractive `{!<a href="#def-typeG">typeG</a> Σ} {𝔄 𝔅} (T: <a href="#def-type">type</a> 𝔄 → <a href="#def-type">type</a> 𝔅) : Prop := {
   type_contractive_type_lft_morphism : <a href="#def-TypeLftMorphism">TypeLftMorphism</a> T;
   type_contractive_ty_gho_own n ty ty' :
@@ -5804,15 +5721,15 @@ nav ul { margin: 0.1em 0; }
 <p class="item" id="def-ty_bytes"><strong><code>ty_bytes</code></strong> — the bytes represent the value of a type <span class="loc">typing/type.v:1033</span></p>
 <pre><code>Definition ty_bytes `{!<a href="#def-typeG">typeG</a> Σ} {𝔄} (ty: <a href="#def-type">type</a> 𝔄) (x: ~~𝔄) (bs: list <a href="#def-abyte">abyte</a>) : Prop :=
   ∃ v, ty.(ty_val) x = Some v ∧ <a href="#def-decode_value">decode_value</a> (<a href="#def-ty_mty">ty_mty</a> ty) bs = Some v.</code></pre>
-<p class="item" id="def-resolvel"><strong><code>resolvel</code></strong> — the resolutions of a list of types <span class="loc">typing/type.v:2243</span></p>
+<p class="item" id="def-resolvel"><strong><code>resolvel</code></strong> — the resolutions of a list of types <span class="loc">typing/type.v:2236</span></p>
 <pre><code>Definition resolvel `{!<a href="#def-typeG">typeG</a> Σ} {𝔄l} (E: <a href="#def-elctx">elctx</a>) (L: <a href="#def-llctx">llctx</a>) (tyl: <a href="#def-typel">typel</a> 𝔄l)
                  (Φl: <a href="#def-plist">plist</a> (λ 𝔄, ~~ 𝔄 → <a href="#def-proph_asn">proph_asn</a> → Prop) 𝔄l) : Prop :=
   <a href="#def-HForall_1">HForall_1</a> (λ _, <a href="#def-resolve">resolve</a> E L) tyl Φl.</code></pre>
-<p class="item" id="def-subtypel"><strong><code>subtypel</code></strong> — element-wise subtyping of lists of types <span class="loc">typing/type.v:2376</span></p>
+<p class="item" id="def-subtypel"><strong><code>subtypel</code></strong> — element-wise subtyping of lists of types <span class="loc">typing/type.v:2369</span></p>
 <pre><code>Definition subtypel `{!<a href="#def-typeG">typeG</a> Σ} {𝔄l 𝔅l} E L (tyl: <a href="#def-typel">typel</a> 𝔄l) (tyl': <a href="#def-typel">typel</a> 𝔅l)
   (fl: <a href="#def-plist2">plist2</a> (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) : Prop :=
   <a href="#def-HForall2_1">HForall2_1</a> (λ _ _ ty ty' f, <a href="#def-subtype">subtype</a> E L ty ty' f) tyl tyl' fl.</code></pre>
-<p class="item" id="def-eqtypel"><strong><code>eqtypel</code></strong> — element-wise type equality of lists of types <span class="loc">typing/type.v:2379</span></p>
+<p class="item" id="def-eqtypel"><strong><code>eqtypel</code></strong> — element-wise type equality of lists of types <span class="loc">typing/type.v:2372</span></p>
 <pre><code>Definition eqtypel `{!<a href="#def-typeG">typeG</a> Σ} {𝔄l 𝔅l} E L (tyl: <a href="#def-typel">typel</a> 𝔄l) (tyl': <a href="#def-typel">typel</a> 𝔅l)
   (fl: <a href="#def-plist2">plist2</a> (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔄l 𝔅l) (gl: <a href="#def-plist2">plist2</a> (λ 𝔄 𝔅, 𝔄 →ₛ 𝔅) 𝔅l 𝔄l) : Prop :=
   <a href="#def-HForall2_2flip">HForall2_2flip</a> (λ _ _ ty ty' f g, <a href="#def-eqtype">eqtype</a> E L ty ty' f g) tyl tyl' fl gl.</code></pre>
@@ -5824,7 +5741,7 @@ nav ul { margin: 0.1em 0; }
 <pre><code>Notation own_slice ty := (<a href="#def-own_ty">own_ty</a> 0 (<a href="#def-slice_ty">slice_ty</a> ty)).</code></pre>
 <p class="item" id="def-int"><strong><code>int</code></strong> — the integer type <code><a href="#def-isize">isize</a></code> <span class="loc">typing/int.v:37</span></p>
 <pre><code>Notation int := (<a href="#def-int_ty">int_ty</a> <a href="#def-isize">isize</a>).</code></pre>
-<p class="item" id="def-ghost_type"><strong><code>ghost_type</code></strong> — ghost types: ownership without bytes <span class="loc">typing/type.v:1516</span></p>
+<p class="item" id="def-ghost_type"><strong><code>ghost_type</code></strong> — ghost types: ownership without bytes <span class="loc">typing/type.v:1509</span></p>
 <pre><code>Record ghost_type `{!<a href="#def-typeG">typeG</a> Σ} 𝔄 := {
   gt_gho : ~~𝔄 → <a href="#def-thread_id">thread_id</a> → iProp Σ;
   gt_const : ∀ (x : ~~𝔄) π1 π2 , @<a href="#def-v-u3c0">vπ</a> 𝔄 x π1 = @<a href="#def-v-u3c0">vπ</a> 𝔄 x π2;
@@ -5867,7 +5784,7 @@ nav ul { margin: 0.1em 0; }
   λ: ["n"; "a"; "thin_ptr"],
     if: "n" ≤ #0 then #☠
     else <a href="#def-expr">Free</a> "n" "a" "thin_ptr".</code></pre>
-<p class="item" id="def-spawn"><strong><code>spawn</code></strong> — Rust's <code>thread::spawn</code> <span class="loc">typing/spawn.v:98</span></p>
+<p class="item" id="def-spawn"><strong><code>spawn</code></strong> — Rust's <code>thread::spawn</code> <span class="loc">typing/spawn.v:97</span></p>
 <pre><code>Definition spawn (m: <a href="#def-mty">mty</a>) (call_once: <a href="#def-val">val</a>) : <a href="#def-val">val</a> :=
   <a href="#def-fn">fn</a>: ["f"] :=
     let: "call_once" := call_once in
@@ -7005,7 +6922,7 @@ with ultys_vcleaf : ∀ 𝔄l, <a href="#def-hlist">hlist</a> (λ 𝔅, option (
   end.</code></pre>
 <p class="item" id="def-sized_meta"><strong><code>sized_meta</code></strong> — the layout metadata of a sized type: MiniRust type, cell region, possible bytes <span class="loc">lang/minirust.v:3982</span></p>
 <pre><code>Record sized_meta := SM { sm_mty : <a href="#def-mty">mty</a>; sm_cells : <a href="#def-cell_region">cell_region</a>; sm_pbytes : <a href="#def-pbytes">pbytes</a> }.</code></pre>
-<p class="item" id="def-syn_meta"><strong><code>syn_meta</code></strong> — the layout metadata of a syntactic type (one fixpoint) <span class="loc">prophecy/syn_type.v:1091</span></p>
+<p class="item" id="def-syn_meta"><strong><code>syn_meta</code></strong> — the layout metadata of a syntactic type (one fixpoint) <span class="loc">prophecy/syn_type.v:1010</span></p>
 <pre><code>Fixpoint syn_meta (𝔄: <a href="#def-syn_type">syn_type</a>) : <a href="#def-layout_meta">layout_meta</a> :=
   match 𝔄 with
   | <a href="#def-syn_type">intₛ</a> it =&gt; <a href="#def-plain_meta">plain_meta</a> (<a href="#def-mty">MInt</a> it)
@@ -7031,17 +6948,17 @@ with ultys_vcleaf : ∀ 𝔄l, <a href="#def-hlist">hlist</a> (λ 𝔅, option (
       ((λ 𝔄, <a href="#def-lm_cells">lm_cells</a> (syn_meta 𝔄)) &lt;$&gt; 𝔄l)
   | _ =&gt; <a href="#def-plain_meta">plain_meta</a> <a href="#def-zst_mty">zst_mty</a>
   end.</code></pre>
-<p class="item" id="def-syn_pointee"><strong><code>syn_pointee</code></strong> — the pointee information of a safe pointer: the layout strategy of the pointee's metadata (<code><a href="#def-lm_pointee_ls">lm_pointee_ls</a></code>), its inhabitedness and whether it is <code>Freeze</code> <span class="loc">prophecy/syn_type.v:1078</span></p>
+<p class="item" id="def-syn_pointee"><strong><code>syn_pointee</code></strong> — the pointee information of a safe pointer: the layout strategy of the pointee's metadata (<code><a href="#def-lm_pointee_ls">lm_pointee_ls</a></code>), its inhabitedness and whether it is <code>Freeze</code> <span class="loc">prophecy/syn_type.v:997</span></p>
 <pre><code>Definition syn_pointee (lm: <a href="#def-layout_meta">layout_meta</a>) (inh frz: bool) : <a href="#def-pointee_info">pointee_info</a> :=
   <a href="#def-pointee_info">PointeeInfo</a> (<a href="#def-lm_pointee_ls">lm_pointee_ls</a> lm) inh frz.</code></pre>
-<p class="item" id="def-syn_inhabited"><strong><code>syn_inhabited</code></strong> — structural inhabitedness: a struct (or tuple, array) is inhabited if all its fields are, an enum if one of its variants is, every other syntactic type is <span class="loc">prophecy/syn_type.v:1055</span></p>
+<p class="item" id="def-syn_inhabited"><strong><code>syn_inhabited</code></strong> — structural inhabitedness: a struct (or tuple, array) is inhabited if all its fields are, an enum if one of its variants is, every other syntactic type is <span class="loc">prophecy/syn_type.v:974</span></p>
 <pre><code>Fixpoint syn_inhabited (𝔄: <a href="#def-syn_type">syn_type</a>) : bool :=
   match 𝔄 with
   | <a href="#def-syn_type">gstructₛ</a> _ _ 𝔄l =&gt; forallb syn_inhabited 𝔄l
   | <a href="#def-syn_type">enumₛ</a> _ 𝔄l =&gt; existsb syn_inhabited 𝔄l
   | _ =&gt; true
   end.</code></pre>
-<p class="item" id="def-syn_freeze"><strong><code>syn_freeze</code></strong> — structural <code>Freeze</code>: false for a cell and a trait object, a struct, enum, union or slice is <code>Freeze</code> if all its fields (elements) are, every other syntactic type (pointers and boxes whatever their pointee) is <span class="loc">prophecy/syn_type.v:1067</span></p>
+<p class="item" id="def-syn_freeze"><strong><code>syn_freeze</code></strong> — structural <code>Freeze</code>: false for a cell and a trait object, a struct, enum, union or slice is <code>Freeze</code> if all its fields (elements) are, every other syntactic type (pointers and boxes whatever their pointee) is <span class="loc">prophecy/syn_type.v:986</span></p>
 <pre><code>Fixpoint syn_freeze (𝔄: <a href="#def-syn_type">syn_type</a>) : bool :=
   match 𝔄 with
   | <a href="#def-syn_type">pcellₛ</a> _ | <a href="#def-syn_type">dynₛ</a> _ =&gt; false
@@ -7049,19 +6966,19 @@ with ultys_vcleaf : ∀ 𝔄l, <a href="#def-hlist">hlist</a> (λ 𝔅, option (
   | <a href="#def-syn_type">sliceₛ</a> 𝔄 =&gt; syn_freeze 𝔄
   | _ =&gt; true
   end.</code></pre>
-<p class="item" id="def-at_thin_ptr_pt"><strong><code>at_thin_ptr_pt</code></strong> — the pointer type of an <code><a href="#def-syn_type">at_thin_ptrₛ</a></code> value: a function pointer, a raw pointer for a join handle, a stand-alone vtable pointer, otherwise a shared reference <span class="loc">prophecy/syn_type.v:1084</span></p>
+<p class="item" id="def-at_thin_ptr_pt"><strong><code>at_thin_ptr_pt</code></strong> — the pointer type of an <code><a href="#def-syn_type">at_thin_ptrₛ</a></code> value: a function pointer, a raw pointer for a join handle, a stand-alone vtable pointer, otherwise a shared reference <span class="loc">prophecy/syn_type.v:1003</span></p>
 <pre><code>Definition at_thin_ptr_pt (𝔄: <a href="#def-syn_type">syn_type</a>) (pi: <a href="#def-pointee_info">pointee_info</a>) : <a href="#def-ptr_type">ptr_type</a> :=
   match 𝔄 with
   | <a href="#def-syn_type">exec_funₛ</a> _ =&gt; <a href="#def-ptr_type">PTFnPtr</a>
   | <a href="#def-syn_type">join_handleₛ</a> _ =&gt; <a href="#def-ptr_type">PTRaw</a> <a href="#def-meta_kind">MKThin</a>
   | _ =&gt; <a href="#def-ptr_type">PTRef</a> <a href="#def-mutability">Immutable</a> pi
   end.</code></pre>
-<p class="item" id="def-syn_mty"><strong><code>syn_mty</code></strong> — its MiniRust type <span class="loc">prophecy/syn_type.v:1117</span></p>
+<p class="item" id="def-syn_mty"><strong><code>syn_mty</code></strong> — its MiniRust type <span class="loc">prophecy/syn_type.v:1036</span></p>
 <pre><code>Definition syn_mty (𝔄: <a href="#def-syn_type">syn_type</a>) : <a href="#def-mty">mty</a> := <a href="#def-lm_mty">lm_mty</a> (<a href="#def-syn_meta">syn_meta</a> 𝔄).</code></pre>
-<p class="item" id="def-syn_ptr_type"><strong><code>syn_ptr_type</code></strong> — the pointer type of a syntactic type of pointers: the argument of <code><a href="#def-bin_op">ConstructWideOp</a></code> in the unsizing rules <span class="loc">prophecy/syn_type.v:1121</span></p>
+<p class="item" id="def-syn_ptr_type"><strong><code>syn_ptr_type</code></strong> — the pointer type of a syntactic type of pointers: the argument of <code><a href="#def-bin_op">ConstructWideOp</a></code> in the unsizing rules <span class="loc">prophecy/syn_type.v:1040</span></p>
 <pre><code>Definition syn_ptr_type (𝔄: <a href="#def-syn_type">syn_type</a>) : <a href="#def-ptr_type">ptr_type</a> :=
   match <a href="#def-syn_mty">syn_mty</a> 𝔄 with <a href="#def-mty">MPtr</a> pt =&gt; pt | _ =&gt; <a href="#def-ptr_type">PTRaw</a> <a href="#def-meta_kind">MKThin</a> end.</code></pre>
-<p class="item" id="def-syn_pbytes"><strong><code>syn_pbytes</code></strong> — its possible bytes: a cell (<code><a href="#def-syn_type">pcellₛ</a></code>) has any bytes <span class="loc">prophecy/syn_type.v:1127</span></p>
+<p class="item" id="def-syn_pbytes"><strong><code>syn_pbytes</code></strong> — its possible bytes: a cell (<code><a href="#def-syn_type">pcellₛ</a></code>) has any bytes <span class="loc">prophecy/syn_type.v:1046</span></p>
 <pre><code>Definition syn_pbytes (𝔄: <a href="#def-syn_type">syn_type</a>) : <a href="#def-pbytes">pbytes</a> := <a href="#def-lm_pbytes">lm_pbytes</a> (<a href="#def-syn_meta">syn_meta</a> 𝔄).</code></pre>
 <p class="item" id="def-ty_meta"><strong><code>ty_meta</code></strong> — a semantic type's metadata, <code>ty_meta_eq : <a href="#def-syn_meta">syn_meta</a> 𝔄 = ty_meta ty</code> <span class="loc">typing/type.v:738</span></p>
 <pre><code>ty_meta: <a href="#def-layout_meta">layout_meta</a>;</code></pre>
@@ -12086,17 +12003,17 @@ Class Sized (𝔄: <a href="#def-syn_type">syn_type</a>) : Prop.
 Class NoCell (𝔄: <a href="#def-syn_type">syn_type</a>) : Prop.
 <a id="def-NoCellL"></a>(* typing/type.v:1058 *)
 Class NoCellL (𝔄l: list <a href="#def-syn_type">syn_type</a>) : Prop.
-<a id="def-Copy"></a>(* typing/type.v:2115 *)
+<a id="def-Copy"></a>(* typing/type.v:2108 *)
 Class Copy `{!<a href="#def-typeG">typeG</a> Σ} {𝔄} (ty: <a href="#def-type">type</a> 𝔄).
-<a id="def-Send"></a>(* typing/type.v:2143 *)
+<a id="def-Send"></a>(* typing/type.v:2136 *)
 Class Send `{!<a href="#def-typeG">typeG</a> Σ} {𝔄} (ty: <a href="#def-type">type</a> 𝔄).
-<a id="def-Sync"></a>(* typing/type.v:2150 *)
+<a id="def-Sync"></a>(* typing/type.v:2143 *)
 Class Sync `{!<a href="#def-typeG">typeG</a> Σ} {𝔄} (ty: <a href="#def-type">type</a> 𝔄).
-<a id="def-ListCopy"></a>(* typing/type.v:2129 *)
+<a id="def-ListCopy"></a>(* typing/type.v:2122 *)
 Notation ListCopy := (<a href="#def-TCHForall">TCHForall</a> (λ 𝔄, @<a href="#def-Copy">Copy</a> _ _ 𝔄)).
-<a id="def-ListSend"></a>(* typing/type.v:2148 *)
+<a id="def-ListSend"></a>(* typing/type.v:2141 *)
 Notation ListSend := (<a href="#def-TCHForall">TCHForall</a> (λ 𝔄, @<a href="#def-Send">Send</a> _ _ 𝔄)).
-<a id="def-ListSync"></a>(* typing/type.v:2157 *)
+<a id="def-ListSync"></a>(* typing/type.v:2150 *)
 Notation ListSync := (<a href="#def-TCHForall">TCHForall</a> (λ 𝔄, @<a href="#def-Sync">Sync</a> _ _ 𝔄)).</code></pre>
 <h3 id="instances">Instances</h3>
 <p class="item"><strong>Copy</strong></p>
@@ -12180,11 +12097,10 @@ Notation ListSync := (<a href="#def-TCHForall">TCHForall</a> (λ 𝔄, @<a href=
 <a id="def-fix_send"></a>Global Instance fix_send :
   (∀`(!<a href="#def-Send">Send</a> ty), <a href="#def-Send">Send</a> (T ty)) →
   <a href="#def-Send">Send</a> (<a href="#def-fix_ty">fix_ty</a> T).
-<a id="def-atomic_inv_ty_send"></a>Lemma atomic_inv_ty_send {𝔄 ℭ} (ty: <a href="#def-type">type</a> 𝔄) (pred: (<a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄) → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop)
-    :
+<a id="def-atomic_inv_ty_send"></a>Lemma atomic_inv_ty_send {𝔄 ℭ} (ty: <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) :
   <a href="#def-Send">Send</a> ty →
   <a href="#def-Send">Send</a> (<a href="#def-atomic_inv_ty">atomic_inv_ty</a> ty pred).
-<a id="def-local_inv_ty_send"></a>Global Instance local_inv_ty_send {𝔄 ℭ} (ty: <a href="#def-type">type</a> 𝔄) (pred: <a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄 → ~~ℭ → Prop) :
+<a id="def-local_inv_ty_send"></a>Global Instance local_inv_ty_send {𝔄 ℭ} (ty: <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → Prop) :
   <a href="#def-Send">Send</a> ty →
   <a href="#def-Send">Send</a> (<a href="#def-local_inv_ty">local_inv_ty</a> ty pred).
 <a id="def-join_handle_send"></a>Global Instance join_handle_send {𝔄 ℭ} (spec: (~~ℭ) → <a href="#def-pred-u27">pred'</a> (~~𝔄)) (ty: <a href="#def-type">type</a> 𝔄) : <a href="#def-Send">Send</a> (<a href="#def-join_handle">join_handle</a> spec ty).
@@ -12243,8 +12159,7 @@ Notation ListSync := (<a href="#def-TCHForall">TCHForall</a> (λ 𝔄, @<a href=
 <a id="def-fix_sync"></a>Global Instance fix_sync :
   (∀`(!<a href="#def-Sync">Sync</a> ty), <a href="#def-Sync">Sync</a> (T ty)) →
   <a href="#def-Sync">Sync</a> (<a href="#def-fix_ty">fix_ty</a> T).
-<a id="def-atomic_inv_ty_sync"></a>Lemma atomic_inv_ty_sync {𝔄 ℭ} (ty: <a href="#def-type">type</a> 𝔄) (pred: (<a href="#def-abstracted_syn_type">abstracted_syn_type</a> 𝔄) → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop)
-    :
+<a id="def-atomic_inv_ty_sync"></a>Lemma atomic_inv_ty_sync {𝔄 ℭ} (ty: <a href="#def-type">type</a> 𝔄) (pred: ~~𝔄 → ~~ℭ → <a href="#def-proph_asn">proph_asn</a> → Prop) :
   <a href="#def-Send">Send</a> ty →
   <a href="#def-Sync">Sync</a> (<a href="#def-atomic_inv_ty">atomic_inv_ty</a> ty pred).
 <a id="def-join_handle_sync"></a>Global Instance join_handle_sync {𝔄 ℭ} (spec: (~~ℭ) → <a href="#def-pred-u27">pred'</a> (~~𝔄)) (ty: <a href="#def-type">type</a> 𝔄) : <a href="#def-Sync">Sync</a> (<a href="#def-join_handle">join_handle</a> spec ty).
@@ -12320,9 +12235,9 @@ Notation ListSync := (<a href="#def-TCHForall">TCHForall</a> (λ 𝔄, @<a href=
 <h2 id="status">Status</h2>
 <ul>
 <li>Generated by <code>tools/interface/gen_interface.py</code> from <code>tools/interface/setup.txt</code> and <code>tools/interface/manifest.txt</code>; regenerate with <code>make interface</code> after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the <code>Context</code> of the enclosing section (<code>Σ</code>, <code><a href="#def-typeG">typeG</a> Σ</code>, …) is not shown; locations come from Coq's <code>Locate</code>, the axioms from <code>Print Assumptions</code>. Locations are relative to <code>src/lambda_verus/</code>. Names in statements and code spans link to their entries in this report.</li>
-<li>Generated: 2026-12-29; branch <code>slice-unfold</code>, HEAD <code>1023ecb6 slice-unfold stage 8: the column flag of the interpretation (ltype_own_cogcp, ltype_obowncb) with plain unique-borrow nodes (uniq_col_node), dormant (the elements of slices at col = false); col-generalized lemmas; the column conversion lemmas (lty_couniq, ltype_obowncb_col); handover (2026-12-29)</code>.</li>
-<li>VerusBelt sources (<code>src/lambda_verus</code>): 338 files (134 examples), 209291 lines, 8320 lemmas/theorems, 0 <code>Admitted</code>.</li>
-<li>This report: 1578 items in 5 sections.</li>
+<li>Generated: 2026-12-29; branch <code>remove-syn-abstract</code>, HEAD <code>2dfcae19 Merge branch 'slice-unfold': place types inside slice elements (SliceLty lt, focus SliceAtLty/PSliceAt/PEIndex with bounds check, column absorb/unblock/freeze/split, D3 (b) for prophecy-dependent leaves, receipts minted by skips, boxes and enums inside elements, shared columns); stage 8/9 in focus form; follow-up list in slice-unfold-handover.md (2026-12-29)</code>.</li>
+<li>VerusBelt sources (<code>src/lambda_verus</code>): 338 files (134 examples), 209078 lines, 8315 lemmas/theorems, 0 <code>Admitted</code>.</li>
+<li>This report: 1576 items in 5 sections.</li>
 <li>Axioms (<code>Print Assumptions</code> of the 353 checked theorems together): <code>functional_extensionality_dep</code>, <code>Eqdep.Eq_rect_eq.eq_rect_eq</code> and <code>Classical_Prop.classic</code>.</li>
 </ul>
 </body>

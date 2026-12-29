@@ -1304,9 +1304,7 @@ Definitions that the statements above refer to, in full (the interface closure,
 
 @print syn_type -- syntactic types: the shapes of the values of types
 @print syn_typel -- lists of syntactic types
-@print abstracted_syn_type -- the abstract (prophetic) values of a syntactic type
 @print indep_interp_of_syn_type -- the concrete values of a syntactic type (`~~𝔄`)
-@print syn_abstract -- the abstract value of a concrete value
 @print vπ -- the prophetic value of a concrete value at a prophecy assignment
 @print structₛ -- the syntactic type of a struct (without an unsized tail)
 @print tstructₛ -- the syntactic type of a struct with an unsized tail

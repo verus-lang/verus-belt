@@ -18,11 +18,10 @@ Section spawn.
       transit, [val_cells]; [syn_fval] is [ty_fval], [ty_fval_eq]), whose ownership can be
       moved to any thread. *)
   Definition join_future {𝔄} (ty: type 𝔄) (Φ: pred' (~~𝔄)) v : iProp Σ :=
-    ∀tid, |={ ⊤ }=> ∃ x x' mask d g,
-     (∃ w fv, ⌜v = MLitV w ∧ syn_fval x' = Some fv⌝ ∗ val_cells (syn_mty 𝔄) fv w)
-    ∗ ⌜syn_abstract x = syn_abstract x'⌝
+    ∀tid, |={ ⊤ }=> ∃ x mask d g,
+     (∃ w fv, ⌜v = MLitV w ∧ syn_fval x = Some fv⌝ ∗ val_cells (syn_mty 𝔄) fv w)
     ∗ ⟨π, Φ x mask π⟩
-    ∗ ⧖d ∗ |={ ⊤ }=> ty.(ty_gho_own) x' d g tid.
+    ∗ ⧖d ∗ |={ ⊤ }=> ty.(ty_gho_own) x d g tid.
 
   (* Rust's thread::JoinHandle<T> *)
   Program Definition join_handle {𝔄 ℭ} (spec: (~~ℭ) → pred' (~~𝔄)) (ty: type 𝔄) : type (at_thin_ptrₛ (join_handleₛ ℭ))%ST := 
@@ -112,14 +111,14 @@ Section spawn.
     typed_val call_once ((fn<()>(∅; fty) → retty) call_once_tr) (call_once_val, c) →
     let E ϝ := ty_outlives_E fty static ++ ty_outlives_E retty static in
     typed_val (spawn (syn_mty 𝔅) call_once) ((fn(E; fty) → join_handle Φ retty)
-      (λ c, (λ post _ '-[a], λ Mask π, ∀ a', syn_abstract a = syn_abstract a' → call_once_tr c (λ b Mask π, Φ c b Mask π) (λ _ _, False%type) -[a'] ⊤ π ∧ ∀ li, post (li, c) Mask π)))
+      (λ c, (λ post _ '-[a], λ Mask π, call_once_tr c (λ b Mask π, Φ c b Mask π) (λ _ _, False%type) -[a] ⊤ π ∧ ∀ li, post (li, c) Mask π)))
       (spawn (syn_mty 𝔅) call_once, c).
   Proof.
     fold indep_interp_of_syn_type.
     move=> Hsz Tcall_once E.
     unfold spawn.
     unlock.
-    opose proof (@type_fn _ _ _ [𝔄] (at_thin_ptrₛ (join_handleₛ ℭ)) ℭ false c (λ y: (), FP E +[fty] (join_handle Φ retty) AtomicClosed) (λ c, (λ post _ '-[a], λ Mask π, ∀ a', syn_abstract a = syn_abstract a' → call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[a'] ⊤ π ∧ ∀ li : thin_ptr, post (li, c) Mask π)) (let: "call_once" := call_once in let: "j" := (lib.spawn.spawn (syn_mty 𝔅) [λ: ["c"], letcall: "r" := "call_once" ["f"] in finish (syn_mty 𝔅) ["c"; "r"]]) in return: ["j"])%E [BNamed "f"] _ _ _ ).
+    opose proof (@type_fn _ _ _ [𝔄] (at_thin_ptrₛ (join_handleₛ ℭ)) ℭ false c (λ y: (), FP E +[fty] (join_handle Φ retty) AtomicClosed) (λ c, (λ post _ '-[a], λ Mask π, call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[a] ⊤ π ∧ ∀ li : thin_ptr, post (li, c) Mask π)) (let: "call_once" := call_once in let: "j" := (lib.spawn.spawn (syn_mty 𝔅) [λ: ["c"], letcall: "r" := "call_once" ["f"] in finish (syn_mty 𝔅) ["c"; "r"]]) in return: ["j"])%E [BNamed "f"] _ _ _ ).
     unlock in H.
     apply H.
     move => _.
@@ -131,14 +130,14 @@ Section spawn.
     destruct wl as [vx []].
     simpl_subst.
 
-    iApply (@type_let _ _ [] [exec_funₛ ℭ] [𝔄] [𝔄] (optionₛ (at_thin_ptrₛ (join_handleₛ ℭ))) _ _ _ (λ post '((call_once_val, c) -:: -[x] ) mask π, ∀ x', syn_abstract x = syn_abstract x' → call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[x'] ⊤ π ∧ ∀ li : thin_ptr, post (Some (li, c)) mask π)).
+    iApply (@type_let _ _ [] [exec_funₛ ℭ] [𝔄] [𝔄] (optionₛ (at_thin_ptrₛ (join_handleₛ ℭ))) _ _ _ (λ post '((call_once_val, c) -:: -[x] ) mask π, call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[x] ⊤ π ∧ ∀ li : thin_ptr, post (Some (li, c)) mask π)).
     1: apply Tcall_once.
     1: apply tctx_extract_ctx_nil.
     1: done.
     intro_subst_as (call_once').
     fold indep_interp_of_syn_type in *.
 
-    iApply (@type_let _ _ [(exec_funₛ ℭ) ; 𝔄] [at_thin_ptrₛ (join_handleₛ ℭ)] [(exec_funₛ ℭ) ; 𝔄] [] (optionₛ (at_thin_ptrₛ (join_handleₛ ℭ))) _ (λ c, +[c ◁ᵥ join_handle Φ retty]) (λ post '((_, c) -:: -[a]) mask π, ∀ a', syn_abstract a = syn_abstract a' → call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[a'] ⊤ π ∧ ∀ li, post -[(li, c)] mask π) (λ post '(lc -:: _) mask π, post (Some lc) mask π) ).
+    iApply (@type_let _ _ [(exec_funₛ ℭ) ; 𝔄] [at_thin_ptrₛ (join_handleₛ ℭ)] [(exec_funₛ ℭ) ; 𝔄] [] (optionₛ (at_thin_ptrₛ (join_handleₛ ℭ))) _ (λ c, +[c ◁ᵥ join_handle Φ retty]) (λ post '((_, c) -:: -[a]) mask π, call_once_tr c (λ b mask' π', Φ c b mask' π') (λ _ _, False%type) -[a] ⊤ π ∧ ∀ li, post -[(li, c)] mask π) (λ post '(lc -:: _) mask π, post (Some lc) mask π) ).
     2: {
       eapply tctx_extract_ctx_elt.
       2: eapply tctx_extract_ctx_elt.
@@ -174,18 +173,13 @@ Section spawn.
       iDestruct "I" as (at_mask na_mask) "[I1 [[cna_lifetimes #fnincl] I2]]".
       iEval (rewrite (send_change_tid tid tid' a d2 d2)) in "Hgho2".
       iApply fupd_wp.
-      pose x' := a.
-      have Hfv' : fty.(ty_fval) x' = fty.(ty_fval) a by done.
       iDestruct (persistent_time_receipt_mono (S d2) with "Hsd") as "#⧖offset"; [lia|].
 
       iModIntro. wp_bind (lib.spawn.spawn _ _).
       iApply (spawn_spec spawnN (syn_mty 𝔅) _ (join_future retty (Φ c')) with "[- L I1 I2 cna_lifetimes]"); [solve_ndisj|apply syn_mty_wf|done|..]; last first.
       { iIntros "!> %c0 join". iExists -[(c0, c')]. iFrame "GC L I1 I2 cna_lifetimes fnincl".
         iSplit; last first.
-        { iApply (proph_obs_impl with "Obs"). move => π Hpost.
-          assert (syn_abstract a = syn_abstract a) as Heq by trivial.
-          have H := Hpost a Heq. destruct H as [H1 H2]. apply H2.
-        }
+        { iApply (proph_obs_impl with "Obs"). move => π [_ H2]. apply H2. }
         iSplit => //.
         rewrite tctx_val_val. iExists _.
         iDestruct (join_handle_valid with "join") as %?.
@@ -196,7 +190,7 @@ Section spawn.
       iIntros (?) "fin".
       do 2 wp_let.
 
-      iApply (type_call_iris (𝔄l:=[_]) () -[x'] [] _ _ (λ '(), FP ∅ +[fty] retty AtomicClosed) _ _ _ _ _ _ _ _ _ (@[static]%I) with "LFT LCNT TIME PROPH UNIQ E [] [] I' [Hgho1] [Hgho2 Hc]").
+      iApply (type_call_iris (𝔄l:=[_]) () -[a] [] _ _ (λ '(), FP ∅ +[fty] retty AtomicClosed) _ _ _ _ _ _ _ _ _ (@[static]%I) with "LFT LCNT TIME PROPH UNIQ E [] [] I' [Hgho1] [Hgho2 Hc]").
       2: by iApply guards_refl.
       + move => ϝ'.
         simpl.
@@ -218,13 +212,10 @@ Section spawn.
           all:lia. }
         done.
       + rewrite/=. iSplit => //. iExists _. iSplit; [done|].
-        iExists wx, _, fv. iFrame "Hc ⧖offset". iSplit; [by rewrite Hfv'|].
+        iExists wx, _, fv. iFrame "Hc ⧖offset". iSplit; [done|].
         iDestruct (ty_gho_own_depth_mono with "Hgho2") as "[H _]"; last iFrame.
         all:lia.
-      + iApply (proph_obs_impl with "Obs"). intros π Hpost.
-        destruct (Hpost x') as [Hpost1 Hpost2].
-         * done.
-         * apply Hpost1.
+      + iApply (proph_obs_impl with "Obs"). by intros π [Hpost1 _].
       + iClear "Obs Hd Hsd". iIntros (ret ? w) "_ I ret #Obs". wp_rec.
         iDestruct "ret" as (vr Hvr w' d fvr [-> Hw']) "(Hc & #Hd & ret)".
         rewrite eval_path_of_val in Hvr. simplify_eq.
@@ -243,16 +234,13 @@ Section spawn.
           iDestruct "I" as "[_ I]".
           iDestruct "I" as (at_mask na_mask) "[I1 [[cna_lifetimes #fnincl] I2]]".
           iEval (rewrite (send_change_tid tid' tid'' w d d)) in "ret".
-          pose x2 := w.
-          have Habs2 : syn_abstract x2 = syn_abstract w by done.
           iAssert (⧖(S d))%I as "#⧖offset2"; [done|].
 
-          iModIntro. iFrame. iExists w, mask'.
+          iModIntro. iFrame. iExists mask'.
           iSplitL "Hc".
            - iExists w', fvr. rewrite -ty_mty_eq. iFrame "Hc". iPureIntro. split; [done|].
-             rewrite -Hw' -ty_fval_eq. by apply syn_abstract_fval_eq.
+             by rewrite -Hw' -ty_fval_eq.
            - iDestruct (persistent_time_receipt_mono with "⧖offset2") as "$"; first lia.
-             iSplit. { iPureIntro. done. }
              iSplit; last by done.
              iApply (proph_obs_impl with "Obs"). intros π Ha. apply Ha.
         }

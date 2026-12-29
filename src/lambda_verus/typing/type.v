@@ -1190,13 +1190,6 @@ Proof.
   by rewrite syn_nocell_unsized in H.
 Qed.
 
-Lemma ty_vmty_abstract `{!typeG Σ} {𝔄} (ty: type 𝔄) x x' :
-  syn_abstract x = syn_abstract x' → ty_vmty ty x = ty_vmty ty x'.
-Proof. intros H. by rewrite /ty_vmty (syn_abstract_pmeta _ _ H). Qed.
-Lemma ty_vvalid_abstract `{!typeG Σ} {𝔄} (ty: type 𝔄) l x x' :
-  syn_abstract x = syn_abstract x' → ty_vvalid ty l x = ty_vvalid ty l x'.
-Proof. intros H. by rewrite /ty_vvalid /ty_vsize (ty_vmty_abstract _ _ _ H) (syn_abstract_pmeta _ _ H). Qed.
-
 (** A pointer at a valid range of the static size of its pointee points to a sized type
     ([ptr_valid_range_sized]). *)
 Lemma ptr_valid_range_Sized {𝔄} l : ptr_valid_range l (syn_bsize 𝔄) → Sized 𝔄.

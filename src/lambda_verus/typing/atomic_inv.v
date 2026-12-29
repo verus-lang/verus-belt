@@ -24,14 +24,15 @@ Section atomic_invariants.
 
   The `K` here is given by `ℭ`, the V by `ty: type 𝔄`. The trait bound is given by the `pred`.
  
-  We use `abstracted_syn_type` for the predicate since it needs to be independent of the thread id.
+  The predicate is on the value of the contents (`~~𝔄`). Moving the contents to another
+  thread ([Send]) keeps their value, so the predicate still holds after the move.
 
   We use law of excluded middle to case on whether `ty` is Send (can be moved to another thread) or not, because I couldn't
   otherwise find a model that works smoothly in both cases.  In practice, there's
   usually no reason to use AtomicInvariant if `ty` _isn't_ Send, but it is technically allowed.
   *)
   
-  Program Definition atomic_inv_ty {𝔄 ℭ} (ty: type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop) : type (invₛ ℭ) := ({|
+  Program Definition atomic_inv_ty {𝔄 ℭ} (ty: type 𝔄) (pred: ~~𝔄 → ~~ℭ → proph_asn → Prop) : type (invₛ ℭ) := ({|
     ty_lfts := [];
     ty_E := [];
     ty_gho_pers x d g tid := True%I ;
@@ -44,19 +45,19 @@ Section atomic_invariants.
                  (Since [Send] is a thread equivalence, an unspecified tid' would also do for
                  the Send case; we keep [null_tid].)
               *)
-              ∗ ⟨ π, pred (syn_abstract x') c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
+              ∗ ⟨ π, pred x' c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
     end;
     ty_gho_res x d g tid := match x with (N, γ, c) =>
         Active γ ∗ external_na_inv γ ATOMIC_POOL N
           (∃ x' d' g' tid' , ⧖(S d' `max` g') ∗ ty.(ty_gho_own) x' d' g' tid'
-              ∗ ⟨ π, pred (syn_abstract x') c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
+              ∗ ⟨ π, pred x' c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
     end;
     ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
     ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
     ty_shr := default_shr (λ (x: ~~(invₛ ℭ)) d g tid, match x with (N, γ, c) =>
           Active γ ∗ external_na_inv γ ATOMIC_POOL N
             (∃ x' d' g' tid' , ⧖(S d' `max` g') ∗ ty.(ty_gho_own) x' d' g' tid'
-                ∗ ⟨ π, pred (syn_abstract x') c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
+                ∗ ⟨ π, pred x' c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
       end);
   |})%I.   
   Next Obligation. iIntros. iFrame. iIntros. done. Qed.
@@ -71,26 +72,26 @@ Section atomic_invariants.
   Definition atomic_closer γ N P : iProp Σ :=
       (∀ E, (▷ (P ∨ Active γ)) ∗ na_invariants_fork.na_own ATOMIC_POOL E ={⊤}=∗ na_invariants_fork.na_own ATOMIC_POOL (E ∪ ↑N)).
   
-  Program Definition atomic_closer_ty {𝔄 ℭ} (κ: lft) (ty: type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop) : type (invₛ ℭ) := ({|
+  Program Definition atomic_closer_ty {𝔄 ℭ} (κ: lft) (ty: type 𝔄) (pred: ~~𝔄 → ~~ℭ → proph_asn → Prop) : type (invₛ ℭ) := ({|
     ty_lfts := [];
     ty_E := [];
     ty_gho_pers x d g tid := True%I ;
     ty_gho_own x d g tid := match x with (N, γ, c) =>
         atomic_lock_handle atomic_lock_ctr_name (↑N) ∗
         atomic_closer γ N (∃ x' d' g' tid' , ⧖(S d' `max` g') ∗ ty.(ty_gho_own) x' d' g' tid'
-              ∗ ⟨ π, pred (syn_abstract x') c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
+              ∗ ⟨ π, pred x' c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
     end;
     ty_gho_res x d g tid := match x with (N, γ, c) =>
         atomic_lock_handle atomic_lock_ctr_name (↑N) ∗
         atomic_closer γ N (∃ x' d' g' tid' , ⧖(S d' `max` g') ∗ ty.(ty_gho_own) x' d' g' tid'
-              ∗ ⟨ π, pred (syn_abstract x') c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
+              ∗ ⟨ π, pred x' c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
     end;
     ty_meta := syn_meta _; ty_val := syn_val; ty_meta_eq := eq_refl; ty_val_eq _ := eq_refl;
     ty_fval := syn_fval; ty_fval_eq _ := eq_refl;
     ty_shr := default_shr (λ (x: ~~(invₛ ℭ)) d g tid, match x with (N, γ, c) =>
           atomic_lock_handle atomic_lock_ctr_name (↑N) ∗
           atomic_closer γ N (∃ x' d' g' tid' , ⧖(S d' `max` g') ∗ ty.(ty_gho_own) x' d' g' tid'
-                ∗ ⟨ π, pred (syn_abstract x') c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
+                ∗ ⟨ π, pred x' c π ⟩ ∗ ⌜(Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')⌝)
       end);
   |})%I.   
   Next Obligation. iIntros. iFrame. iIntros. done. Qed.
@@ -102,7 +103,7 @@ Section atomic_invariants.
   Next Obligation. solve_vtable_nil. Qed.
   Next Obligation. solve_ty_check_triv. Qed.
 
-  Lemma atomic_inv_ty_resolve E L {𝔄 ℭ} (ty: type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop)
+  Lemma atomic_inv_ty_resolve E L {𝔄 ℭ} (ty: type 𝔄) (pred: ~~𝔄 → ~~ℭ → proph_asn → Prop)
       : resolve E L (atomic_inv_ty ty pred) (const (const True)).
   Proof. apply resolve_just. Qed.
 
@@ -113,16 +114,16 @@ Section atomic_invariants.
     ResOwn (atomic_closer_ty (ℭ:=ℭ) κ ty pred).
   Proof. done. Qed.
   
-  Local Lemma gho_equiv_of_send {𝔄 ℭ} (ty: type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop) x d g tid tid'
+  Local Lemma gho_equiv_of_send {𝔄 ℭ} (ty: type 𝔄) (pred: ~~𝔄 → ~~ℭ → proph_asn → Prop) x d g tid tid'
       : Send ty →
       ty_gho_own (atomic_inv_ty ty pred) x d g tid ⊣⊢ ty_gho_own (atomic_inv_ty ty pred) x d g tid'.
   Proof.
     intros Hsend. unfold ty_gho_own, atomic_inv_ty. destruct x as [[ns γ] c].
     assert (
       (∃ (x' : ~~ 𝔄) (d' g' : nat) (tid'0 : thread_id), ⧖(S d' `max` g') ∗ 
-       ty_gho_own ty x' d' g' tid'0 ∗ ⟨ π, pred (syn_abstract x') c π ⟩  ∗ ⌜(Send ty ∧ tid'0 = null_tid) ∨ (¬(Send ty) ∧ tid = tid'0)⌝)
+       ty_gho_own ty x' d' g' tid'0 ∗ ⟨ π, pred x' c π ⟩  ∗ ⌜(Send ty ∧ tid'0 = null_tid) ∨ (¬(Send ty) ∧ tid = tid'0)⌝)
       ⊣⊢ (∃ (x' : ~~ 𝔄) (d' g' : nat) (tid'0 : thread_id), ⧖(S d' `max` g') ∗ 
-       ty_gho_own ty x' d' g' tid'0 ∗ ⟨ π, pred (syn_abstract x') c π ⟩ ∗ ⌜(Send ty ∧ tid'0 = null_tid) ∨ (¬(Send ty) ∧ tid' = tid'0)⌝) ) as X.
+       ty_gho_own ty x' d' g' tid'0 ∗ ⟨ π, pred x' c π ⟩ ∗ ⌜(Send ty ∧ tid'0 = null_tid) ∨ (¬(Send ty) ∧ tid' = tid'0)⌝) ) as X.
      { iSplit.
          - iDestruct 1 as (x' d' g' tid0) "(? & ? & ? & [?|%A])"; last by intuition.
            iFrame. iLeft. done.
@@ -133,11 +134,11 @@ Section atomic_invariants.
      done. 
   Qed.
   
-  Lemma atomic_inv_ty_send {𝔄 ℭ} (ty: type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop)
+  Lemma atomic_inv_ty_send {𝔄 ℭ} (ty: type 𝔄) (pred: ~~𝔄 → ~~ℭ → proph_asn → Prop)
       : Send ty → Send (atomic_inv_ty ty pred).
   Proof. intros Hsend ?????. by apply gho_equiv_of_send. Qed.
   
-  Lemma atomic_inv_ty_sync {𝔄 ℭ} (ty: type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop)
+  Lemma atomic_inv_ty_sync {𝔄 ℭ} (ty: type 𝔄) (pred: ~~𝔄 → ~~ℭ → proph_asn → Prop)
       : Send ty → Sync (atomic_inv_ty ty pred).
   Proof.
     intros Hsend. apply sync_default; [done|].
@@ -180,38 +181,38 @@ Section atomic_invariants.
       at their thread. *)
   Local Lemma change_tid_in {𝔄} (ty : type 𝔄) x d g tid :
       ⊢ £(d + 1) -∗ ⧖(d+1) -∗ ▷ ty_gho_own ty x d g tid
-        ={⊤}=∗ ∃ tid' x' d',
+        ={⊤}=∗ ∃ tid' d',
           ⌜((Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid'))⌝ ∗
-          ty_gho_own ty x' d' g tid' ∗ ⧖(S d') ∗ ⌜syn_abstract x' = syn_abstract x⌝.
+          ty_gho_own ty x d' g tid' ∗ ⧖(S d').
   Proof.
     iIntros "[_ £1] #⧖ gho". iMod (lc_fupd_elim_later with "£1 gho") as "gho".
     rewrite Nat.add_1_r. iModIntro.
     destruct (classic (Send ty)) as [Hsend|NotSend].
-    - iExists null_tid, x, d. iEval (rewrite (Hsend tid null_tid)) in "gho".
-      iFrame "gho ⧖". iPureIntro. split; [by left|done].
-    - iExists tid, x, d. iFrame "gho ⧖". iPureIntro. split; [by right|done].
+    - iExists null_tid, d. iEval (rewrite (Hsend tid null_tid)) in "gho".
+      iFrame "gho ⧖". iPureIntro. by left.
+    - iExists tid, d. iFrame "gho ⧖". iPureIntro. by right.
   Qed.
 
   Local Lemma change_tid_out {𝔄} (ty : type 𝔄) x d g tid tid' :
       ((Send ty ∧ tid' = null_tid) ∨ (¬(Send ty) ∧ tid = tid')) →
       ⊢ £(d + 1) -∗ ⧖(d+1) -∗ ▷ ty_gho_own ty x d g tid'
-          ={⊤}=∗ ∃ x' d', ty_gho_own ty x' d' g tid ∗ ⧖(S d') ∗ ⌜syn_abstract x' = syn_abstract x⌝.
+          ={⊤}=∗ ∃ d', ty_gho_own ty x d' g tid ∗ ⧖(S d').
   Proof.
     intros Ha. iIntros "[_ £1] #⧖ gho".
     iMod (lc_fupd_elim_later with "£1 gho") as "gho".
-    rewrite Nat.add_1_r. iModIntro. iExists x, d. iFrame "⧖". iSplitL "gho"; [|done].
+    rewrite Nat.add_1_r. iModIntro. iExists d. iFrame "⧖".
     destruct Ha as [[Hsend _]|[_ ->]]; [|done]. by iEval (rewrite (Hsend tid' tid)) in "gho".
   Qed.
 
   (** The operations take and return ghost values as MiniRust values ([◁ᵥ]): the value
       [()] of a ghost operation ([GhostOp]). [open] returns two ghost values, the contents
       and the closer, both at its value [()]. *)
-  Lemma typed_atomic_inv_alloc {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop) (tyCN : type (ℭ * namespaceₛ)) E L I :
+  Lemma typed_atomic_inv_alloc {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: ~~𝔄 → ~~ℭ → proph_asn → Prop) (tyCN : type (ℭ * namespaceₛ)) E L I :
     typed_inv_instr E L I
       +[p1 ◁ᵥ ghost_ty tyCN; p2 ◁ᵥ tracked_ty ty]
       GhostOp I
       (λ v, +[v ◁ᵥ atomic_inv_ty ty pred])
-      (λ post '-[(c, N); v], λ mask π, pred (syn_abstract v) c π ∧ ∀ γ, post -[(N, γ, c)] mask π).
+      (λ post '-[(c, N); v], λ mask π, pred v c π ∧ ∀ γ, post -[(N, γ, c)] mask π).
   Proof.
     apply typed_ctx_instr_ghost_op.
     iIntros (tid post mask iκs [[c ns] [x []]]) "#LFT #LCNT #TIME #PROPH #UNIQ #E L I (_ & p2 & _) #Obs ⧗ _".
@@ -222,7 +223,7 @@ Section atomic_invariants.
     destruct I as [Il fnlft al].
     iDestruct "I" as "[#GC I]". iDestruct "I" as (na_mask at_mask) "[IA [[cna_lifetimes IB] IC]]".
     iMod (change_tid_in ty x d d with "£ ⧖S [Tra]")
-      as (tid' x' d') "[%TidsEq [gho' [#⧖' %Habs]]]"; [by iNext|].
+      as (tid' d') "[%TidsEq [gho' #⧖']]"; [by iNext|].
     iMod (external_inv_na_alloc ATOMIC_POOL ns with "[gho']") as (γ) "[inv active]"; last first.
      - iMod persistent_time_receipt_0 as "⧖0".
        iModIntro. iExists -[(ns, γ, c)], mask. iFrame "L".
@@ -231,20 +232,20 @@ Section atomic_invariants.
        { iFrame "⧖0". iSplit; [done|]. by iFrame. }
        iApply (proph_obs_impl with "Obs"). intros π [_ Hpost]. apply Hpost.
      - iCombine "⧖S ⧖'" as "⧖max".
-       iExists x', d', d, tid'. iFrame "gho'".
+       iExists x, d', d, tid'. iFrame "gho'".
        iDestruct (persistent_time_receipt_mono with "⧖max") as "$"; first lia.
        iSplit; last done.
-       iApply (proph_obs_impl with "Obs"). intros π [H1 H2]. rewrite Habs. trivial.
+       iApply (proph_obs_impl with "Obs"). by intros π [H1 H2].
   Qed.
 
-  Lemma typed_atomic_inv_destroy {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop) E L Il ϝ n :
+  Lemma typed_atomic_inv_destroy {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: ~~𝔄 → ~~ℭ → proph_asn → Prop) E L Il ϝ n :
     typed_inv_instr E L
       (InvCtx Il ϝ (AtomicOpen n))
       +[p ◁ᵥ atomic_inv_ty ty pred]
       GhostOp
       (InvCtx Il ϝ (AtomicOpen n))
       (λ v, +[v ◁ᵥ tracked_ty ty])
-      (λ post '-[(N, γ, c)], λ mask π, ↑N ⊆ mask ∧ ∀ v, pred (syn_abstract v) c π → post -[v] mask π).
+      (λ post '-[(N, γ, c)], λ mask π, ↑N ⊆ mask ∧ ∀ v, pred v c π → post -[v] mask π).
   Proof.
     apply typed_atomic_ghost_op.
     iIntros ([[[ns γ] c] []] tid post mask na_mask at_mask iκs Hm1 Hm2).
@@ -257,10 +258,10 @@ Section atomic_invariants.
     iMod (bi.later_exist_except_0 with "P") as (x'' d' g' tid') "[>⧖' [gho [>#Hpred >%Htids]]]".
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖'") as "[#⧖' £2]". { set_solver. }
     iMod (change_tid_out _ _ _ _ _ _ Htids with "[£2] [] gho")
-      as (x' d0) "[gho [⧖2 %Habs]]".
+      as (d0) "[gho ⧖2]".
       { iApply (lc_weaken with "£2"). unfold advance_credits. lia. }
       { iApply (persistent_time_receipt_mono with "⧖'"). lia. }
-    iModIntro. iExists -[x'], mask, at_mask.
+    iModIntro. iExists -[x''], mask, at_mask.
     iFrame "L ctr pool cna_lifetimes". iSplit; first by done.
     iSplitL "gho ⧖2".
     { iSplit; [|done]. rewrite tctx_val_val. iExists (S d0 `max` g'). iSplit; [done|].
@@ -269,7 +270,7 @@ Section atomic_invariants.
       - iDestruct (ty_gho_own_depth_mono with "gho") as "[$ _]"; lia. }
     iCombine "Obs Hpred" as "Obs2".
     iApply (proph_obs_impl with "Obs2").
-    intros π [[_ Ha] Hpred]. apply Ha. rewrite Habs. trivial.
+    intros π [[_ Ha] Hpred]. by apply Ha.
   Qed.
 
   Local Lemma mask_lemma (na_mask at_mask X : coPset) :
@@ -283,7 +284,7 @@ Section atomic_invariants.
     case (decide (a ∈ na_mask)); set_solver.
   Qed.
 
-  Lemma typed_atomic_inv_open {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop) E L Il ϝ n κ :
+  Lemma typed_atomic_inv_open {𝔄 ℭ} (p : path) (ty : type 𝔄) (pred: ~~𝔄 → ~~ℭ → proph_asn → Prop) E L Il ϝ n κ :
     lctx_lft_alive E L κ →
     typed_inv_instr E L
       (InvCtx Il ϝ (AtomicOpen n))
@@ -291,7 +292,7 @@ Section atomic_invariants.
       GhostOp
       (InvCtx Il ϝ (AtomicOpen (n+1)))
       (λ v, +[v ◁ᵥ tracked_ty ty; v ◁ᵥ atomic_closer_ty κ ty pred])
-      (λ post '-[(_, (N, γ, c))], λ mask π, (↑N ⊆ mask) ∧ ∀ v, pred (syn_abstract v) c π → post -[v; (N, γ, c)] (mask ∖ ↑N) π).
+      (λ post '-[(_, (N, γ, c))], λ mask π, (↑N ⊆ mask) ∧ ∀ v, pred v c π → post -[v; (N, γ, c)] (mask ∖ ↑N) π).
   Proof.
     intros Halive. apply typed_atomic_ghost_op.
     iIntros ([[l1 [[ns γ] c]] []] tid post mask na_mask at_mask iκs Hm1 Hm2).
@@ -324,13 +325,13 @@ Section atomic_invariants.
 
     iMod (bi.later_exist_except_0 with "P") as (x'' d' g' tid') "[>#⧖' [gho [>#Hpred >%Htids]]]".
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗' ⧖'") as "[#⧖'' £3]". { set_solver. }
-    iMod (change_tid_out _ _ d' _ _ _ Htids with "[£3] [] gho") as (x' d'0) "[gho [⧖2 %Habs]]".
+    iMod (change_tid_out _ _ d' _ _ _ Htids with "[£3] [] gho") as (d'0) "[gho ⧖2]".
       { iApply (lc_weaken with "£3"). unfold advance_credits. lia. }
       { iApply (persistent_time_receipt_mono with "⧖''"). lia. }
       iDestruct (atomic_lock_ctr_inc _ _ _ (↑ns) with "ctr") as "[ctr handle]".
       { pose proof (fresh_inv_name ∅ ns) as [? [??]]. set_solver. }
     iMod persistent_time_receipt_0 as "⧖0".
-    iModIntro. iExists -[x'; (ns, γ, c)], (mask ∖ ↑ns), (at_mask ∖ ↑ns). iFrame "L ctr pool cna_lifetimes".
+    iModIntro. iExists -[x''; (ns, γ, c)], (mask ∖ ↑ns), (at_mask ∖ ↑ns). iFrame "L ctr pool cna_lifetimes".
     iSplit. { iPureIntro. split; last by set_solver. apply mask_lemma; set_solver. }
     iSplitL "gho ⧖2 ⧖0 handle closer".
     { iSplitL "gho ⧖2"; [|iSplitL; [|done]].
@@ -341,19 +342,19 @@ Section atomic_invariants.
       - rewrite tctx_val_val. iExists 0%nat. iFrame "⧖0 handle closer". done. }
     iCombine "Obs Hpred" as "Obs2".
     iApply (proph_obs_impl with "Obs2").
-    intros π [Ha Hpred]. apply Ha. rewrite Habs. trivial.
+    intros π [Ha Hpred]. by apply Ha.
     }
     unfold advance_credits. lia.
   Qed.
 
-  Lemma typed_atomic_inv_close {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: (abstracted_syn_type 𝔄) → ~~ℭ → proph_asn → Prop) E L Il ϝ n κ :
+  Lemma typed_atomic_inv_close {𝔄 ℭ} (p1 p2 : path) (ty : type 𝔄) (pred: ~~𝔄 → ~~ℭ → proph_asn → Prop) E L Il ϝ n κ :
     typed_inv_instr E L (InvCtx Il ϝ (AtomicOpen (n+1)))
       +[p2 ◁ᵥ tracked_ty ty; p1 ◁ᵥ atomic_closer_ty κ ty pred]
       GhostOp
       (InvCtx Il ϝ (AtomicOpen n))
       (λ _, +[])
       (λ post '-[v; (N, γ, c)], λ mask π,
-        pred (syn_abstract v) c π ∧ post -[] (mask ∪ ↑N) π
+        pred v c π ∧ post -[] (mask ∪ ↑N) π
       ).
   Proof.
     apply typed_atomic_ghost_op.
@@ -366,15 +367,15 @@ Section atomic_invariants.
     iDestruct (lc_weaken (d + 1) with "£") as "£"; [unfold advance_credits; lia|].
     iMod (proph_obs_sat with "PROPH Obs") as "%Sat". { set_solver. }
     iMod (change_tid_in ty v d d with "£ ⧖S [gho1]")
-     as (tid' x' d') "[%TidsEq [gho' [#⧖' %Habs]]]"; [by iNext|].
+     as (tid' d') "[%TidsEq [gho' #⧖']]"; [by iNext|].
     iMod ("closer" with "[gho' pool]") as "pool". {
-      iFrame. iNext. iLeft. iExists x', d', d, tid'. iFrame.
+      iFrame. iNext. iLeft. iExists v, d', d, tid'. iFrame.
       iSplit. {
         iCombine "⧖S ⧖'" as "⧖max".
         iApply (persistent_time_receipt_mono with "⧖max"). lia.
       }
       iSplit. {
-        iApply (proph_obs_impl with "Obs"). intros π [a b]. by rewrite Habs.
+        iApply (proph_obs_impl with "Obs"). by intros π [a b].
       }
       iPureIntro. apply TidsEq.
     }
