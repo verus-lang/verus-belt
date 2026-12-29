@@ -718,8 +718,28 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
   returned; RustHorn's specification on `vals` (the pointee of the box of the element `i` at `3`).
   The MIR order (allocate, drop in place, write) is kept.
 
-**Still open in stage 6 (next):** §3.4 (boxes of slices); the
+**Still open in stage 6 (next):** §3.4 (boxes of slices, findings below); the
 tail/`AsSliceLty` forms of the `pctx_cpos` unblock only if a program needs them.
+
+**§3.4 findings (boxes of slices; not pure composition).** Target program: `fn get2<'a>(a: &'a mut
+[Box<[u64]>], i: usize, k: usize) -> &'a mut u64 { &mut a[i][k] }`. What exists: the column box
+unfold `type_vplace_slice_unfold_own_at_instr` already accepts fat pointees (`syn_kind ≠ MKThin`);
+`lty_colok` allows `OwnPtrLty n (SliceLty lt)` in elements; the inner focus, borrow and the inner
+absorb in `Owned` mode (`pctx_ltail` passes `PSliceAt` and `POwn`) are generic. What is missing:
+- (A) the column form of `type_vplace_ofty_to_slice_instr` below the boxes of the elements: an
+  `elem_conv (OwnPtrLty n (OfTy (slice_ty ty))) (OwnPtrLty n (SliceLty (OfTy ty)))` (and back), from
+  `own_bnodeb` and the fat-hole conversion `fhole_conv_slice_unfold` at the pointee (fat position,
+  `v = true`); then `type_vplace_slice_elem_conv_instr` gives the rule;
+- (B) the outer absorb: after the inner absorb the focused element is `OwnPtrLty n (SliceLty
+  (UniqBlocked ty κ))`, not `pctx_plug Ke (UniqBlocked ty κ)` with `pctx_cpos Ke` (column positions
+  stop at boxes of sized pointees). Needed: an absorb whose siblings' conversion is the inner
+  column freeze (`slice_freeze_bconv`, generalized to the fat flag `v = true` of a box pointee)
+  inside each sibling's box node, with the D4 filter of the blocking map at the inner column paths
+  of the siblings (`rc ++ fcode k' ++ [box] ++ fcode j ++ q` for all `k'`, `j ≠ i`: a filter by
+  prefix, a new printed definition) and `syn_pindep ty`. A natural form generalizes the absorb's
+  leaf: `SliceAtLty (pctx_plug Ke A) px (pctx_plug Ke B) → SliceLty (pctx_plug Ke B)` for a pair
+  (`A`, `B`) with a phantom conversion of siblings (`OfTy ty`/`UniqBlocked ty κ`, or `SliceLty (OfTy
+  ty)`/`SliceLty (UniqBlocked ty κ)` below a box of a slice). Estimate 600–1000 lines.
 
 ### Stage 6: state, fourth round (2026-12-29): the D3 (b) absorb below boxes
 
