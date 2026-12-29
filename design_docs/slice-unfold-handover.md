@@ -721,7 +721,15 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 **Still open in stage 6 (next):** §3.4 (boxes of slices, findings below); the
 tail/`AsSliceLty` forms of the `pctx_cpos` unblock only if a program needs them.
 
-**§3.4 findings (boxes of slices; not pure composition).** Target program: `fn get2<'a>(a: &'a mut
+- `examples/slice_box_slice.v` (new; `_CoqProject`, `!require-only`, `!assumptions`): §3.4 without
+  a borrow, `incr2` (`fn incr2<'a>(a: &'a mut [Box<[u64]>], i: usize, k: usize) -> &'a mut
+  [Box<[u64]>] { a[i][k] = a[i][k].wrapping_add(1); a }`): no new rule; the element `i` focused, its
+  box unfolded (`type_unfold_vplace_own_any_instr` at `PSliceAt _ _ _ PHole`), the pointee made a
+  slice place (`type_vplace_ofty_to_slice_instr` below the box), the element `k` focused (its length
+  is the metadata of the box), read and written, everything folded back; RustHorn's specification on
+  `svals` (the pointees of the boxes).
+
+**§3.4 findings (boxes of slices with a borrow; not pure composition).** Target program: `fn get2<'a>(a: &'a mut
 [Box<[u64]>], i: usize, k: usize) -> &'a mut u64 { &mut a[i][k] }`. What exists: the column box
 unfold `type_vplace_slice_unfold_own_at_instr` already accepts fat pointees (`syn_kind ≠ MKThin`);
 `lty_colok` allows `OwnPtrLty n (SliceLty lt)` in elements; the inner focus, borrow and the inner
