@@ -624,7 +624,7 @@ Section slice_absorb_place.
       tπ d g tid l :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty α) in
-    pctx_fields Ke → syn_pindep 𝔅 = true →
+    pctx_cpos Ke → syn_pindep 𝔅 = true →
     (∀ p, col_path (pctx_path Ke []) q None p → blk_lookup_opt ζm p = None) →
     ⧖((m + S d) `max` g) -∗
     ltype_obownb [] false false false iv (SliceLty lt) m (lty_pat (SliceLty lt))
@@ -639,11 +639,11 @@ Section slice_absorb_place.
     iApply (big_sepL2_impl with "B"). iIntros "!>" (j e tπ' He _) "H".
     rewrite list_lookup_imap in He. apply fmap_Some in He as (y & Hy & ->).
     rewrite !lty_rfn_plug !lty_pat_plug. cbn [lty_rfn].
-    iApply (obown_plug_cpos_phantom with "⧖ H"). by apply pctx_fields_cpos.
+    by iApply (obown_plug_cpos_phantom with "⧖ H").
   Qed.
 
   Lemma lty_wfg_slice_freeze s {𝔄 𝔅} (Ke: pctx 𝔅 𝔄) (ty: type 𝔅) κ :
-    pctx_fields Ke → lty_colok false (pctx_plug Ke (UniqBlocked ty κ)) = true →
+    pctx_cpos Ke → lty_colok false (pctx_plug Ke (UniqBlocked ty κ)) = true →
     lty_wfg s (SliceLty (pctx_plug Ke (OfTy ty))) → lty_wfg s (SliceLty (pctx_plug Ke (UniqBlocked ty κ))).
   Proof.
     intros HK Hc'. cbn [lty_wfg]. intros (H1 & H2 & H3 & Hs & Hw & Hc).
@@ -664,7 +664,7 @@ Section slice_absorb_place.
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty κ) in
-    pctx_fields Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
+    pctx_cpos Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
     pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     lctx_lft_incl E L κ (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (SliceLty lt)) +[] (pctx_plug K (SliceLty lt')) +[]
@@ -672,7 +672,7 @@ Section slice_absorb_place.
       (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path Ke []) (pctx_vpath K) None a.2)]).
   Proof.
     intros lt lt' HK Hi Hc Hh Hfat Hincl Alv.
-    have Hc' : lty_colok false lt' = true by eapply lty_colok_plug_fields.
+    have Hc' : lty_colok false lt' = true by eapply lty_colok_plug_cpos.
     set rc := pctx_path Ke [].
     eapply vplace_ghost_tr; [|eapply (vplace_ghost_seq E L p _ (pctx_plug K (SliceLty lt)) _
       +[] +[] +[] 0 (S (pctx_vne K) + 2));
@@ -686,14 +686,14 @@ Section slice_absorb_place.
     - exact Alv.
     - cbn [lty_fold]. f_equal. by apply lty_fold_plug_eq'.
     - subst lt lt'. cbn [lty_num_receipts].
-      have := lty_ncol_plug_fields_eq Ke (UniqBlocked ty κ) (OfTy ty) (pctx_vne K) (pctx_vnmm K) HK.
-      simpl. lia.
+      have := lty_ncol_plug_cpos_eq Ke (UniqBlocked ty κ) (OfTy ty) (pctx_vne K) (pctx_vnmm K) HK.
+      simpl. rewrite (pctx_cpos_ne Ke _ _ HK). lia.
     - apply Forall_forall=> α Hα. subst lt lt'. cbn [lty_pat] in Hα |- *.
       rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug in Hα |- *.
       destruct (pat_blk_lfts_plug Ke (lty_pat (OfTy ty)) (lty_pat (UniqBlocked ty κ)) α Hα) as [Hκ|Hold].
       + right. have -> : α = κ by cbn in Hκ; set_solver. exact Hincl.
       + left. split; [exact Hold|].
-        rewrite !(pat_okeys_plug Ke) //; exact (pctx_fields_noshr Ke HK).
+        rewrite !(pat_okeys_plug Ke) //; exact (pctx_cpos_noshr Ke HK).
     - done.
     - intros _ _. apply lty_wf_to_all=> s. by apply lty_wfg_slice_freeze.
     - intros xl y ζm q _ Hn. apply rfn_conv_eq. by rewrite lty_rfn_freeze.
@@ -723,7 +723,7 @@ Section slice_absorb_place.
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty κ) in
-    pctx_fields Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
+    pctx_cpos Ke → syn_pindep 𝔇 = true → lty_colok false lt = true →
     pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     lctx_lft_incl E L κ (pctx_blft K) → lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceLty lt)] (skips (S (pctx_vne K)) (Seq Skip Skip))

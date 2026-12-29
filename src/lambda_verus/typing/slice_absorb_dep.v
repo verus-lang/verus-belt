@@ -8,9 +8,9 @@ once to the current values of the leaves (with their bytes, [phantom_cell]) and 
 enclosing unique borrow ([design_docs/slice-unfold-handover.md], "Representation of decision 1").
 The tokens of the dependencies of the leaves come from their sharing at a fresh lifetime, which
 ends at once ([share_resolve_list], an instance of [share_guarded_list]); the blocked leaves hold
-the leaves themselves ([ofty_phantom_dep_owned]). The rule at the whole referent of a unique
-borrow is in [slice_absorb_dep_box.v] (at column positions, also below boxes); the rule in
-[Owned] mode in [slice_absorb_dep_own.v]. *)
+the leaves themselves ([ofty_phantom_dep_owned]). The rules at the whole referent of a unique
+borrow and in [Owned] mode are in [slice_absorb_dep_box.v] (at column positions, also below
+boxes; the facts about the trees in [Owned] mode in [slice_absorb_dep_own.v]). *)
 
 From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
