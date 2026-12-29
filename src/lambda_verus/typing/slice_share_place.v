@@ -4,19 +4,22 @@ A shared borrow of a position [Ke] of the focused element [k] of a uniform slice
 generic share rule at the hole [PSliceAt lt px w (pctx_plug Ke PHole)]) makes its leaf
 shared-blocked at [α]. The share-absorb turns the focused slice place back into a uniform one,
 whose elements all have a shared-blocked leaf at [Ke]: the leaves of the other elements are
-shared at [α] too ([design_docs/slice-unfold-design.md], §3.4 rule 4, decision D7 (a)). The
-shares of the other elements are done in parallel, within one batch of credits independent of the
-length of the slice. The leaf type is [Copy]: its ghost ownership is persistent, so the
+shared at [α] too ([design_docs/slice-unfold-design.md], §3.4 rule 4, decision D7 (a)). For a
+[Copy] leaf type the shares of the other elements are done in parallel, within one batch of
+credits independent of the length of the slice: its ghost ownership is persistent, so the
 inheritance of a shared leaf needs only the bytes back, which are timeless, and no credit per
-element ([design_docs/slice-unfold-handover.md], "Stage 5"). The refinement, the byte tree and
-the blocking map of the place do not change. *)
+element. For a leaf of any type each other element's leaf is shared with the credits of one
+package, and its inheritance keeps one credit for the later of the lifetime logic; the packages
+are minted by the [Skip]s of the rule, [max_usize] of them, as a slice of elements of a nonzero
+size has at most [max_usize] elements. The refinement, the byte tree and the blocking map of the
+place do not change. *)
 
 From iris.proofmode Require Import proofmode.
 From lrust.lang Require Import proofmode.
 From guarding Require Import guard tactics.
 From lrust.typing Require Export slice_unblock_own.
 From lrust.typing Require Import type_context programs lft_contexts uniq_util own value_ctx bmask_plug pctx_tree
-  bytes_comb.
+  bytes_comb place_ghost place_slice_uniq place_share.
 Set Default Proof Using "Type".
 
 Section share_absorb.
@@ -229,6 +232,68 @@ Section share_absorb.
     iModIntro. rewrite /ofty_owned_atb bkfrz_b. by iFrame "Pt Gw".
   Qed.
 
+  (** The leaves of a list, of any type, shared at [α] one by one ([ofty_owned_share_atb]), with
+      the credits [£(m + (d + 1))] of each: [m] for the laters of its ghost ownership, the rest
+      for its share and the later of its inheritance. *)
+  Lemma gen_share_list {𝔇 W} (ty: type 𝔇) E α (ws: list W) (xv: W → ~~𝔇)
+      (lv: W → thin_ptr) (fb: W → list fbyte) m d g tid G :
+    lazyE ⊆ E → Timeless G → syn_sized 𝔇 →
+    llft_ctx -∗ α ⊑ ty_lft ty -∗ (G &&{↑NllftG}&&> @[α]) -∗ G -∗ ([∗ list] w ∈ ws, £ (m + (d + 1))) -∗
+    ([∗ list] w ∈ ws, (⌜ptr_valid_range (lv w) (ty_bsize ty)⌝ ∗ bkfrz [] ty (lv w) (xv w) (fb w)) ∗
+      ▷^m ty.(ty_gho_own) (xv w) d g tid) ={E}=∗
+      G ∗ [∗ list] w ∈ ws, shr_blocked_owned_bb [] m ty α (PlaceIn (xv w)) (λ _, fb w) d g tid (lv w).
+  Proof.
+    iIntros (HE ? Hsz) "#LFT #Incl #Gα G Cs L".
+    iInduction ws as [|w ws IH]; [by iFrame|]. cbn [big_opL].
+    iDestruct "Cs" as "[£ Cs]". iDestruct "L" as "[[[%Hv Pt] Gho] L]".
+    iDestruct (lc_split with "£") as "[£m £d]".
+    iMod (lc_fupd_elim_laterN with "£m Gho") as "Gho".
+    iMod (ofty_owned_share_atb E m [] ty α (xv w) (fb w) d g tid (lv w) G with "LFT [] Incl Gα G £d Pt Gho")
+      as "(G & _ & $)"; [done|done|exact Hv|iApply bk_wf_nil|].
+    iApply ("IH" with "G Cs L").
+  Qed.
+
+  (** The leaves of a list shared at [α]: of a [Copy] type within one batch of credits
+      ([copy_share_list]), or of any type with one package of the [c'] packages per leaf
+      ([gen_share_list]). *)
+  Lemma share_list_pkg {𝔇 W} (ty: type 𝔇) E α (ws: list W) (xv: W → ~~𝔇)
+      (lv: W → thin_ptr) (fb: W → list fbyte) m d g tid G D c' :
+    lazyE ∪ ↑timeN ⊆ E → Timeless G → syn_sized 𝔇 →
+    inhabited (Copy ty) ∨ length ws ≤ c' → m + d ≤ 2 * D + 1 →
+    llft_ctx -∗ time_ctx -∗ ⧖D -∗ α ⊑ ty_lft ty -∗ (G &&{↑NllftG}&&> @[α]) -∗ G -∗ £ (m + d) -∗
+    ⧗(c' * (2 + D)) -∗
+    ([∗ list] w ∈ ws, (⌜ptr_valid_range (lv w) (ty_bsize ty)⌝ ∗ bkfrz [] ty (lv w) (xv w) (fb w)) ∗
+      ▷^m ty.(ty_gho_own) (xv w) d g tid) ={E}=∗
+      G ∗ [∗ list] w ∈ ws, shr_blocked_owned_bb [] m ty α (PlaceIn (xv w)) (λ _, fb w) d g tid (lv w).
+  Proof.
+    iIntros (HE ? Hsz Hc Hmd) "#LFT #TIME #⧖ #Incl #Gα G £ ⧗ L".
+    destruct Hc as [[Hcp]|Hl].
+    - iApply (copy_share_list with "LFT Incl Gα G £ L"); [set_solver|done].
+    - iDestruct (pkg_split_list ws c' (2 + D) Hl with "⧗") as "Ps".
+      iAssert (|={E}=> [∗ list] w ∈ ws, £(m + (d + 1)))%I with "[Ps]" as ">Cs".
+      { iApply big_sepL_fupd. iApply (big_sepL_impl with "Ps"). iIntros "!>" (j w _) "P".
+        iMod (pkg_credits with "TIME P ⧖") as "[£ _]"; [set_solver|]. iModIntro.
+        iApply (lc_weaken with "£"). rewrite /advance_credits. nia. }
+      iApply (gen_share_list with "LFT Incl Gα G Cs L"); [set_solver|done].
+  Qed.
+
+  Lemma length_omap_imap_le {A B} (f: nat → A → option B) (l: list A) :
+    length (omap id (imap f l)) ≤ length l.
+  Proof.
+    rewrite -(length_imap f l). generalize (imap f l). clear. intros l.
+    induction l as [|a l IH]; [done|]. cbn. destruct a; cbn; lia.
+  Qed.
+
+  (** The shares of the other elements are paid: the type is [Copy], or there are at most
+      [max_usize] of them (the elements are not zero-sized, [max_usize_len]). *)
+  Lemma share_absorb_case {𝔄 𝔇 A} (ty: type 𝔇) c' (ws: list A) (ys: list (~~𝔄)) l :
+    length ws ≤ length ys → ptr_valid_range l (length ys * syn_bsize 𝔄) →
+    inhabited (Copy ty) ∨ (max_usize ≤ c' ∧ 0 < syn_bsize 𝔄) → inhabited (Copy ty) ∨ length ws ≤ c'.
+  Proof.
+    intros Hw Hv [?|[Hm Hs]]; [by left|right].
+    have := max_usize_len l (length ys) (syn_bsize 𝔄) Hs Hv. lia.
+  Qed.
+
   (** ** The refinement and the receipts *)
 
   Lemma lty_rfn_share_absorb {𝔄 𝔅} (Ke: pctx 𝔅 𝔄) (ty: type 𝔅) α px xs ζm q :
@@ -254,18 +319,19 @@ Section share_absorb.
 
   (** At the whole referent of a unique borrow: the node in the compound body of the borrow. *)
   Lemma vplace_conv_slice_share_absorb_uniq {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} (K: pctx (sliceₛ 𝔄) 𝔅) κ
-      (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) `{!Copy ty} α px :
+      (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) α px c' :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (ShrBlocked (OfTy ty) α) in
     pctx_uend K = Some κ → pctx_cpos Ke → lty_colok false lt' = true →
-    vplace_conv_genmWIP K (SliceAtLty lt px lt') (SliceLty lt')
+    inhabited (Copy ty) ∨ (max_usize ≤ c' ∧ 0 < syn_bsize 𝔄) →
+    vplace_conv_genmWIPX K (SliceAtLty lt px lt') (SliceLty lt')
       (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
-      (λ _: plist (~~) [], True) (λ _ _ _, True) True α (α ⊑ ty_lft ty).
+      (λ _: plist (~~) [], True) (λ _ _ _, True) True α (α ⊑ ty_lft ty) c'.
   Proof.
-    intros lt lt' Hu HK Hc. subst lt lt'.
+    intros lt lt' Hu HK Hc Hcp. subst lt lt'.
     split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE ? Hdh ? Hvl)
-      "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ H".
+      "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Huok := lty_hok_uend K κ _ Hu Huk.
     set ys := pctx_get K x. set q := pctx_vpath K.
     set X := SliceAtLty (pctx_plug Ke (OfTy ty)) px (pctx_plug Ke (ShrBlocked (OfTy ty) α)).
@@ -312,9 +378,11 @@ Section share_absorb.
         (λ w, (⌜ptr_valid_range (ts !!! w.1).1 (ty_bsize ty)⌝ ∗ bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2) ∗
           ▷^(pctx_mode Ke 0) ty.(ty_gho_own) (pctx_get Ke w.2) (pctx_depth Ke dh) gh tid)%I); [|iExact "As"].
       intros j y. rewrite /f. by case_decide. }
-    iMod (copy_share_list ty E α (omap id (imap f ys)) (λ w, pctx_get Ke w.2) (λ w, (ts !!! w.1).1)
-      (λ w, (ts !!! w.1).2) (pctx_mode Ke 0) (pctx_depth Ke dh) gh tid (fractional.half γh)
-      with "LFT Incl Hα H2 [£D] As") as "[H2 Ss]"; [set_solver|exact sized| |].
+    iMod (share_list_pkg ty E α (omap id (imap f ys)) (λ w, pctx_get Ke w.2) (λ w, (ts !!! w.1).1)
+      (λ w, (ts !!! w.1).2) (pctx_mode Ke 0) (pctx_depth Ke dh) gh tid (fractional.half γh) D c'
+      with "LFT TIME ⧖D Incl Hα H2 [£D] ⧗x As") as "[H2 Ss]";
+      [done|exact sized|exact (share_absorb_case ty c' _ ys lh (length_omap_imap_le f ys) Hvl Hcp)|
+       rewrite (pctx_depth_sub Ke); lia| |].
     { iApply (lc_weaken with "£D"). rewrite (pctx_depth_sub Ke). lia. }
     iAssert ([∗ list] j ↦ y ∈ ys, if decide (j = px_len px 0) then emp else
       shr_blocked_owned_bb [] (pctx_mode Ke 0) ty α (PlaceIn (pctx_get Ke y)) (λ _, (ts !!! j).2) (pctx_depth Ke dh) gh tid (ts !!! j).1)%I
@@ -357,18 +425,19 @@ Section share_absorb.
 
   (** In [Owned] mode at the end of the allocation ([pctx_ltail K]): the node at the hole. *)
   Lemma vplace_conv_slice_share_absorb_own {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} (K: pctx (sliceₛ 𝔄) 𝔅)
-      `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) `{!Copy ty} α px :
+      `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) α px c' :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (ShrBlocked (OfTy ty) α) in
     pctx_ltail K = true → pctx_cpos Ke → lty_colok false lt' = true →
-    vplace_conv_genmWIP K (SliceAtLty lt px lt') (SliceLty lt')
+    inhabited (Copy ty) ∨ (max_usize ≤ c' ∧ 0 < syn_bsize 𝔄) →
+    vplace_conv_genmWIPX K (SliceAtLty lt px lt') (SliceLty lt')
       (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
-      (λ _: plist (~~) [], True) (λ _ _ _, True) True α (α ⊑ ty_lft ty).
+      (λ _: plist (~~) [], True) (λ _ _ _, True) True α (α ⊑ ty_lft ty) c'.
   Proof.
-    intros lt lt' Htl HK Hc. subst lt lt'.
+    intros lt lt' Htl HK Hc Hcp. subst lt lt'.
     split; [intros Hx; by rewrite (pctx_ltail_xseen K Htl) in Hx|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE Hdl [Hdh Hgh] Hvf Hvl)
-      "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ H".
+      "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Hu := pctx_ltail_uend K Htl.
     have Hvt : pctx_vfat K = true by apply pctx_ltail_vfat.
     set ys := pctx_get K x. set q := pctx_vpath K.
@@ -398,9 +467,11 @@ Section share_absorb.
         (λ w, (⌜ptr_valid_range (ts !!! w.1).1 (ty_bsize ty)⌝ ∗ bkfrz [] ty (ts !!! w.1).1 (pctx_get Ke w.2) (ts !!! w.1).2) ∗
           ▷^(pctx_mode Ke m) ty.(ty_gho_own) (pctx_get Ke w.2) (pctx_depth Ke dh) gh tid)%I); [|iExact "As"].
       intros j y. rewrite /f. by case_decide. }
-    iMod (copy_share_list ty E α (omap id (imap f ys)) (λ w, pctx_get Ke w.2) (λ w, (ts !!! w.1).1)
-      (λ w, (ts !!! w.1).2) (pctx_mode Ke m) (pctx_depth Ke dh) gh tid G with "LFT Incl Gα G [£m £d] As")
-      as "[G Ss]"; [set_solver|exact sized| |].
+    iMod (share_list_pkg ty E α (omap id (imap f ys)) (λ w, pctx_get Ke w.2) (λ w, (ts !!! w.1).1)
+      (λ w, (ts !!! w.1).2) (pctx_mode Ke m) (pctx_depth Ke dh) gh tid G D c'
+      with "LFT TIME ⧖D Incl Gα G [£m £d] ⧗x As") as "[G Ss]";
+      [done|exact sized|exact (share_absorb_case ty c' _ ys lh (length_omap_imap_le f ys) Hvl Hcp)|
+       rewrite (pctx_mode_add Ke m) (pctx_depth_sub Ke); lia| |].
     { iAssert (£(m + dh))%I with "[£m £d]" as "£md"; [iApply lc_split; iFrame|].
       iApply (lc_weaken with "£md"). rewrite (pctx_mode_add Ke m) (pctx_depth_sub Ke). lia. }
     iAssert ([∗ list] j ↦ y ∈ ys, if decide (j = px_len px 0) then emp else
@@ -421,28 +492,25 @@ Section share_absorb.
 
   (** ** The rule *)
 
-  (** The share-absorb: the focused element [k] has a leaf shared at [κ] at the position [Ke];
-      the same leaf of every other element is shared at [κ] too, so the place becomes the uniform
-      slice place of the shared-blocked elements. The value, the refinement and the blocking map
-      do not change. At the whole referent of a unique borrow or at the end of the allocation (an
-      unsized hole is always at such a position); the leaf type is [Copy], included in [κ] (as for
-      the share of a leaf), and [κ] is alive. *)
-  Lemma ghost_vplace_slice_share_absorb {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L p
-      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) `{!Copy ty}
-      κ px :
+  (** The share-absorb with [c'] packages for the shares of the other elements: none for a [Copy]
+      leaf type, one per element otherwise ([max_usize] of them, the elements not zero-sized). *)
+  Lemma ghost_vplace_slice_share_absorb_pkg {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇)
+      κ px c' :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (ShrBlocked (OfTy ty) κ) in
     pctx_cpos Ke → lty_colok false lt = true → pctx_hnsl K →
     is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     elctx_sat E L (ty_outlives_E ty κ) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ →
-    vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[] 2
+    inhabited (Copy ty) ∨ (max_usize ≤ c' ∧ 0 < syn_bsize 𝔄) →
+    vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[] (0 + c' + 2)
       (λ post '-[a], post -[a]).
   Proof.
-    intros lt lt' HK Hc Hh Hfat Out Alv Alvκ.
+    intros lt lt' HK Hc Hh Hfat Out Alv Alvκ Hcp.
     have Hc' : lty_colok false lt' = true by eapply lty_colok_plug_cpos.
-    eapply vplace_ghost_tr; [|apply (vplace_ghost_change_genmWIP E L p K (SliceAtLty lt px lt')
+    eapply vplace_ghost_tr; [|apply (vplace_ghost_change_genmWIPX E L p K (SliceAtLty lt px lt')
       (SliceLty lt') +[] +[] -[] (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
-      (λ _, True) (λ _ _ _, True) True 0 κ (κ ⊑ ty_lft ty)%I)].
+      (λ _, True) (λ _ _ _, True) True 0 κ (κ ⊑ ty_lft ty)%I c')].
     - intros post [a []] mask π Hpost. split; [done|]. intros _ [] _ _. by destruct a.
     - iIntros "L E". iDestruct (Out with "L E") as "#Out". iModIntro.
       by iApply elctx_interp_ty_outlives_E.
@@ -462,6 +530,27 @@ Section share_absorb.
     - by iIntros.
   Qed.
 
+  (** The share-absorb: the focused element [k] has a leaf shared at [κ] at the position [Ke];
+      the same leaf of every other element is shared at [κ] too, so the place becomes the uniform
+      slice place of the shared-blocked elements. The value, the refinement and the blocking map
+      do not change. At the whole referent of a unique borrow or at the end of the allocation (an
+      unsized hole is always at such a position); the leaf type is [Copy], included in [κ] (as for
+      the share of a leaf), and [κ] is alive. *)
+  Lemma ghost_vplace_slice_share_absorb {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) `{!Copy ty}
+      κ px :
+    let lt := pctx_plug Ke (OfTy ty) in
+    let lt' := pctx_plug Ke (ShrBlocked (OfTy ty) κ) in
+    pctx_cpos Ke → lty_colok false lt = true → pctx_hnsl K →
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    elctx_sat E L (ty_outlives_E ty κ) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ →
+    vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[] 2
+      (λ post '-[a], post -[a]).
+  Proof.
+    intros. apply (ghost_vplace_slice_share_absorb_pkg E L p K Ke ty κ px 0); try done.
+    left. by constructor.
+  Qed.
+
   Lemma type_vplace_slice_share_absorb_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L I p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) `{!Copy ty}
       κ px :
@@ -473,5 +562,23 @@ Section share_absorb.
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (SliceLty lt')]) (λ post '-[a], post -[a]).
   Proof. intros. apply typed_instr_of_ghost2. by apply ghost_vplace_slice_share_absorb. Qed.
+
+  (** The share-absorb of a leaf of any type: the leaf of each other element is shared with the
+      credits of one package, minted by the [Skip]s of the rule: [max_usize] of them, as a slice
+      of elements of a nonzero size has at most [max_usize] elements. *)
+  Lemma type_vplace_slice_share_absorb_gen_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L I p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ px :
+    let lt := pctx_plug Ke (OfTy ty) in
+    let lt' := pctx_plug Ke (ShrBlocked (OfTy ty) κ) in
+    pctx_cpos Ke → lty_colok false lt = true → pctx_hnsl K →
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    elctx_sat E L (ty_outlives_E ty κ) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ →
+    0 < syn_bsize 𝔄 →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')] (skips max_usize (Seq Skip Skip))
+      (const +[p ◁ₗ pctx_plug K (SliceLty lt')]) (λ post '-[a], post -[a]).
+  Proof.
+    intros. apply typed_instr_of_ghost_skips.
+    apply (ghost_vplace_slice_share_absorb_pkg E L p K Ke ty κ px max_usize); try done. by right.
+  Qed.
 
 End share_absorb.

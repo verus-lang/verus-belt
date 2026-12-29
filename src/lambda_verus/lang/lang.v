@@ -1448,6 +1448,14 @@ Definition share (e : expr) : expr := place_addr e.
 Fixpoint skips (k : nat) (e : expr) : expr :=
   match k with O => e | S k => Seq Skip (skips k e) end.
 
+(** A substitution and the closedness of [skips k e] are those of [e], also for a [k] that does
+    not compute (e.g. [max_usize]). *)
+Lemma subst_skips x es k e : subst x es (skips k e) = skips k (subst x es e).
+Proof. induction k as [|k IH]; [done|]. cbn [skips]. by rewrite -IH. Qed.
+
+Lemma is_closed_skips X k e : is_closed X e → is_closed X (skips k e).
+Proof. intros He. induction k as [|k IH]; [done|]. cbn [skips is_closed]. by apply andb_True. Qed.
+
 (** A byte copy of the [mty_size m] bytes of the place at the address [e2] to the place at
     the address [e1]: a non-atomic, untyped [MemCopy] (byte-preserving), each address taken
     in one step ([place_addr]). It is the instruction of the unified place copies

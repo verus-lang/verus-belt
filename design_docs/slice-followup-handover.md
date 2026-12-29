@@ -19,7 +19,7 @@ receipts needed is still bounded."
 - The dormant flag `col` of the interpretation and the plain unique-borrow nodes are removed
   first, so that the printed `ltype_obownb` declaration is back to its form before slice-unfold.
 
-## Representation (internal choices)
+## Representation (internal choices, stage B)
 
 - `max_usize` (place_ghost.v): `Z.to_nat (int_modulus usize - 1)`, the largest `usize`. It stays
   symbolic: `PTR_SIZE` is sealed, so no tactic computes it, and `Arguments max_usize : simpl
@@ -49,18 +49,42 @@ touched those files): `ltype_own_cogcp`/`ltype_obowncb`, `uniq_col_node`, `uniq_
 `ltype_obowncb_colok_in` are gone; the manifest entry is again `@decl ltype_obownb`. Clean
 `make -j16 vos && make -j16 vok`.
 
-## Stage B: the share-absorb of non-`Copy` leaves (stage 5, item 4)
+## Stage B: the share-absorb of non-`Copy` leaves (stage 5, item 4) (done)
 
-Plan: `gen_share_list` (slice_share_place.v): the leaves of a list shared one by one with
-`ofty_owned_share_atb` (its inheritance keeps one credit for the later of the lifetime logic),
-`£(m + (d + 1))` per leaf; `share_list_pkg`: either `copy_share_list` (a `Copy` type) or
-`gen_share_list` with one package per leaf (`£(advance_credits D)`). The conversions
-`vplace_conv_slice_share_absorb_uniq`/`_own` take `c'` packages and `inhabited (Copy ty) ∨
-(max_usize ≤ c' ∧ 0 < syn_bsize 𝔄)`; the printed rule `type_vplace_slice_share_absorb_instr`
-(`Copy`, `Seq Skip Skip`) keeps its statement; the new rule
-`type_vplace_slice_share_absorb_gen_instr` (any leaf type, `skips max_usize (Seq Skip Skip)`,
-premise `0 < syn_bsize 𝔄`) is a new item. The same for the `SumAnyLty` component
-(slice_enum_share.v).
+Clean `make -j16 vos && make -j16 vok`.
+- place_ghost.v: `max_usize`, `max_usize_len`, `pkg_split_list`; lang.v: `subst_skips`,
+  `is_closed_skips`; tyapply.v: `push_subst_in` and `solve_closed_pe` push substitutions into, and
+  prove the closedness of, `skips k e` for a `k` that is not a numeral (`max_usize`), so that a
+  program with `skips max_usize …` is substituted without unfolding `skips`; numerals behave as
+  before.
+- place_slice_uniq.v: `vplace_conv_genmWIPX` (the conversion also gets `⧗(c' * (2 + D))`),
+  `vplace_conv_genmWIP_WIPX`, `vplace_ghost_change_genmWIPX` (`c + c' + 2` packages);
+  `vplace_ghost_change_genmWIP` is its instance at `c' = 0`.
+- slice_share_place.v: `gen_share_list` (the leaves shared one by one with `ofty_owned_share_atb`,
+  `£(m + (d + 1))` each: the laters of the ghost ownership, the share, and the credit kept by the
+  inheritance), `share_list_pkg` (a `Copy` type: `copy_share_list`; otherwise one package per
+  leaf, turned into `£(advance_credits D)` by `pkg_credits`), `length_omap_imap_le`,
+  `share_absorb_case` (the length bound, `max_usize_len`); the conversions
+  `vplace_conv_slice_share_absorb_uniq`/`_own` take `c'` and `inhabited (Copy ty) ∨ (max_usize ≤
+  c' ∧ 0 < syn_bsize 𝔄)`; `ghost_vplace_slice_share_absorb_pkg` (`0 + c' + 2` packages); the
+  printed `ghost_vplace_slice_share_absorb` / `type_vplace_slice_share_absorb_instr` keep their
+  statements (instances at `c' = 0`, `Copy`); **new rule** (new item)
+  `type_vplace_slice_share_absorb_gen_instr`: no `Copy`, instruction `skips max_usize (Seq Skip
+  Skip)`, new premise `0 < syn_bsize 𝔄`.
+- slice_enum_share.v: the same for a component of an enum (`share_sel_share` with `c'` packages,
+  `ghost_vplace_slice_share_absorb_sumany_pkg`); **new rule** (new item)
+  `type_vplace_slice_share_absorb_sumany_gen_instr`; the printed `Copy` rule unchanged.
+- examples/slice_share.v: `share_box` (`fn share_box<'a>(v: &'a mut [(Box<u64>, u64)], i: usize,
+  j: usize) -> &'a Box<u64> { let x = &v[i].0; v[j].1 = v[j].1.wrapping_add(1); x }`): the box
+  `v[i].0` shared, the share-absorb of a non-`Copy` leaf, `v[j].1` written while the column is
+  shared, `v` given up, `x` returned; RustHorn's specification. `0 < syn_bsize` of the element by
+  `struct_offset_bound` (a `u64` field). Manifest: `@print max_usize`, `@check` of the two new
+  rules; setup.txt: `!assumptions … share_box_type`.
+- Not done (recorded): the compound unblock of a shared column of non-`Copy` leaves at a local
+  lifetime (`scunblk_slice` fires the `ShrBlocked` leaves by `unblock_shr_blocked_bown`, whose
+  inheritance now holds its credit; expected to work as is, not tried in an example); the
+  `Owned`-mode compound unblock at a slice-typed hole (`Box<[T]>`) and an example of a split of a
+  slice with a shared column (stage-5 leftovers, unchanged).
 
 ## Stage C: the column form of `&mut` elements (stage 8, item 1)
 
@@ -79,6 +103,6 @@ Plan (normal nodes in columns; no plain nodes):
 
 ## Next
 
-Stage B, then stage C, then the other items of the follow-up list (stage 9 column forms u1, r6,
+Stage C, then the other items of the follow-up list (stage 9 column forms u1, r6,
 `slty_excl`, `lty_excl` of `SumAnyLty`; the stage-4/5/6/7/2 leftovers), with bounded skips wherever
 a per-element cost was the blocker.

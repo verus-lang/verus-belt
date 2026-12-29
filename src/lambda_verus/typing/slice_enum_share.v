@@ -194,39 +194,45 @@ Section slice_enum_share.
       apply big_sepL_omap_sel. intros k y. case_decide; [done|]. by destruct (psum_proj j (pctx_get Ke y)).
     Qed.
 
-    (** The share of the leaves, in parallel: none if no other element is at variant [j]. *)
-    Lemma share_sel_share `{!Copy ty} `{!Sized 𝔇} E (ts: list (thin_ptr * list fbyte)) px m d g tid (ys: list (~~𝔄)) G :
-      lazyE ⊆ E → Timeless G →
-      llft_ctx -∗ κ ⊑ ty_lft ty -∗ (G &&{↑NllftG}&&> @[κ]) -∗ G -∗ £ (m + d) -∗
+    (** The share of the leaves (none if no other element is at variant [j]): in parallel for a
+        [Copy] type, with one of the [c'] packages per leaf otherwise ([share_list_pkg]). *)
+    Lemma share_sel_share `{!Sized 𝔇} E (ts: list (thin_ptr * list fbyte)) px m d g tid (ys: list (~~𝔄)) G
+        Dp c' :
+      lazyE ∪ ↑timeN ⊆ E → Timeless G →
+      inhabited (Copy ty) ∨ length (omap id (imap (fsel px) ys)) ≤ c' → m + d ≤ 2 * Dp + 1 →
+      llft_ctx -∗ time_ctx -∗ ⧖Dp -∗ κ ⊑ ty_lft ty -∗ (G &&{↑NllftG}&&> @[κ]) -∗ G -∗ £ (m + d) -∗
+      ⧗(c' * (2 + Dp)) -∗
       ([∗ list] k ↦ y ∈ ys, SA1 px m d g tid k y (ts !!! k)) ={E}=∗
       G ∗ [∗ list] k ↦ y ∈ ys, SB1 px m d g tid k y (ts !!! k).
     Proof.
-      iIntros (HE ?) "#LFT #Incl #Gκ G £ As". rewrite share_sel_split share_sel_back.
+      iIntros (HE ? Hc Hmd) "#LFT #TIME #⧖ #Incl #Gκ G £ ⧗ As". rewrite share_sel_split share_sel_back.
       iDestruct (big_sepL_sep with "As") as "[Ps As]".
       destruct (omap id (imap (fsel px) ys)) as [|w0 ws] eqn:Ews; [by iFrame|].
       iDestruct "Ps" as "[%Hk _]".
-      iApply (copy_share_list ty E κ (w0 :: ws) (λ w, pctx_get Kc w.2) (λ w, (ts !!! w.1).1) (λ w, (ts !!! w.1).2)
-        (M m) (D d) g tid G with "LFT Incl Gκ G [£] As"); [done|exact sized|].
-      iApply (lc_weaken with "£").
-      have := pctx_mode_add Kc (pctx_mode Ke m). have := pctx_mode_add Kc (pctx_mode Ke 0).
-      have := pctx_mode_add Ke m. have := pctx_depth_sub Kc (pctx_depth Ke d). have := pctx_depth_sub Ke d.
-      lia.
+      have Hle : M m + D d ≤ m + d.
+      { have := pctx_mode_add Kc (pctx_mode Ke m). have := pctx_mode_add Kc (pctx_mode Ke 0).
+        have := pctx_mode_add Ke m. have := pctx_depth_sub Kc (pctx_depth Ke d). have := pctx_depth_sub Ke d.
+        lia. }
+      iApply (share_list_pkg ty E κ (w0 :: ws) (λ w, pctx_get Kc w.2) (λ w, (ts !!! w.1).1) (λ w, (ts !!! w.1).2)
+        (M m) (D d) g tid G Dp c' with "LFT TIME ⧖ Incl Gκ G [£] ⧗ As"); [done|exact sized|exact Hc|lia|].
+      iApply (lc_weaken with "£"). lia.
     Qed.
 
 
     (** At the whole referent of a unique borrow: the node in the compound body of the borrow. *)
     Lemma vplace_conv_slice_share_absorb_sumany_uniq `{!Sized 𝔄} `{!Sized 𝔇} {𝔅} (K: pctx (sliceₛ 𝔄) 𝔅) κu
-        `{!Copy ty} px :
+        px c' :
       pctx_uend K = Some κu → pctx_cpos Ke → pctx_cpos Kc → lts +!! j = pctx_plug Kc (OfTy ty) →
       lty_colok false (SumAnyLty EL lts) = true → lty_colok false ltS' = true →
-      vplace_conv_genmWIP K (SliceAtLty ltS px ltS') (SliceLty ltS')
+      inhabited (Copy ty) ∨ (max_usize ≤ c' ∧ 0 < syn_bsize 𝔄) →
+      vplace_conv_genmWIPX K (SliceAtLty ltS px ltS') (SliceLty ltS')
         (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
-        (λ _: plist (~~) [], True) (λ _ _ _, True) True κ (κ ⊑ ty_lft ty).
+        (λ _: plist (~~) [], True) (λ _ _ _, True) True κ (κ ⊑ ty_lft ty) c'.
     Proof.
-      intros Hu HK HKc Hj Hc0 Hc.
+      intros Hu HK HKc Hj Hc0 Hc Hcp.
       split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κu Hu)) in Hx|].
       iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE ? Hdh ? Hvl)
-        "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ H".
+        "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
       have Huok := lty_hok_uend K κu _ Hu Huk.
       set ys := pctx_get K x. set q := pctx_vpath K.
       set X := SliceAtLty ltS px ltS'. set X' := SliceLty ltS'.
@@ -264,8 +270,9 @@ Section slice_enum_share.
       rewrite utok_false. iCombine "N U" as "N". iEval (rewrite -ltype_obown_split) in "N".
       iDestruct (slice_share_absorb_split_sumany px false 0 ζm ys q tπ0 dh gh tid lh with "N")
         as "(%ts & As & Cl)"; [done..|exact Hvl|].
-      iMod (share_sel_share E ts px 0 dh gh tid ys (fractional.half γh) with "LFT Incl Hα H2 [£D] As")
-        as "[H2 Ss]"; [set_solver| |].
+      iMod (share_sel_share E ts px 0 dh gh tid ys (fractional.half γh) D c'
+        with "LFT TIME ⧖D Incl Hα H2 [£D] ⧗x As") as "[H2 Ss]";
+        [done|exact (share_absorb_case ty c' _ ys lh (length_omap_imap_le _ ys) Hvl Hcp)|lia| |].
       { iApply (lc_weaken with "£D"). lia. }
       iDestruct ("Cl" with "Ss") as "N".
       iDestruct (ltype_obown_split with "N") as "[N U]".
@@ -300,17 +307,18 @@ Section slice_enum_share.
 
     (** In [Owned] mode at the end of the allocation ([pctx_ltail K]): the node at the hole. *)
     Lemma vplace_conv_slice_share_absorb_sumany_own `{!Sized 𝔄} `{!Sized 𝔇} {𝔅} (K: pctx (sliceₛ 𝔄) 𝔅)
-        `{!PctxVRoot K} `{!Copy ty} px :
+        `{!PctxVRoot K} px c' :
       pctx_ltail K = true → pctx_cpos Ke → pctx_cpos Kc → lts +!! j = pctx_plug Kc (OfTy ty) →
       lty_colok false (SumAnyLty EL lts) = true → lty_colok false ltS' = true →
-      vplace_conv_genmWIP K (SliceAtLty ltS px ltS') (SliceLty ltS')
+      inhabited (Copy ty) ∨ (max_usize ≤ c' ∧ 0 < syn_bsize 𝔄) →
+      vplace_conv_genmWIPX K (SliceAtLty ltS px ltS') (SliceLty ltS')
         (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
-        (λ _: plist (~~) [], True) (λ _ _ _, True) True κ (κ ⊑ ty_lft ty).
+        (λ _: plist (~~) [], True) (λ _ _ _, True) True κ (κ ⊑ ty_lft ty) c'.
     Proof.
-      intros Htl HK HKc Hj Hc0 Hc.
+      intros Htl HK HKc Hj Hc0 Hc Hcp.
       split; [intros Hx; by rewrite (pctx_ltail_xseen K Htl) in Hx|].
       iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE Hdl [Hdh Hgh] Hvf Hvl)
-        "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ H".
+        "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
       have Hu := pctx_ltail_uend K Htl.
       have Hvt : pctx_vfat K = true by apply pctx_ltail_vfat.
       set ys := pctx_get K x. set q := pctx_vpath K.
@@ -331,7 +339,8 @@ Section slice_enum_share.
       iDestruct (cumulative_time_receipt_mono 1 with "⧗") as "⧗"; [lia|].
       iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖D") as "[_ £a]"; [solve_ndisj|].
       iDestruct (lc_weaken dh with "£a") as "£d"; [rewrite /advance_credits; nia|].
-      iMod (share_sel_share E ts px m dh gh tid ys G with "LFT Incl Gα G [£m £d] As") as "[G Ss]"; [set_solver| |].
+      iMod (share_sel_share E ts px m dh gh tid ys G D c' with "LFT TIME ⧖D Incl Gα G [£m £d] ⧗x As")
+        as "[G Ss]"; [done|exact (share_absorb_case ty c' _ ys lh (length_omap_imap_le _ ys) Hvl Hcp)|lia| |].
       { iApply lc_split. iFrame. }
       iDestruct ("Cl" with "Ss") as "N".
       iModIntro. iSplit; [done|]. iExists (), [], 1%Qp, tπh. iSplit; [done|].
@@ -343,32 +352,29 @@ Section slice_enum_share.
 
   End sumany_share.
 
-  (** The share-absorb at a component of an enum at any variant: the focused element [k] has the
-      leaf at the position [Kc] (in the payload of variant [j] of its enum at [Ke]) shared at [κ];
-      the same leaf of every other element at variant [j] is shared at [κ] too, the elements at
-      another variant are unchanged, so the place becomes the uniform slice place with a
-      shared-blocked component. The value, the refinement and the blocking map do not change. As
-      [type_vplace_slice_share_absorb_instr]. *)
-  Lemma ghost_vplace_slice_share_absorb_sumany {𝔄 𝔅 𝔇 𝔅l} `{!Sized 𝔄} `{!Sized 𝔇} E L p
+  (** The share-absorb at a component of an enum, with [c'] packages for the shares of the other
+      elements (as [ghost_vplace_slice_share_absorb_pkg]). *)
+  Lemma ghost_vplace_slice_share_absorb_sumany_pkg {𝔄 𝔅 𝔇 𝔅l} `{!Sized 𝔄} `{!Sized 𝔇} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} EL (Ke: pctx (enumₛ EL 𝔅l) 𝔄)
-      (lts lts': hlist lty 𝔅l) j (Kc: pctx 𝔇 (𝔅l !!ₗ j)) (ty: type 𝔇) `{!Copy ty} κ px :
+      (lts lts': hlist lty 𝔅l) j (Kc: pctx 𝔇 (𝔅l !!ₗ j)) (ty: type 𝔇) κ px c' :
     let lt := pctx_plug Ke (SumAnyLty EL lts) in
     let lt' := pctx_plug Ke (SumAnyLty EL lts') in
     pctx_cpos Ke → pctx_cpos Kc → lts +!! j = pctx_plug Kc (OfTy ty) →
     lts' = hlist_set lts j (pctx_plug Kc (ShrBlocked (OfTy ty) κ)) →
     lty_colok false lt = true → pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     elctx_sat E L (ty_outlives_E ty κ) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ →
-    vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[] 2
+    inhabited (Copy ty) ∨ (max_usize ≤ c' ∧ 0 < syn_bsize 𝔄) →
+    vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[] (0 + c' + 2)
       (λ post '-[a], post -[a]).
   Proof.
-    intros lt lt' HK HKc Hj -> Hc Hh Hfat Out Alv Alvκ. subst lt lt'.
+    intros lt lt' HK HKc Hj -> Hc Hh Hfat Out Alv Alvκ Hcp. subst lt lt'.
     have Hc0 : lty_colok false (SumAnyLty EL lts) = true.
     { destruct (lty_colok_plug_cpos_hole Ke false _ HK Hc) as [[|] Hb]; exact Hb. }
     have Hc' : lty_colok false (pctx_plug Ke (SumAnyLty EL (hlist_set lts j (pctx_plug Kc (ShrBlocked (OfTy ty) κ))))) = true.
     { eapply lty_colok_plug_cpos; [done| |exact Hc]. intros b. by apply lty_colok_sumany_share. }
-    eapply vplace_ghost_tr; [|apply (vplace_ghost_change_genmWIP E L p K (SliceAtLty _ px _)
+    eapply vplace_ghost_tr; [|apply (vplace_ghost_change_genmWIPX E L p K (SliceAtLty _ px _)
       (SliceLty _) +[] +[] -[] (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
-      (λ _, True) (λ _ _ _, True) True 0 κ (κ ⊑ ty_lft ty)%I)].
+      (λ _, True) (λ _ _ _, True) True 0 κ (κ ⊑ ty_lft ty)%I c')].
     - intros post [a []] mask π Hpost. split; [done|]. intros _ [] _ _. by destruct a.
     - iIntros "L E". iDestruct (Out with "L E") as "#Out". iModIntro.
       by iApply elctx_interp_ty_outlives_E.
@@ -388,6 +394,28 @@ Section slice_enum_share.
     - by iIntros.
   Qed.
 
+  (** The share-absorb at a component of an enum at any variant: the focused element [k] has the
+      leaf at the position [Kc] (in the payload of variant [j] of its enum at [Ke]) shared at [κ];
+      the same leaf of every other element at variant [j] is shared at [κ] too, the elements at
+      another variant are unchanged, so the place becomes the uniform slice place with a
+      shared-blocked component. The value, the refinement and the blocking map do not change. As
+      [type_vplace_slice_share_absorb_instr]. *)
+  Lemma ghost_vplace_slice_share_absorb_sumany {𝔄 𝔅 𝔇 𝔅l} `{!Sized 𝔄} `{!Sized 𝔇} E L p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} EL (Ke: pctx (enumₛ EL 𝔅l) 𝔄)
+      (lts lts': hlist lty 𝔅l) j (Kc: pctx 𝔇 (𝔅l !!ₗ j)) (ty: type 𝔇) `{!Copy ty} κ px :
+    let lt := pctx_plug Ke (SumAnyLty EL lts) in
+    let lt' := pctx_plug Ke (SumAnyLty EL lts') in
+    pctx_cpos Ke → pctx_cpos Kc → lts +!! j = pctx_plug Kc (OfTy ty) →
+    lts' = hlist_set lts j (pctx_plug Kc (ShrBlocked (OfTy ty) κ)) →
+    lty_colok false lt = true → pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    elctx_sat E L (ty_outlives_E ty κ) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ →
+    vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[] 2
+      (λ post '-[a], post -[a]).
+  Proof.
+    intros. eapply (ghost_vplace_slice_share_absorb_sumany_pkg E L p K EL Ke lts lts' j Kc ty κ px 0); try done.
+    left. by constructor.
+  Qed.
+
   Lemma type_vplace_slice_share_absorb_sumany_instr {𝔄 𝔅 𝔇 𝔅l} `{!Sized 𝔄} `{!Sized 𝔇} E L I p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} EL (Ke: pctx (enumₛ EL 𝔅l) 𝔄)
       (lts lts': hlist lty 𝔅l) j (Kc: pctx 𝔇 (𝔅l !!ₗ j)) (ty: type 𝔇) `{!Copy ty} κ px :
@@ -400,4 +428,24 @@ Section slice_enum_share.
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (SliceLty lt')]) (λ post '-[a], post -[a]).
   Proof. intros. apply typed_instr_of_ghost2. by eapply ghost_vplace_slice_share_absorb_sumany. Qed.
+
+  (** As [type_vplace_slice_share_absorb_sumany_instr], for a leaf of any type: as
+      [type_vplace_slice_share_absorb_gen_instr]. *)
+  Lemma type_vplace_slice_share_absorb_sumany_gen_instr {𝔄 𝔅 𝔇 𝔅l} `{!Sized 𝔄} `{!Sized 𝔇} E L I p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} EL (Ke: pctx (enumₛ EL 𝔅l) 𝔄)
+      (lts lts': hlist lty 𝔅l) j (Kc: pctx 𝔇 (𝔅l !!ₗ j)) (ty: type 𝔇) κ px :
+    let lt := pctx_plug Ke (SumAnyLty EL lts) in
+    let lt' := pctx_plug Ke (SumAnyLty EL lts') in
+    pctx_cpos Ke → pctx_cpos Kc → lts +!! j = pctx_plug Kc (OfTy ty) →
+    lts' = hlist_set lts j (pctx_plug Kc (ShrBlocked (OfTy ty) κ)) →
+    lty_colok false lt = true → pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    elctx_sat E L (ty_outlives_E ty κ) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ →
+    0 < syn_bsize 𝔄 →
+    typed_instr E L I +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')] (skips max_usize (Seq Skip Skip))
+      (const +[p ◁ₗ pctx_plug K (SliceLty lt')]) (λ post '-[a], post -[a]).
+  Proof.
+    intros. apply typed_instr_of_ghost_skips.
+    eapply (ghost_vplace_slice_share_absorb_sumany_pkg E L p K EL Ke lts lts' j Kc ty κ px max_usize); try done.
+    by right.
+  Qed.
 End slice_enum_share.
