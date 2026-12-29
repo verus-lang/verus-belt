@@ -20,7 +20,7 @@ others (a); E12 (a): stages 0–9 on this branch, one merge at the end). Paths a
 | 6 | boxes in elements | begun: `pctx_cpos` (column positions below boxes), the absorb at `pctx_cpos`, the column box unfold/fold (`slice_box_place.v`), examples `get_incr_box`, `get_incr_box2` (b1) done (clean `vos` + `vok`; see "Stage 6: state, first round"); the column unblock through boxes at the whole referent of a unique borrow (`unblock_tctx_vplace_slice_col_cpos`, example `set_box`) done (see "Stage 6: state, second round"); the same in `Owned` mode (`unblock_tctx_vplace_slice_col_cpos_own`, example `set_box2`), the b1b example `get_whole_box` and the share-absorb at `pctx_cpos` (example `read_box`) done (see "Stage 6: state, third round"); the shared column below boxes at a local lifetime (example `get_set_box`) and the `Uniq`-mode D3 (b) absorb at `pctx_cpos` (`slice_absorb_dep_box.v`, example `get_inner`) done (see "Stage 6: state, fourth round"); the `Owned`-mode D3 (b) absorb at `pctx_cpos` (example `get_inner2`), the column freeze at `pctx_cpos` (example `pick_box`), b3 (example `replace_box`, no new rule) and §3.4 (examples `incr2`, `get2`, no new rule) done (see "Stage 6: state, fifth round"); stage 6 done except the optional tail/`AsSliceLty` forms of the `pctx_cpos` unblock; the other items listed there open |
 | 7 | enums in elements (`SumAnyLty`) | begun: the enum column lift and fold (`type_vplace_slice_ofty_sumany_at_instr`, `type_vplace_slice_sumany_fold_at_instr`, no tree change) and the absorb at a `SumAnyLty` component (`type_vplace_slice_absorb_sumany_instr`, E6 (a), E7) done (see "Stage 7: state, first round"); the example `get_some` (e1/h shapes), `lty_blk_plain` at `SumAnyLty` (a pure weakening of `tctx_drop_vplace_uniq`), the column freeze at a component (`type_vplace_slice_freeze_sumany_instr`), the example `pick_some` (j3, one signature) and e3 as a comment done (clean `vos` + `vok`; see "Stage 7: state, second round"); the column unblock through `SumAnyLty` (`unblock_tctx_vplace_slice_col_sumany`) and its example `bump_some` done (see "Stage 7: state, third round"); the share-absorb at a component (`type_vplace_slice_share_absorb_sumany_instr`, example `read_some`) done (see "fourth round"); the unblock of a shared payload column at a local lifetime (`cunblk_sumany`, example `get_set_some`) done (see "fifth round") |
 | 8 | `&mut` in elements (`Uniq`-mode phantom) | begun: the focus-form accesses through an element's `&mut` need no new rule (examples `incr_ref`, `bump_other` = m3); the column unfold of `UniqLty` (prerequisite of E3 (a)) is blocked by a design obstacle (one receipt batch per element), options in "Stage 8: state, first round" |
-| 9 | unions in elements | not started |
+| 9 | unions in elements | begun: the transient field access u3 in the focus form needs no new rule (example `set_b_at`); the column unfolds and the absorb through a union field (u1) not started (see "Stage 9: state, first round") |
 
 ## Stage 0: re-check against d7f05d15
 
@@ -681,6 +681,25 @@ choices recorded there (the focus needs `∀ e mm, lty_ncol lte e mm = 0`; `lty_
 - In `Owned` mode (a `Box<[…]>`), no enclosing borrow: the reservation step is skipped
   (`lty_blk_plain` only matters below a unique borrow), but the fresh variables are still
   needed (the phantom refinement must be `PlaceGhost` for the type).
+
+### Stage 9: state, first round (2026-12-29): a union field written in the focus form
+
+**Done (clean `make -j16 vos && make -j16 vok`; no printed statement changed):**
+- `examples/slice_union_elem.v` (new; `_CoqProject`, `!require-only`, `!assumptions`): `set_b_at`
+  (design u3, d8 §6.2: `fn set_b_at(a: &mut [U], i: usize, y: [u8; 4]) { a[i].b = y; }` for
+  `union U { a: u32, b: [u8; 4] }`): the focus on `i`, `type_write_union_field_instr` at the hole
+  `PUniq α (PSliceAt (OfTy Ut) _ _ PHole)` (`PctxUExcl` of `PSliceAt`), the unfocus, `a` given up
+  (`tctx_drop_vplace_uniq`); RustHorn's specification (the element `i` at `union_merge` of the
+  bytes of `y` and `ponly 1 (Some y)`). No new rule.
+
+**Next in stage 9 (not started):** the field-focused column unfold (d8 §6.1: obligation "`f` valid
+in every element", the value `imap (λ _ x, union_keep_only f x) xs`) and the exact-mask column
+unfold, then the absorb through a union field (the per-element exclusive exchange of the
+element's counting storage), for u1 (`let p = &mut a[i].0.x; a[j].1 += 1; *p += 1;`). Unlike the
+`UniqLty` column (stage 8), the union node (`union_cnode`) holds no receipt: its counting storage
+`γ` is existential per node, so the element-wise unfold allocates one storage per element by a
+ghost update (`big_sepL_fupd`), and the leaf's bytes are at `Owned 0` in the whole referent of a
+`&mut [T]` (no later to strip). No obstacle of the stage-8 kind is expected; to be confirmed.
 
 ### Stage 8: state, first round (2026-12-29): `&mut` inside elements in the focus form; the obstacle of the column unfold
 
