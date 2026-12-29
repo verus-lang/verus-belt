@@ -142,6 +142,7 @@
 !assumptions lrust.typing.examples.slice_enum_share.read_some_type -- `match v[i].0 { Some(ref x) => { v[j].1 = v[j].1.wrapping_add(1); *x } None => v[j].1 }` for `v: &mut [(Option<u64>, u64)]`: the payload shared and the focused element absorbed with a shared-blocked component of `Some` (`type_vplace_slice_share_absorb_sumany_instr`), `v[j].1` written while `x` is alive
 !assumptions lrust.typing.examples.slice_enum_share.get_set_some_type -- `match v[i].0 { Some(ref x) => { let y = *x; v[j].1 = y; y } None => 0 }` for `v: &mut [(Option<u64>, u64)]`: the payload shared at a local lifetime, at its end the payloads of `Some` unblocked at once (`unblock_tctx_vplace_slice_comp`, `cunblk_sumany`), then `v[j].1` written
 !assumptions lrust.typing.examples.slice_uniq_elem.incr_ref_type -- `*a[i].0 += 1; *a[i].0` for `a: &mut [(&mut u64, u64)]`: the unique borrow `a[i].0` unfolded, written through and folded back in the focused element only (`type_unfold_vplace_uniq_instr` at the hole of the focus), no new rule
+!assumptions lrust.typing.examples.slice_uniq_elem.bump_other_type -- `let y = &mut a[i].1; *a[k].0 += 1; y` for `a: &mut [(&mut u64, u64)]`: the column `.1` blocked, the element `k` focused in the `_blk` focus and `a[k].0` written through in the focused element, no new rule
 !assumptions lrust.typing.examples.slice.raw_len_type -- raw slice pointers
 !assumptions lrust.typing.examples.tstruct.get_type -- a struct with a slice tail behind `&S`
 !assumptions lrust.typing.examples.tstruct.bx_type -- a struct with a slice tail in a `Box<S>`
