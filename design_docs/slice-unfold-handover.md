@@ -805,8 +805,14 @@ lty_ncol lt (S e) mm + lty_ncol lt' 1 k`, and equality at `e = 0`) over the same
 `ShrBlocked` leaves of the column are fired by `unblock_shr_blocked_bown` per element (no credit:
 their inheritances have no later).
 
-**Next:** the open step of the draft, then `scunblk_slice`, the example `f` (and one with a local
-lifetime and the unblock), the manifest entries; then the stage-4 leftovers and stages 6–9.
+**Next (after the second round):** the open step, `scunblk_slice`, the examples `f` and `get_set`, the
+manifest entries and `pick`'s RustHorn specification are done (clean `vos` + `vok`). Remaining
+stage-4 leftovers (see "Stage 4: state, twentieth round"): the `Owned` column unblock at the slice
+place of an array (`Box<[T; n]>`), the freeze of prophecy-dependent columns (D3 (b) form, 500–800
+lines), arrays that are struct fields (400–700 lines); stage-5 follow-ups: the non-`Copy` shared
+column (plans (i)/(ii)), an `Owned`-mode compound unblock of a shared column at a slice-typed hole
+(`Box<[T]>`, a version of `unblock_tctx_vplace_slice_comp` with `pctx_owned K` and `pctx_hnsl K`),
+an example of a split/sub-slice of a slice with a shared column; then stages 6–9.
 
 ### Stage 4: state, twentieth round (2026-12-28): the `AsSliceLty` split/join/array rules, the unblock there
 
@@ -851,7 +857,11 @@ lifetime and the unblock), the manifest entries; then the stage-4 leftovers and 
   depends on the join's two paths, and the continuation `k` is typed once at the common signature (both
   columns blocked, `blk_col_filter` of the path that ran); a RustHorn specification needs the
   continuation's precondition to carry the entries of either path (a disjunction over `c` in the
-  transformer of `k`). Possible, left for later.
+  transformer of `k`). Possible, left for later. **Done in stage 5, second round:** `k`'s transformer is
+  the give-up's (`uniq_bor_future x.1 = prfn_den (lty_rfn (SliceLty S2) (uniq_bor_current x.1) x.2 [])
+  → post r`), generic in the blocking map, so no disjunction is needed; each path's proof computes the
+  refinement through the absorb filter and the freeze filter (`blk_lookup_opt_col_filter_out`/`_in`).
+  `pick` now has RustHorn's specification.
 
 **Gaps of the nineteenth round (item 2 of the orchestrator's list), assessed, not closed in this round
 (not permanent exclusions; follow-ups):**
