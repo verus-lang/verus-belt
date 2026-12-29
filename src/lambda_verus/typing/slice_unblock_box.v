@@ -21,50 +21,86 @@ Section slice_unblock_box.
 
   (** ** Column positions *)
 
-  Lemma pctx_cpos_noref {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_cpos Ke → PctxNoRef Ke.
+  (** The column positions, also through the payloads of sums at one variant ([PSum] steps):
+      the positions of the leaves of the elements at a given variant of an enum inside them
+      (an internal predicate; the column rules name such a position by the context to the
+      enum, the variant and the context inside its payload, [slice_enum_unblock.v]). *)
+  Fixpoint pctx_cposs {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
+    match K with
+    | PHole => true
+    | GPField _ u _ K _ => negb u && pctx_cposs K
+    | @GPOwn _ _ _ 𝔄' b _ K => negb b && syn_sized 𝔄' && pctx_cposs K
+    | PSum _ _ _ _ K => pctx_cposs K
+    | _ => false
+    end.
+
+  Lemma pctx_cpos_cposs {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_cpos Ke → pctx_cposs Ke.
   Proof.
-    rewrite /PctxNoRef. induction Ke; simpl; try done; intros H; apply andb_True in H as [_ H];
-      by apply IHKe.
+    induction Ke; simpl; try done; intros H; apply andb_True in H as [H1 H2];
+      apply andb_True; (split; [done|by apply IHKe]).
+  Qed.
+
+  Lemma pctx_cposs_noref {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_cposs Ke → PctxNoRef Ke.
+  Proof.
+    rewrite /PctxNoRef. induction Ke; simpl; try done; intros H;
+      try (apply andb_True in H as [_ H]); by apply IHKe.
+  Qed.
+
+  Lemma pctx_cpos_noref {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_cpos Ke → PctxNoRef Ke.
+  Proof. intros. by apply pctx_cposs_noref, pctx_cpos_cposs. Qed.
+
+  Lemma pctx_cposs_uexcl {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_cposs Ke → PctxUExcl Ke.
+  Proof.
+    rewrite /PctxUExcl. induction Ke; simpl; try done; intros H;
+      try (apply andb_True in H as [_ H]); by apply IHKe.
   Qed.
 
   Lemma pctx_cpos_uexcl {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_cpos Ke → PctxUExcl Ke.
-  Proof.
-    rewrite /PctxUExcl. induction Ke; simpl; try done; intros H; apply andb_True in H as [_ H];
-      by apply IHKe.
-  Qed.
+  Proof. intros. by apply pctx_cposs_uexcl, pctx_cpos_cposs. Qed.
 
   Lemma pctx_cpos_in {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) x : pctx_cpos Ke → pctx_in Ke x.
   Proof.
     induction Ke in x |- *; simpl; try done; intros H; apply andb_True in H as [_ H]; by apply IHKe.
   Qed.
 
-  Lemma pctx_cpos_swf_c {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_cpos Ke → PctxSwf Ke.
+  Lemma pctx_cposs_swf_c {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_cposs Ke → PctxSwf Ke.
   Proof.
     intros HK. split.
-    - induction Ke; simpl in HK |- *; try done; apply andb_True in HK as [_ HK]; by apply IHKe.
-    - induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];
+    - induction Ke; simpl in HK |- *; try done; try (apply andb_True in HK as [_ HK]); by apply IHKe.
+    - induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH|𝔅 𝔄l EL tyl i w K IH| | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH];
         simpl in HK |- *; try done.
       + apply andb_True in HK as [Hu HK]. destruct u; [done|]. split; [done|]. by apply IH.
       + apply andb_True in HK as [_ HK]. by apply IH.
+      + by apply IH.
+  Qed.
+
+  Lemma pctx_cpos_swf_c {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_cpos Ke → PctxSwf Ke.
+  Proof. intros. by apply pctx_cposs_swf_c, pctx_cpos_cposs. Qed.
+
+  Lemma pctx_cposs_frame_bk {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) o v iv n pm m x ζm q r tπh Xh bkh tπ d g tid l :
+    pctx_cposs Ke →
+    pctx_obgownb [] o v iv Ke n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢ ⌜bkh = []⌝.
+  Proof.
+    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n' K IH|𝔅 𝔄l EL tyl i w K IH| | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
+      in v, iv, m, x, q, tπ, d, l, r, tπh, HK |- *; simpl in HK; try done.
+    - iIntros "[_ $]".
+    - apply andb_True in HK as [_ HK]. iIntros "(% & % & % & % & _ & _ & _ & K & _)". by iApply IH.
+    - apply andb_True in HK as [_ HK]. iIntros "(% & _ & _ & _ & _ & _ & _ & _ & _ & K)". by iApply IH.
+    - cbn [pctx_obgownb]. destruct (psum_proj i x); [|by iIntros "[]"].
+      iIntros "(% & % & % & _ & _ & K)". by iApply IH.
   Qed.
 
   Lemma pctx_cpos_frame_bk {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) o v iv n pm m x ζm q r tπh Xh bkh tπ d g tid l :
     pctx_cpos Ke →
     pctx_obgownb [] o v iv Ke n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢ ⌜bkh = []⌝.
-  Proof.
-    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n' K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
-      in v, iv, m, x, q, tπ, d, l, r, tπh, HK |- *; simpl in HK; try done.
-    - iIntros "[_ $]".
-    - apply andb_True in HK as [_ HK]. iIntros "(% & % & % & % & _ & _ & _ & K & _)". by iApply IH.
-    - apply andb_True in HK as [_ HK]. iIntros "(% & _ & _ & _ & _ & _ & _ & _ & _ & K)". by iApply IH.
-  Qed.
+  Proof. intros. by apply pctx_cposs_frame_bk, pctx_cpos_cposs. Qed.
 
-  Lemma pctx_cpos_frame_xh {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) bk o v iv n pm m x ζm q r tπh Xh Xh' bkh tπ d g tid l :
-    pctx_cpos Ke →
+  Lemma pctx_cposs_frame_xh {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) bk o v iv n pm m x ζm q r tπh Xh Xh' bkh tπ d g tid l :
+    pctx_cposs Ke →
     pctx_obgownb bk o v iv Ke n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
     pctx_obgownb bk o v iv Ke n pm m x ζm q r tπh Xh' bkh tπ d g tid l.
   Proof.
-    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n' K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
+    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n' K IH|𝔅 𝔄l EL tyl i w K IH| | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
       in bk, v, iv, m, x, q, tπ, d, l, r, tπh, HK |- *; simpl in HK; try done.
     - apply andb_True in HK as [_ HK].
       iIntros "(%tπsb & %tπk & %tπsa & %bs & H1 & H2 & Fb & K & Fa & P)".
@@ -72,7 +108,15 @@ Section slice_unblock_box.
     - apply andb_True in HK as [_ HK].
       iIntros "(%tπ' & H1 & H2 & H3 & H4 & H5 & H6 & H7 & H8 & K)".
       iExists tπ'. iFrame "H1 H2 H3 H4 H5 H6 H7 H8". by iApply IH.
+    - cbn [pctx_obgownb]. destruct (psum_proj i x); [|done].
+      iIntros "(%b1 & %b2 & %tπ' & H1 & H2 & K)". iExists b1, b2, tπ'. iFrame "H1 H2". by iApply IH.
   Qed.
+
+  Lemma pctx_cpos_frame_xh {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) bk o v iv n pm m x ζm q r tπh Xh Xh' bkh tπ d g tid l :
+    pctx_cpos Ke →
+    pctx_obgownb bk o v iv Ke n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊢
+    pctx_obgownb bk o v iv Ke n pm m x ζm q r tπh Xh' bkh tπ d g tid l.
+  Proof. intros. by apply pctx_cposs_frame_xh, pctx_cpos_cposs. Qed.
 
   Lemma pctx_cpos_rsv_bset {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) x o fb ζm q r ζl :
     pctx_cpos Ke →
@@ -93,9 +137,9 @@ Section slice_unblock_box.
       written into the records of the boxes above the leaf ([pctx_bset]). Below a box
       ([pctx_in_region Ke = false]) the bytes and the marks of the tree of the element do not
       change. *)
-  Lemma elem_col_unblock_cpos_gen {iv: bool} {𝔇 𝔄} `{!Sized 𝔇} `{!Sized 𝔄} (Ke: pctx 𝔇 𝔄) m (ty: type 𝔇) κ
+  Lemma elem_col_unblock_cposs_gen {iv: bool} {𝔇 𝔄} `{!Sized 𝔇} `{!Sized 𝔄} (Ke: pctx 𝔇 𝔄) m (ty: type 𝔇) κ
       y ζm q lr tπ d g tid l :
-    pctx_cpos Ke → ptr_valid_range l (syn_bsize 𝔄) → prfn_lshape (UniqBlocked ty κ) (inl lr) →
+    pctx_cposs Ke → ptr_valid_range l (syn_bsize 𝔄) → prfn_lshape (UniqBlocked ty κ) (inl lr) →
     [†κ] -∗
     ltype_obownb [] true false false iv (pctx_plug Ke (UniqBlocked ty κ)) m
       (pctx_pat Ke (lty_pat (UniqBlocked ty κ))) (pctx_rfn Ke y ζm q (inl lr)) tπ d g tid l ={lazyB}=∗
@@ -107,14 +151,14 @@ Section slice_unblock_box.
         (pctx_pat Ke (lty_pat (OfTy ty))) (pctx_rfn Ke (pctx_bset Ke y 0 fbs) ζm q (inl (PlaceIn x')))
         tπ' (d `max` d1) (g `max` g1) tid l).
   Proof.
-    intros HK Hl Hsh. have ? := pctx_cpos_noref Ke HK. have ? := pctx_cpos_swf_c Ke HK.
+    intros HK Hl Hsh. have ? := pctx_cposs_noref Ke HK. have ? := pctx_cposs_swf_c Ke HK.
     iIntros "#† N".
     have Hpmx : prfn_pmeta (inl lr) = syn_pmeta (pctx_get Ke y).
     { apply prfn_pmeta_syn_sized. apply sized. }
     have Hly : ptr_valid_range l (syn_vbsize y) by rewrite syn_vbsize_sized; [done|apply sized].
     iDestruct (ltype_obown_gplug_open Ke [] false (UniqBlocked ty κ) m (lty_pat (UniqBlocked ty κ)) (inl lr)
       y ζm q tπ d g tid l Hsh Hpmx Hly with "N") as (tπh bkh) "(H & Fr & %Hlh)".
-    iDestruct (bi.persistent_entails_r _ _ (pctx_cpos_frame_bk Ke _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ HK)
+    iDestruct (bi.persistent_entails_r _ _ (pctx_cposs_frame_bk Ke _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ HK)
       with "Fr") as "[Fr ->]".
     iEval (rewrite (ltype_obownb_unfat (𝔄:=𝔇) [] false (pctx_hfat Ke false)); [|done]) in "H".
     iEval (cbn [ltype_obownb lty_pat]; rewrite /bleaf /leaf_bownb) in "H".
@@ -138,7 +182,7 @@ Section slice_unblock_box.
       eq_refl Hpm' Hpmx with "Fr") as (tπ') "(Fr & %Hb & %Hmk)".
     { split; [|apply hole_rpin_leaf]. left. intros π. rewrite /= prfn_breg_in. split; [done|].
       rewrite Hlh syn_vbsize_sized //; try apply sized. }
-    { left. by apply pctx_cpos_uexcl. }
+    { left. by apply pctx_cposs_uexcl. }
     iExists x', fbs, (d1 + k), g1, tπ'.
     iSplit.
     { iApply (persistent_time_receipt_mono with "⧖'"). rewrite /k (pctx_mode_add Ke m). lia. }
@@ -147,7 +191,7 @@ Section slice_unblock_box.
       iDestruct (proph_eqz_fst_const with "Eqz") as "Eqz". iExact "Eqz". }
     iSplit.
     { iPureIntro. intros Hr π. rewrite (Hb π) (Hmk π) Hr. done. }
-    iDestruct (pctx_cpos_frame_xh Ke _ _ _ _ _ _ _ _ _ _ _ _ _ (lty_excl (OfTy ty)) with "Fr") as "Fr";
+    iDestruct (pctx_cposs_frame_xh Ke _ _ _ _ _ _ _ _ _ _ _ _ _ (lty_excl (OfTy ty)) with "Fr") as "Fr";
       [done|].
     have Hsh' : prfn_lshape (OfTy ty) (inl (PlaceIn x')) by solve_lshape.
     have Hpmx' : prfn_pmeta (inl (PlaceIn x')) = syn_pmeta (pctx_get Ke (pctx_xset Ke y (Some fbs))).
@@ -165,6 +209,21 @@ Section slice_unblock_box.
     iDestruct (ty_gho_own_depth_mono _ _ _ (pctx_depth Ke (d `max` (d1 + k))) (g `max` g1) with "G")
       as "[$ _]"; [rewrite (pctx_depth_sub Ke); lia|lia].
   Qed.
+
+  Lemma elem_col_unblock_cpos_gen {iv: bool} {𝔇 𝔄} `{!Sized 𝔇} `{!Sized 𝔄} (Ke: pctx 𝔇 𝔄) m (ty: type 𝔇) κ
+      y ζm q lr tπ d g tid l :
+    pctx_cpos Ke → ptr_valid_range l (syn_bsize 𝔄) → prfn_lshape (UniqBlocked ty κ) (inl lr) →
+    [†κ] -∗
+    ltype_obownb [] true false false iv (pctx_plug Ke (UniqBlocked ty κ)) m
+      (pctx_pat Ke (lty_pat (UniqBlocked ty κ))) (pctx_rfn Ke y ζm q (inl lr)) tπ d g tid l ={lazyB}=∗
+    guarded_upd lazyE @[ty_lft ty] (∃ x' fbs d1 g1 tπ', ⧖((m + S d1) `max` g1) ∗
+      ▷ ((λ π, place_rfn_den lr π) :== (λ π, vπ x' π)) ∗
+      ⌜pctx_in_region Ke = false → ∀ π, bt_bytes (tπ' π) = bt_bytes (tπ π) ∧
+        bt_marks (tπ' π) = bt_marks (tπ π)⌝ ∗
+      ltype_obownb [] true false false iv (pctx_plug Ke (OfTy ty)) m
+        (pctx_pat Ke (lty_pat (OfTy ty))) (pctx_rfn Ke (pctx_bset Ke y 0 fbs) ζm q (inl (PlaceIn x')))
+        tπ' (d `max` d1) (g `max` g1) tid l).
+  Proof. intros HK. apply elem_col_unblock_cposs_gen, pctx_cpos_cposs, HK. Qed.
 
   Lemma elem_col_unblock_cpos {iv: bool} {𝔇 𝔄} `{!Sized 𝔇} `{!Sized 𝔄} (Ke: pctx 𝔇 𝔄) m (ty: type 𝔇) κ
       y ζm q lr tπ d g tid l :
@@ -288,8 +347,8 @@ Section slice_unblock_box.
 
   (** ** The ghost ownership of the unblocked leaves *)
 
-  Lemma obown_plug_cpos_gho {iv: bool} {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) m (ty: type 𝔅) x w ζm q tπ d g tid l :
-    pctx_cpos Ke →
+  Lemma obown_plug_cposs_gho {iv: bool} {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) m (ty: type 𝔅) x w ζm q tπ d g tid l :
+    pctx_cposs Ke →
     ltype_obownb [] true false false iv (pctx_plug Ke (OfTy ty)) m (pctx_pat Ke (lty_pat (OfTy ty)))
       (pctx_rfn Ke x ζm q (inl (PlaceIn w))) tπ d g tid l -∗
     ⌜pctx_mode Ke 0 ≤ d⌝ ∗ ▷^(pctx_mode Ke m) ty.(ty_gho_own) w (pctx_depth Ke d) g tid ∗
@@ -297,7 +356,7 @@ Section slice_unblock_box.
       ltype_obownb [] true false false iv (pctx_plug Ke (OfTy ty)) m (pctx_pat Ke (lty_pat (OfTy ty)))
         (pctx_rfn Ke x ζm q (inl (PlaceIn w))) tπ d g tid l).
   Proof.
-    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH| | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
+    intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' b n K IH|𝔅 𝔄l EL tyl i w' K IH| | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
       in iv, m, d, x, q, tπ, l, HK, ty, w |- *; simpl in HK; try done.
     - cbn [pctx_mode pctx_depth pctx_plug pctx_pat pctx_rfn]. iIntros "H".
       iDestruct (ofty_gho_split with "H") as "[G Cl]". iSplit; [iPureIntro; lia|]. iFrame.
@@ -315,7 +374,23 @@ Section slice_unblock_box.
       iSplit. { iPureIntro. rewrite (pctx_mode_add K (0 + 1)). lia. }
       iFrame "G". iIntros "G". iExists tπ'. iFrame "Pt Ok Vp Fr". iSplit; [done|]. iSplit; [done|].
       iSplit; [done|]. rewrite (ltype_obownb_unfat (𝔄:=𝔄') [] _ true); [|done]. by iApply "Cl".
+    - cbn [pctx_plug pctx_pat pctx_rfn pctx_mode pctx_depth].
+      destruct (psum_proj i x) as [y|]; last first.
+      { cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]". }
+      rewrite ltype_obown_sum_pinj. iIntros "(%b1 & %b2 & %tπ' & %Ht & R & K)".
+      iDestruct (IH with "K") as "($ & $ & Cl)"; [done|]. iIntros "G". iExists b1, b2, tπ'.
+      iSplit; [done|]. iFrame "R". by iApply "Cl".
   Qed.
+
+  Lemma obown_plug_cpos_gho {iv: bool} {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) m (ty: type 𝔅) x w ζm q tπ d g tid l :
+    pctx_cpos Ke →
+    ltype_obownb [] true false false iv (pctx_plug Ke (OfTy ty)) m (pctx_pat Ke (lty_pat (OfTy ty)))
+      (pctx_rfn Ke x ζm q (inl (PlaceIn w))) tπ d g tid l -∗
+    ⌜pctx_mode Ke 0 ≤ d⌝ ∗ ▷^(pctx_mode Ke m) ty.(ty_gho_own) w (pctx_depth Ke d) g tid ∗
+    (▷^(pctx_mode Ke m) ty.(ty_gho_own) w (pctx_depth Ke d) g tid -∗
+      ltype_obownb [] true false false iv (pctx_plug Ke (OfTy ty)) m (pctx_pat Ke (lty_pat (OfTy ty)))
+        (pctx_rfn Ke x ζm q (inl (PlaceIn w))) tπ d g tid l).
+  Proof. intros HK. apply obown_plug_cposs_gho, pctx_cpos_cposs, HK. Qed.
 
   (** The uniform slice place with the column [Ke] unblocked gives the ghost ownership of the
       leaves of the column, at the mode and depth of the leaves, and takes it back. *)
