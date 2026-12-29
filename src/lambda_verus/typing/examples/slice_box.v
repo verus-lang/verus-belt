@@ -2,7 +2,7 @@ From iris.proofmode Require Import proofmode.
 From lrust.typing Require Export type programs cont int value_ctx own slice uniq_bor place_resolve
   place_read place_write.
 From lrust.typing Require Import uniq_util tyapply place_fat place_proj_cases place_puniq
-  slice_uniq_place slice_elem_place slice_focus_place slice_absorb_place slice_box_place slice_unblock_box minirust_ops
+  slice_uniq_place slice_elem_place slice_focus_place slice_absorb_place slice_absorb_dep slice_box_place slice_unblock_box minirust_ops
   place_view.
 From lrust.lang Require Import lang notation.
 Set Default Proof Using "Type".
@@ -37,6 +37,11 @@ the bytes written into the box of the element [i]), the boxes and the elements a
 the box below the borrow, in [Owned] mode, and the column is unblocked through the boxes there
 ([unblock_tctx_vplace_slice_col_cpos_own]: the bytes of the slice do not change); the boxes, the
 elements and the box [*b] are folded, and [b] is returned.
+
+[get_whole_box] borrows the whole box [a[i].0] (design b1b): no rule for boxes is needed; since
+[Box<u64>] is not prophecy-independent ([syn_pindep]), the absorb is that of decision 1
+([type_vplace_slice_absorb_dep_instr]: the boxes of the other elements refined by fresh variables,
+resolved to their current values).
 
 Rust rejects [&mut *a[j].0] or [&a[j].0] while [*a[i].0] is borrowed (E0499, E0502): here the
 pointee of the box of every element is blocked, so it is neither borrowed again nor folded. *)
@@ -588,5 +593,93 @@ Section slice_box.
         cbn [blk_lookup_opt] in Hzv. rewrite decide_True // in Hzv. simpl in Hzv.
         rewrite Hzv (uniq_prvar_app_irrel (𝔄:=u64ₛ) y0 v) Hres'. done.
     - rewrite !uniq_bor_future_eq. apply (uniq_prvar_app_irrel (𝔄:=boxₛ (sliceₛ Pₛ))).
+  Qed.
+
+  (** ** The whole box of an element borrowed: [get_whole_box] *)
+
+  (** The field [.0] of the focused element [i]. *)
+  Notation Kelf vi := (PSliceAt P0 (VariableLength (of_val vi)) dflt Kf0).
+  (** The place [a[i].0] of the referent of the pointer [a]. *)
+  Notation fst0 a i := ((PEIndex (VariableLength i) (syn_bsize Pₛ) ((PEVal a) .*{sliceₛ Pₛ}))
+    .[struct_offset PL Pl 0]).
+
+  Lemma Kelf_uniq_vptr α (va vi: val) : pctx_vptr (PUniq α (Kelf vi)) va = pe_ptr (fst0 va vi).
+  Proof. done. Qed.
+
+  (*
+  ```
+  fn get_whole_box<'a>(a: &'a mut [(Box<u64>, u64)], i: usize) -> &'a mut Box<u64> {
+      &mut a[i].0
+  }
+  ```
+  *)
+  Definition get_whole_box : expr := (
+    Skip;;                                                           (* a as a place *)
+    Seq Skip Skip;;                                                  (* the elements of *a unfolded *)
+    Seq Skip Skip;;                                                  (* focus on a[i] *)
+    let: "r" := &ᵘ (pe_ptr (fst0 "a" "i")) in                        (* &mut a[i].0 *)
+    Seq Skip Skip;;                                                  (* absorb *)
+    jump: "return" ["r"])%E.
+
+  Definition ret_rb : predl_trans' [uniq_borₛ bxₛ] (uniq_borₛ bxₛ) := λ post '-[r], post r.
+
+  (** RustHorn's specification: the result is a borrow of the box of the element [i]; the final
+      value of the slice is its current value with that box at the final value of the result. *)
+  Definition get_whole_box_spec : predl_trans' [uniq_borₛ (sliceₛ Pₛ); intₛ usize] (uniq_borₛ bxₛ) :=
+    λ post '-[a; i], λ mask π, (Z.to_nat i < length (uniq_bor_current a))%nat ∧
+      ∀ r: ~~ (uniq_borₛ bxₛ),
+        uniq_bor_current r = phd (nth (Z.to_nat i) (uniq_bor_current a) dflt) →
+        uniq_bor_future a π = imap (λ j (x: ~~ Pₛ), if decide (j = Z.to_nat i)
+          then -[uniq_bor_future r π; phd (ptl x)] else vπ x π) (uniq_bor_current a) →
+        post r mask π.
+
+  Lemma get_whole_box_type ϝ α (kr va vi: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [kr ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} bxt] } ret_rb]
+        +[va ◁ᵥ &uniq{α} (slice_ty Pt); vi ◁ᵥ int_ty usize]
+        (subst "return" kr (subst "a" va (subst "i" vi get_whole_box))) get_whole_box_spec.
+  Proof.
+    rewrite /get_whole_box. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ va α Pt). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va PL (PUniq α PHole)
+          (+[bxt; u64t] : typel Pl)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole P0 vi);
+          [done|done|by intros|done|done|done|solve_typing]).
+      cbn [pctx_plug].
+      (* &mut a[i].0: the whole box; [Box<u64>] is not prophecy-independent, so the absorb is
+         the one of decision 1 (the other boxes refined by fresh resolved variables) *)
+      tylet (rewrite -(Kelf_uniq_vptr α va vi);
+        apply (type_borrow_place_instr _ _ _ va (PUniq α (Kelf vi)) α bxt);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vr); pe_simpl_subst.
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_absorb_dep_instr _ _ _ va (PUniq α PHole) Kf0 bxt α (VariableLength vi));
+          [done|done|done|by eexists|solve_typing]).
+      tyapply typed_body_tctx_incl.
+      { apply (tctx_incl_frame_r +[_] +[]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
+      ty_jump_ret.
+    }
+    intros post [a [i []]] mask π. simpl.
+    intros [Hi Hspec]. rewrite /trans_upper /trans_tail /ret_rb /=.
+    set kk := match eval_path vi with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    split; [exact Hi|]. intros Hk m1 Hm1 ξs Hξl Hobs Hfin.
+    apply Hspec; [by rewrite Hm1 Hk|]. rewrite Hfin.
+    rewrite fmap_imap. apply imap_ext=> j x Hx.
+    have Hp : ∀ n, false :: false :: replicate n true ++ [] = [false] ++ fcode n ++ [] by done.
+    rewrite !Hp. destruct (decide (j = kk)) as [->|Hj].
+    - rewrite decide_True; [|done]. rewrite /blk_rfn blk_lookup_opt_col_entries_out; last first.
+      { rewrite col_path_elem. by intros ?. }
+      rewrite /= decide_True //.
+      destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. rewrite uniq_bor_future_eq.
+      destruct x as [x0 [x1 []]]. simpl. by rewrite (uniq_prvar_app_irrel (𝔄:=bxₛ) x0 y1).
+    - rewrite decide_False; [|by rewrite -Hk].
+      have [ξ Hξ] : is_Some (ξs !! j).
+      { apply lookup_lt_is_Some_2. rewrite Hξl. by eapply lookup_lt_Some. }
+      rewrite /blk_rfn (blk_lookup_opt_col_entries_in _ _ _ _ _ j ξ) //.
+      have Hπ := Hobs j x Hj Hx. rewrite (list_lookup_total_correct _ _ _ Hξ) in Hπ.
+      destruct x as [x0 [x1 []]]. simpl in *. by rewrite Hπ.
   Qed.
 End slice_box.

@@ -127,6 +127,7 @@
 !assumptions lrust.typing.examples.slice_box.get_incr_box2_type -- the same for `b: &mut Box<[(Box<u64>, u64)]>`: the slice place is the pointee of the box below the borrow (`Owned 1`), the column box unfold there
 !assumptions lrust.typing.examples.slice_box.set_box_type -- `{ let r = &mut *a[i].0; *r = v; } a` for `a: &mut [(Box<u64>, u64)]`: the pointee of the box borrowed at a local lifetime and absorbed below the box, at its end the column unblocked through the boxes (`unblock_tctx_vplace_slice_col_cpos`), the boxes and the elements folded, `a` returned
 !assumptions lrust.typing.examples.slice_box.set_box2_type -- the same for `b: &mut Box<[(Box<u64>, u64)]>`: the slice place in `Owned` mode, the column unblocked through the boxes there (`unblock_tctx_vplace_slice_col_cpos_own`), the boxes, the elements and the box `*b` folded, `b` returned
+!assumptions lrust.typing.examples.slice_box.get_whole_box_type -- `&mut a[i].0` for `a: &mut [(Box<u64>, u64)]` (the whole box): the D3 (b) absorb (`type_vplace_slice_absorb_dep_instr`), `Box<u64>` not being `syn_pindep`
 !assumptions lrust.typing.examples.slice.raw_len_type -- raw slice pointers
 !assumptions lrust.typing.examples.tstruct.get_type -- a struct with a slice tail behind `&S`
 !assumptions lrust.typing.examples.tstruct.bx_type -- a struct with a slice tail in a `Box<S>`
