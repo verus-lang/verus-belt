@@ -2527,7 +2527,8 @@ Section pctx.
 
   (** Every leaf is blocked, or is an unblocked or shared-blocked leaf whose values do not
       depend on prophecies; the elements of a slice place too (for [ArrayLty n lt], also the
-      elements beyond the [n]-th, which its refinement keeps as they are). Then the
+      elements beyond the [n]-th, which its refinement keeps as they are), and the payloads of
+      every variant of an enum at any variant. Then the
       denotation of the refinement depends only on the prophecies of the blocked leaves
       ([lty_blk_plain_dep]), so that the place can be given up at once below a unique borrow
       ([tctx_drop_vplace_uniq]). *)
@@ -2545,6 +2546,7 @@ Section pctx.
     | @ArrayLty _ _ 𝔅 _ lt => lty_blk_plain lt ∧ proph_indep 𝔅
     | ConcatLty lt1 lt2 _ => lty_blk_plain lt1 ∧ lty_blk_plain lt2
     | AsSliceLty _ _ lt => lty_sshape lt ∧ lty_blk_plain lt
+    | SumAnyLty _ lts => foldr and True (hcmap (λ _ lt, lty_blk_plain lt) lts)
     | _ => False
     end.
 
@@ -2644,6 +2646,12 @@ Section pctx.
       have IHj := HForall_hlookup _ _ j IH. cbn beta in Hbj, IHj.
       destruct (lts +!! j) as [lt|]; [|done]. revert Hj. case_match; [|done]. intros [= <-].
       by apply (IHj lt eq_refl).
+    - cbn [lty_rfn] in Hr |- *. destruct (to_xsum x) as [j y].
+      rewrite prfn_rsv_sum in Hr. rewrite prfn_den_sum.
+      apply (proph_dep_constr (λ a, pinj j a)).
+      rewrite hmap_hlookup in Hr |- *.
+      have Hbj := HForall_hlookup _ _ j (proj1 (foldr_and_hcmap _ _) Hb).
+      exact (HForall_hlookup _ _ j IHs y (false :: q) Hbj Hr).
     - destruct Hb as [HbS HbX]. cbn [lty_rfn prfn_rsv] in Hr. apply prfn_den_slice_dep.
       apply Forall_lookup=> j e Hj. rewrite list_lookup_imap in Hj.
       destruct (x !! j) as [y|] eqn:Hy; rewrite Hy /= in Hj; [|done].
