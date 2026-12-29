@@ -38,6 +38,25 @@ Section slice_absorb_place.
     | _ => false
     end.
 
+  (** The column positions, also through the payloads of sums at one variant ([PSum] steps):
+      the positions of the leaves of the elements at a given variant of an enum inside them
+      (an internal predicate; the column rules name such a position by the context to the
+      enum, the variant and the context inside its payload, [slice_enum_unblock.v]). *)
+  Fixpoint pctx_cposs {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
+    match K with
+    | PHole => true
+    | GPField _ u _ K _ => negb u && pctx_cposs K
+    | @GPOwn _ _ _ 𝔄' b _ K => negb b && syn_sized 𝔄' && pctx_cposs K
+    | PSum _ _ _ _ K => pctx_cposs K
+    | _ => false
+    end.
+
+  Lemma pctx_cpos_cposs {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_cpos Ke → pctx_cposs Ke.
+  Proof.
+    induction Ke; simpl; try done; intros H; apply andb_True in H as [H1 H2];
+      apply andb_True; (split; [done|by apply IHKe]).
+  Qed.
+
   Lemma pctx_fields_cpos {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_fields K → pctx_cpos K.
   Proof. induction K; simpl; try done. intros [? ?]%andb_True. apply andb_True. auto. Qed.
 
