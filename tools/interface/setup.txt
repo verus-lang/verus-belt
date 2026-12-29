@@ -125,6 +125,7 @@
 !assumptions lrust.typing.examples.slice_share.get_set_type -- `let y = { let x = &v[i].0; *x }; v[j].0 = y; y`: the column `.0` shared at a local lifetime and unblocked at its end (`unblock_tctx_vplace_slice_comp`, `scunblk_slice`), then `v[j].0` written
 !assumptions lrust.typing.examples.slice_box.get_incr_box_type -- `let r = &mut *a[i].0; a[k].1 += 1; r` for `a: &mut [(Box<u64>, u64)]`: the boxes of the column `.0` unfolded at once (`type_vplace_slice_unfold_own_at_instr`), the pointee of the box of the element `i` borrowed and absorbed below the box (`pctx_cpos`), the element `k` focused and its field `.1` written, the place given up
 !assumptions lrust.typing.examples.slice_box.get_incr_box2_type -- the same for `b: &mut Box<[(Box<u64>, u64)]>`: the slice place is the pointee of the box below the borrow (`Owned 1`), the column box unfold there
+!assumptions lrust.typing.examples.slice_box.set_box_type -- `{ let r = &mut *a[i].0; *r = v; } a` for `a: &mut [(Box<u64>, u64)]`: the pointee of the box borrowed at a local lifetime and absorbed below the box, at its end the column unblocked through the boxes (`unblock_tctx_vplace_slice_col_cpos`), the boxes and the elements folded, `a` returned
 !assumptions lrust.typing.examples.slice.raw_len_type -- raw slice pointers
 !assumptions lrust.typing.examples.tstruct.get_type -- a struct with a slice tail behind `&S`
 !assumptions lrust.typing.examples.tstruct.bx_type -- a struct with a slice tail in a `Box<S>`

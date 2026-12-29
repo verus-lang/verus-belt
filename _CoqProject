@@ -387,6 +387,7 @@ src/lambda_verus/typing/slice_absorb_dep_own.v
 src/lambda_verus/typing/slice_unblock_own.v
 src/lambda_verus/typing/slice_share_place.v
 src/lambda_verus/typing/slice_box_place.v
+src/lambda_verus/typing/slice_unblock_box.v
 src/lambda_verus/typing/place_proj.v
 src/lambda_verus/typing/place_proj_rules.v
 src/lambda_verus/typing/tstruct_fields.v
