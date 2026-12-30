@@ -3,7 +3,7 @@ From lrust.typing Require Export type programs cont int value_ctx own slice uniq
   place_read place_write.
 From lrust.typing Require Import uniq_util tyapply place_fat place_proj_cases place_puniq place_view
   place_res_rslv slice_uniq_place slice_elem_place slice_focus_place slice_absorb_place place_ghost
-  slice_uniq_col slice_uniq_absorb minirust_ops.
+  slice_uniq_col slice_uniq_absorb slice_uniq_unblock minirust_ops.
 From lrust.lang Require Import lang notation.
 Set Default Proof Using "Type".
 
@@ -21,7 +21,13 @@ reborrow lives: the column [.0] unfolded, the element [i] focused, [*a[i].0] reb
 other elements absorbed ([type_vplace_slice_uniq_absorb_instr]: the body of each of their borrows
 gets the phantom of the reborrow, one package per element), the element [k] focused and written by
 the [_blk] focus, [a] given up while [*a[i].0] is borrowed ([tctx_drop_vplace_uniq]) and the
-reborrow returned. *)
+reborrow returned.
+
+[set_ref_col] reborrows the referent of [a[i].0] in the column form at a local lifetime [γ] and
+writes through the reborrow; when [γ] ends, the column is unblocked at once
+([unblock_tctx_vplace_slice_ucol]: the referent of [a[i].0] at the final value of the reborrow, the
+other elements at their current values), the borrows [.0] and the elements are folded back and [a]
+is returned. *)
 
 Section slice_uniq_column.
   Context `{!typeG Σ}.
@@ -300,5 +306,153 @@ Section slice_uniq_column.
       destruct m1 as [[[[[l1 y1] ζi] d1] g1] idx1]. rewrite uniq_bor_future_eq.
       destruct x as [[[[[[l0 c0] ξ0] ?] ?] ?] [x1 []]]. simpl.
       by rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) c0 y1).
+  Qed.
+
+  (** The fold of the column changes only the depths and the indices of the values of the borrows,
+      which no denotation reads. *)
+  Lemma fmap_rel {A B} (R: A → A → Prop) (L ys': list A) (h: A → B) :
+    Forall2 R L ys' → (∀ y y', R y y' → h y' = h y) → h <$> ys' = h <$> L.
+  Proof.
+    intros HF Hh. induction HF as [|y y' L ys' Hy _ IH]; [done|]. rewrite !fmap_cons IH. f_equal. by apply Hh.
+  Qed.
+
+  Lemma fmap_zip_with_imap_eq {A B C D} (h: C → D) (f: A → B → C) (g: nat → A → D) (xs: list A)
+      (zs: list B) :
+    length zs = length xs → (∀ j x z, xs !! j = Some x → zs !! j = Some z → h (f x z) = g j x) →
+    h <$> zip_with f xs zs = imap g xs.
+  Proof.
+    intros Hl H. apply list_eq=> j. rewrite list_lookup_fmap lookup_zip_with list_lookup_imap.
+    destruct (xs !! j) as [x|] eqn:Hx; simpl; [|done].
+    destruct (zs !! j) as [z|] eqn:Hz; simpl.
+    - f_equal. by apply H.
+    - exfalso. apply lookup_ge_None in Hz. apply lookup_lt_Some in Hx. lia.
+  Qed.
+
+  (*
+  ```
+  fn set_ref_col<'a, 'b>(a: &'a mut [(&'b mut u64, u64)], i: usize, v: u64)
+      -> &'a mut [(&'b mut u64, u64)] {
+      'γ: { let r = &mut *a[i].0; *r = v; }    // the reborrow ends
+      a
+  }
+  ```
+  *)
+  Definition set_ref_col : expr := (
+    Skip;;                                                           (* a as a place *)
+    Seq Skip Skip;;                                                  (* the elements of *a unfolded *)
+    skips max_usize (Seq Skip Skip);;                                (* the borrows a[_].0 unfolded *)
+    Seq Skip Skip;;                                                  (* focus on a[i] *)
+    Newlft;;                                                         (* γ *)
+    let: "r" := &ᵘ (pe_ptr (rf "a" "i")) in                          (* &mut *a[i].0, at γ *)
+    skips max_usize (Seq Skip Skip);;                                (* absorb *)
+    Skip;;                                                           (* r as a place *)
+    pe_addr ((PEVal "r") .*{u64ₛ}) <-{MInt u64} "v";;                (* *r = v *)
+    Skip;;                                                           (* drop r *)
+    Endlft;;                                                         (* end γ: unblock the column *)
+    Seq Skip Skip;;                                                  (* the borrows a[_].0 folded *)
+    Seq Skip Skip;;                                                  (* the elements folded *)
+    Skip;;                                                           (* a as a borrow *)
+    jump: "return" ["a"])%E.
+
+  Definition ret_a : predl_trans' [uniq_borₛ (sliceₛ Mₛ)] (uniq_borₛ (sliceₛ Mₛ)) :=
+    λ post '-[a], post a.
+
+  (** RustHorn's specification: the result [a'] is [a] with the referent of [a[i].0] set to [v] (in
+      the denotations of the elements: the final value of [a[i].0] unchanged), at the final value of
+      [a]. *)
+  Definition set_ref_col_spec :
+      predl_trans' [uniq_borₛ (sliceₛ Mₛ); intₛ usize; u64ₛ] (uniq_borₛ (sliceₛ Mₛ)) :=
+    λ post '-[a; i; v], λ mask π, (Z.to_nat i < length (uniq_bor_current a))%nat ∧
+      ∀ a': ~~ (uniq_borₛ (sliceₛ Mₛ)),
+        (λ y: ~~ Mₛ, vπ y π) <$> uniq_bor_current a' = imap (λ j (y: ~~ Mₛ), if decide (j = Z.to_nat i)
+          then -[(v, (vπ (phd y: ~~ (uniq_borₛ u64ₛ)) π).2); vπ (phd (ptl y): ~~ u64ₛ) π]
+          else vπ y π) (uniq_bor_current a) →
+        uniq_bor_future a π = uniq_bor_future a' π →
+        post a' mask π.
+
+  Lemma set_ref_col_type ϝ α β (kr va vi vv: val) (wd: ~~ Mₛ) :
+    ⊢ typed_body [ϝ ⊑ₑ α; α ⊑ₑ β] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [kr ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &uniq{α} (slice_ty (Mt β))] } ret_a]
+        +[va ◁ᵥ &uniq{α} (slice_ty (Mt β)); vi ◁ᵥ int_ty usize; vv ◁ᵥ u64t]
+        (subst "return" kr (subst "a" va (subst "i" vi (subst "v" vv set_ref_col))))
+        set_ref_col_spec.
+  Proof.
+    rewrite /set_ref_col. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ va α (Mt β)). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va ML (PUniq α PHole)
+          (+[(&uniq{β} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_uniq_unfold_instr _ _ _ va (PUniq α PHole) Kf0 u64t β);
+          [done|done|by eexists|solve_typing|solve_typing|exact M_bsize_pos]).
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole (MU β) vi);
+          [done|done|by intros|done|done|done|solve_typing]).
+      cbn [pctx_plug].
+      tyapply (type_newlft [α]). iIntros (γ).
+      (* &mut *a[i].0, at γ *)
+      tylet (rewrite -(Kref_uniq_vptr α β va vi wd); apply (type_borrow_place_instr _ _ _ va (PUniq α (Kref β vi wd)) γ u64t);
+          [done|solve_typing|simpl; solve_typing..]).
+      iIntros (vr); pe_simpl_subst.
+      cbn [pctx_plug].
+      (* the other elements absorbed *)
+      tyseq (apply (type_vplace_slice_uniq_absorb_instr _ _ _ va (PUniq α PHole) Kf0 u64t γ β
+          (VariableLength vi)); [done|done|done|by eexists|solve_typing|solve_typing|solve_typing|
+          exact M_bsize_pos]).
+      (* r as a place, *r = v, r as a borrow, r dropped *)
+      tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr γ u64t). }
+      { solve_typing. } { reflexivity. }
+      tyapply type_seq.
+      { eapply (type_write_place_instr _ _ _ vr vv (PUniq γ PHole) (OfTy u64t) u64t);
+          [by apply pctx_wty_same|apply resolve_just|simpl; solve_typing]. }
+      { solve_typing. } { simpl. reflexivity. }
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] +[_]). apply tctx_vplace_to_uniq. }
+      tyapply type_seq.
+      { apply (type_resolve_val_instr vr (&uniq{γ} u64t)). apply uniq_bor.uniq_resolve. solve_typing. }
+      { solve_typing. } { reflexivity. }
+      (* end γ: unblock the column .0 *)
+      tyapply (type_endlft _ _ _ _ γ).
+      { solve_typing. }
+      { simpl. eapply unblock_tctx_impl; last first.
+        { apply (unblock_tctx_vplace_slice_ucol _ (PUniq α PHole) Kf0 u64t γ β);
+            [done|done|by eexists|solve_typing|solve_typing|]. apply unblock_tctx_nil. }
+        intros π xl xl' H. exact H. }
+      tyseq (apply (type_vplace_slice_uniq_fold_instr _ _ _ va (PUniq α PHole) Kf0 u64t β);
+          [done|done|by eexists|solve_typing]).
+      tyseq (apply (type_vplace_slice_fold_struct_instr _ _ _ va ML (PUniq α PHole)
+          (+[(&uniq{β} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_to_uniq_instr _ _ _ va α (Mt β)); solve_typing).
+      ty_jump_ret.
+    }
+    intros post [a [i [v []]]] mask π. simpl.
+    rewrite /trans_upper /trans_tail /ret_a /=.
+    intros [Hi Hspec]. split; [exact Hi|].
+    set ii := match eval_path vi with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    intros Hii m1 Hm1 _ fb _ d g idx Hres [x' []] (Hζ & (zs & Hl & Hx' & Hz) & _) ys' Hys d0 g0 idx0.
+    destruct m1 as [[[[[l1 y1] ζ1] d1] g1] idx1].
+    cbn [uniq_bor_ξi uniq_bor_current uniq_bor_set_current uniq_bor_set_meta] in *.
+    (* r was resolved: its final value is v. *)
+    have Hres' : (π (uniq_prvar (𝔄:=u64ₛ) v ζ1)).1 = v := Hres.
+    destruct x' as [x1 ζm']. cbn in Hx', Hys |- *. subst x1.
+    destruct a as [[[[[la ys] ξa] da] ga] ia]. cbn [uniq_bor_current uniq_bor_set_current] in *.
+    apply Hspec.
+    - cbn [uniq_bor_current uniq_bor_set_meta uniq_bor_set_current].
+      rewrite (fmap_rel _ _ _ _ Hys); last first.
+      { intros y y' (dd & gg & ix & ->). by destruct y as [[[[[[? ?] ?] ?] ?] ?] [? []]]. }
+      apply fmap_zip_with_imap_eq; [done|]. intros j y z Hy Hzj.
+      have Hzv := Hz j y z Hy Hzj.
+      have Hpa : ∀ n, false :: false :: false :: replicate n true ++ [] = [false; false] ++ fcode n ++ []
+        by done.
+      rewrite !Hpa /blk_rfn blk_lookup_opt_col_filter in Hzv.
+      destruct y as [[[[[[l0 c0] ξ0] ?] ?] ?] [n0 []]].
+      case_decide as Hc; rewrite col_path_elem in Hc.
+      + rewrite decide_False; [|intros ->; apply Hc; by rewrite Hii]. simpl in Hzv. subst z. done.
+      + have Hj : j = ii by destruct (decide (j = ii)); [|exfalso; apply Hc; congruence].
+        subst j. rewrite decide_True; [|by rewrite Hii].
+        cbn [blk_lookup_opt] in Hzv. rewrite decide_True // in Hzv. simpl in Hzv.
+        rewrite (uniq_prvar_app_irrel (𝔄:=u64ₛ) c0 v) Hres' in Hzv. subst z. simpl.
+        apply (f_equal (λ w: Z, -[(v, w); n0])). exact (uniq_prvar_fst_irrel (𝔄:=u64ₛ) v c0 ξ0 π).
+    - rewrite !uniq_bor_future_eq. apply (uniq_prvar_app_irrel (𝔄:=sliceₛ Mₛ)).
   Qed.
 End slice_uniq_column.
