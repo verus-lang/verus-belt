@@ -72,6 +72,18 @@ slice_uniq_share.v:
   specification on the slice in the box). Manifest `@check` of both rules; setup `!assumptions …
   sum_box_col_type`, the module in `!require-only`.
 
+## 4a. The unblock of a shared column of non-`Copy` leaves at a local lifetime (done, example only)
+
+The stage-5 leftover "expected to work as is" holds: no new rule. examples/slice_share.v:
+`get_set_box` (`fn get_set_box<'a>(v: &'a mut [(Box<u64>, u64)], i: usize, j: usize) -> u64 { let y
+= { let x = &v[i].0; **x }; v[j].1 = y; y }`): the box `v[i].0` shared at a local lifetime `β`,
+the share-absorb of a non-`Copy` leaf (`type_vplace_slice_share_absorb_gen_instr`, `skips
+max_usize`), `**x` read through the shared box (`x` as a place, the box unfolded and folded back),
+`x` dropped, at the end of `β` the compound unblock (`unblock_tctx_vplace_slice_comp` with
+`scunblk_slice`, the box leaf by `cunblk_shr`), `v[j].1` written; RustHorn's specification. Note
+for such examples: the transformer of the read through `x` mentions `β` (`pctx_get (PShr β _)`),
+so it is closed by `simpl; reflexivity`. setup `!assumptions … get_set_box_type`.
+
 ## Printed changes against `origin/main` (0a654e83) so far
 
 | items | change | class |
@@ -80,6 +92,7 @@ slice_uniq_share.v:
 | `max_usize` | comment only (the bound from the metadata) | no change of meaning |
 | `type_vplace_slice_uniq_share_absorb_own_instr`, `unblock_tctx_vplace_slice_ushr_own` | new rules (the shared column through `UniqLty` in `Owned` mode) | new items |
 | `sum_box_col_type` (examples/slice_uniq_share_col_own.v) | new example | new item |
+| `get_set_box_type` (examples/slice_share.v) | new example | new item |
 
 ## Next
 
