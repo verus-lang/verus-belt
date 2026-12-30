@@ -409,9 +409,7 @@ Section share_box.
       cbn [pctx_plug].
       (* the element i absorbed: the column .0 shared, the box of every other element shared *)
       tyseq (apply (type_vplace_slice_share_absorb_gen_instr _ _ _ vv (PUniq α PHole) Kf0 bxt α
-          (VariableLength vi)); [done|done|done|left; by eexists|solve_typing|solve_typing|solve_typing|]).
-      { have := struct_offset_bound BL [bxₛ] u64ₛ []. rewrite syn_bsize_struct. cbn [app]. intros H.
-        have Hu : syn_bsize u64ₛ = 8%nat by done. lia. }
+          (VariableLength vi)); [done|done|done|left; by eexists|solve_typing|solve_typing|solve_typing]).
       (* the element j focused, in the slice place whose column .0 is shared *)
       tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ vv (PUniq α PHole) PHole (Sh α) vj);
           [done|done|done|left; by eexists|done|solve_typing]).

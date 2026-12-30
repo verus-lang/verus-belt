@@ -5,8 +5,7 @@ fields, [pctx_fields Ke]) are unfolded at once, [SliceLty (pctx_plug Ke (OfTy (&
 [SliceLty (pctx_plug Ke (UniqLty (OfTy ty) κ'))], and folded back: the column forms of
 [ghost_unfold_vplace_uniq] and [ghost_fold_vplace_uniq], at the whole referent of a unique borrow.
 The node of each unfolded borrow holds its receipts [⧗2]: one package per element, minted by the
-[Skip]s of the unfold ([max_usize] of them, as a slice of elements of a nonzero size has at most
-[max_usize] elements). The refinement of the node of each element depends on the prophecy variable
+[Skip]s of the unfold ([max_usize] of them, as a slice has at most [max_usize] elements). The refinement of the node of each element depends on the prophecy variable
 of its borrow, so the enclosing borrow is reserved on the variables of all the elements: their
 tokens are taken from the bodies of the elements' borrows at once ([tok_open_list]). The fold
 changes the depths and the indices of the values of the borrows, per element ([fold_rel]). The same
@@ -224,16 +223,16 @@ Section slice_uniq_col.
     let lt := pctx_plug Ke (OfTy (&uniq{κ'} ty)) in
     let lt' := pctx_plug Ke (UniqLty (OfTy ty) κ') in
     pctx_uend K = Some κ → pctx_fields Ke → pat_blk_lfts (lty_pat lt) = [] →
-    max_usize ≤ c' → 0 < syn_bsize 𝔄 →
+    max_usize ≤ c' →
     vplace_conv_genmWIPX K (SliceLty lt) (SliceLty lt')
       (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
       (λ _: plist (~~) [], True) (λ _ _ _, True) True κ' True c'.
   Proof.
-    intros lt lt' Hu HK Hp Hc' Hsz.
+    intros lt lt' Hu HK Hp Hc'.
     have Hp' : pat_blk_lfts (lty_pat lt') = [] by apply (pat_blk_plug_nil Ke (OfTy (&uniq{κ'} ty))).
     subst lt lt'.
     split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
-    iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE ? Hdh ? Hvl)
+    iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE ? Hdh ? Hvl Hpmv)
       "#LFT #PROPH #UNIQ _ _ #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Huok := lty_hok_uend K κ _ Hu Huk.
     set ys := pctx_get K x. set q := pctx_vpath K.
@@ -278,7 +277,7 @@ Section slice_uniq_col.
     iMod (lc_fupd_elim_later with "£1 Upd") as "Upd".
     iMod (guarded_upd_run with "Hty H2 Upd") as "(H2 & #⧖' & %tπ0 & _ & N)"; [set_solver|].
     have Hlen : length ys ≤ c'.
-    { have := max_usize_len lh (length ys) (syn_bsize 𝔄) Hsz Hvl. lia. }
+    { have := max_usize_slice_len ys (Hpmv (or_introl (mk_is_Some _ _ Hu))). lia. }
     iDestruct (pkg_split_list ys c' (2 + D) Hlen with "⧗x") as "Ps".
     iAssert (|==> [∗ list] _ ∈ ys, ⧗(2 + 0) ∗ £0)%I with "[Ps]" as ">Ps".
     { iApply big_sepL_bupd. iApply (big_sepL_impl with "Ps"). iIntros "!>" (j y _) "P".
@@ -337,18 +336,16 @@ Section slice_uniq_col.
   Qed.
 
   (** The unfold of the unique borrows at [Ke] of every element, at the whole referent of a unique
-      borrow, with one package per element for the receipts of the nodes ([max_usize] of them,
-      the elements not zero-sized). *)
+      borrow, with one package per element for the receipts of the nodes ([max_usize] of them). *)
   Lemma ghost_vplace_slice_uniq_unfold {𝔄 𝔅 𝔇} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇) κ' :
     pctx_fields Ke → pat_blk_lfts (lty_pat (pctx_plug Ke (OfTy (&uniq{κ'} ty)))) = [] →
     is_Some (pctx_uend K) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ' →
-    0 < syn_bsize 𝔄 →
     vplace_ghost E L p (pctx_plug K (SliceLty (pctx_plug Ke (OfTy (&uniq{κ'} ty))))) +[]
       (pctx_plug K (SliceLty (pctx_plug Ke (UniqLty (OfTy ty) κ')))) +[] (0 + max_usize + 2)
       (λ post '-[a], post -[a]).
   Proof.
-    intros HK Hp [κ Hu] Alv Alvκ Hsz.
+    intros HK Hp [κ Hu] Alv Alvκ.
     have Hp' : pat_blk_lfts (lty_pat (pctx_plug Ke (UniqLty (OfTy ty) κ'))) = []
       by apply (pat_blk_plug_nil Ke (OfTy (&uniq{κ'} ty))).
     eapply vplace_ghost_tr; [|apply (vplace_ghost_change_genmWIPX E L p K
@@ -375,7 +372,6 @@ Section slice_uniq_col.
       `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇) κ' :
     pctx_fields Ke → pat_blk_lfts (lty_pat (pctx_plug Ke (OfTy (&uniq{κ'} ty)))) = [] →
     is_Some (pctx_uend K) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ' →
-    0 < syn_bsize 𝔄 →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OfTy (&uniq{κ'} ty))))]
       (skips max_usize (Seq Skip Skip))
       (const +[p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (UniqLty (OfTy ty) κ')))])
@@ -710,16 +706,16 @@ Section slice_uniq_col.
     let lt := pctx_plug Ke (OfTy (&uniq{κ'} ty)) in
     let lt' := pctx_plug Ke (UniqLty (OfTy ty) κ') in
     pctx_ltail K = true → pctx_fields Ke → pat_blk_lfts (lty_pat lt) = [] →
-    max_usize * 2 ≤ c' → 0 < syn_bsize 𝔄 →
+    max_usize * 2 ≤ c' →
     vplace_conv_genmWIPX K (SliceLty lt) (SliceLty lt')
       (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
       (λ _: plist (~~) [], True) (λ _ _ _, True) True κ' True c'.
   Proof.
-    intros lt lt' Htl HK Hp Hc' Hsz.
+    intros lt lt' Htl HK Hp Hc'.
     have Hp' : pat_blk_lfts (lty_pat lt') = [] by apply (pat_blk_plug_nil Ke (OfTy (&uniq{κ'} ty))).
     subst lt lt'.
     split; [intros Hx; by rewrite (pctx_ltail_xseen K Htl) in Hx|].
-    iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE Hdl [Hdh Hgh] Hvf Hvl)
+    iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE Hdl [Hdh Hgh] Hvf Hvl Hpmv)
       "#LFT #PROPH #UNIQ _ _ #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Hu := pctx_ltail_uend K Htl.
     have Hvt : pctx_vfat K = true by apply pctx_ltail_vfat.
@@ -740,7 +736,7 @@ Section slice_uniq_col.
     have ?: ↑Nllft ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|set_solver]. }
     have ?: ↑NllftG ⊆ E. { trans lazyE; [apply lazyE_NllftG|set_solver]. }
     have ?: ↑timeN ⊆ E by set_solver.
-    have Hlen : length ys ≤ max_usize by apply (max_usize_len lh (length ys) (syn_bsize 𝔄) Hsz Hvl).
+    have Hlen : length ys ≤ max_usize by apply (max_usize_slice_len ys (Hpmv (or_intror Htl))).
     iDestruct (cumulative_time_receipt_mono (max_usize * (2 * (2 + D))) with "⧗x") as "⧗x"; [nia|].
     iDestruct (pkg_split_list ys max_usize (2 * (2 + D)) Hlen with "⧗x") as "Ps".
     iAssert (|={E}=> [∗ list] _ ∈ ys, ⧗(2 + m) ∗ £m)%I with "[Ps]" as ">Ps".
@@ -780,18 +776,16 @@ Section slice_uniq_col.
   Qed.
 
   (** The unfold of the unique borrows at [Ke] of every element, at a slice-typed hole in [Owned]
-      mode, with two packages per element ([max_usize * 2] of them, the elements not
-      zero-sized). *)
+      mode, with two packages per element ([max_usize * 2] of them). *)
   Lemma ghost_vplace_slice_uniq_unfold_own {𝔄 𝔅 𝔇} `{!Sized 𝔄} E L p (K: pctx (sliceₛ 𝔄) 𝔅)
       `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇) κ' :
     pctx_fields Ke → pat_blk_lfts (lty_pat (pctx_plug Ke (OfTy (&uniq{κ'} ty)))) = [] →
     pctx_hnsl K → pctx_ltail K = true → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ' →
-    0 < syn_bsize 𝔄 →
     vplace_ghost E L p (pctx_plug K (SliceLty (pctx_plug Ke (OfTy (&uniq{κ'} ty))))) +[]
       (pctx_plug K (SliceLty (pctx_plug Ke (UniqLty (OfTy ty) κ')))) +[] (0 + max_usize * 2 + 2)
       (λ post '-[a], post -[a]).
   Proof.
-    intros HK Hp Hh Htl Alv Alvκ Hsz.
+    intros HK Hp Hh Htl Alv Alvκ.
     have Hp' : pat_blk_lfts (lty_pat (pctx_plug Ke (UniqLty (OfTy ty) κ'))) = []
       by apply (pat_blk_plug_nil Ke (OfTy (&uniq{κ'} ty))).
     eapply vplace_ghost_tr; [|apply (vplace_ghost_change_genmWIPX E L p K
@@ -818,7 +812,6 @@ Section slice_uniq_col.
       `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇) κ' :
     pctx_fields Ke → pat_blk_lfts (lty_pat (pctx_plug Ke (OfTy (&uniq{κ'} ty)))) = [] →
     pctx_hnsl K → pctx_ltail K = true → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ' →
-    0 < syn_bsize 𝔄 →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OfTy (&uniq{κ'} ty))))]
       (skips (max_usize * 2) (Seq Skip Skip))
       (const +[p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (UniqLty (OfTy ty) κ')))])

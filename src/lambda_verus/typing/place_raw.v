@@ -24,30 +24,6 @@ Implicit Type 𝔅 𝔄: syn_type.
 Section raw.
   Context `{!typeG Σ}.
 
-  (** The metadata of the whole referent of the innermost unique borrow is valid: it is that
-      of the pointer cell of the borrow. *)
-  Lemma pctx_ptrs_uend_pm_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ n x l :
-    pctx_uend K = Some κ → pctx_ptrs K n x l -∗ ⌜pm_valid (syn_pmeta (pctx_get K x))⌝.
-  Proof.
-    induction K in x, l |- *; simpl; try done; intros Hu;
-      try (iIntros "Ptrs"; by iApply IHK); try (iIntros "(_ & Ptrs)"; by iApply IHK);
-      try (iIntros "(_ & _ & Ptrs)"; by iApply IHK); try (iIntros "(_ & _ & _ & Ptrs)"; by iApply IHK).
-    destruct K; simpl in *;
-      [iIntros "(C & _ & _)"; by iDestruct (ptr_bkcell_valid with "C") as %[_ ?]|..];
-      iIntros "(_ & _ & _ & Ptrs)"; by iApply IHK.
-  Qed.
-
-  Lemma pctx_vbptrs_uend_pm_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} κ n x bss :
-    pctx_uend K = Some κ → pctx_vbptrs K n x bss -∗ ⌜pm_valid (syn_pmeta (pctx_get K x))⌝.
-  Proof.
-    rename select (PctxVRoot K) into HR.
-    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ' K|𝔅 𝔄' κ' K|𝔅 𝔄' κ' K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|];
-      try done; simpl; intros Hu;
-      try (destruct K; [by iIntros "[(_ & _ & %) _]"|..]);
-      iIntros "(_ & _ & P)"; iDestruct (pctx_bptrs_ptrs with "P") as "P";
-      by iApply (pctx_ptrs_uend_pm_valid with "P").
-  Qed.
-
   (** The pointer to a hole of [pctx_uniq_bor_ok] is a valid pointer with valid metadata. *)
   Lemma pctx_vbptrs_rptr_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} x bss :
     pctx_uniq_bor_ok K → pm_valid (pctx_vrmeta K x) →

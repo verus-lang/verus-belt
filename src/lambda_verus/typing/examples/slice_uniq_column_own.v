@@ -47,12 +47,6 @@ Section slice_uniq_column_own.
     pctx_vexpr (PUniq α (POwn 0 (Kref β vi wd))) vb = pe_addr (rf vb vi).
   Proof. done. Qed.
 
-  Lemma M_bsize_pos : (0 < syn_bsize Mₛ)%nat.
-  Proof.
-    have := struct_offset_bound ML [uniq_borₛ u64ₛ] u64ₛ []. rewrite /Mₛ /Ml syn_bsize_struct. cbn [app].
-    intros H. have Hu : syn_bsize u64ₛ = 8%nat by done. lia.
-  Qed.
-
   (** The fold of the column changes only the depths and the indices of the values of the borrows,
       which no denotation reads. *)
   Lemma imap_rel {A B} (R: A → A → Prop) (L ys': list A) (h: nat → A → B) :
@@ -117,7 +111,7 @@ Section slice_uniq_column_own.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ vb ML (Kb α)
           (+[(&uniq{β} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_uniq_unfold_own_instr _ _ _ vb (Kb α) Kf0 u64t β);
-          [done|done|done|done|solve_typing|solve_typing|exact M_bsize_pos]).
+          [done|done|done|done|solve_typing|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vb (Kb α) PHole (MU β) vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].

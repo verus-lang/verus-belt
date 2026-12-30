@@ -203,16 +203,16 @@ Section slice_uniq_absorb.
     let lt' := pctx_plug Kf (UniqLty (UniqBlocked ty α) β) in
     let rc := pctx_path (pctx_app Kf (PUniq β PHole)) [] in
     pctx_uend K = Some κ → pctx_fields Kf → syn_pindep 𝔇 = true → lty_colok false lt' = true →
-    max_usize ≤ c' → 0 < syn_bsize 𝔄 →
+    max_usize ≤ c' →
     vplace_conv_genmWIPX K (SliceAtLty lt px lt') (SliceLty lt')
       (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
       (λ _: plist (~~) [], True)
       (λ _ ζm _, ∀ p, col_path rc (pctx_vpath K) (Some (px_len px 0)) p → blk_lookup_opt ζm p = None)
       True β (α ⊑ β) c'.
   Proof.
-    intros lt lt' rc Hu HK Hi Hc Hc' Hsz.
+    intros lt lt' rc Hu HK Hi Hc Hc'.
     split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
-    iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ Hn ? HE ? Hdh ? Hvl)
+    iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ Hn ? HE ? Hdh ? Hvl Hpmv)
       "#LFT #PROPH #UNIQ _ #Iαβ #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Huok := lty_hok_uend K κ _ Hu Huk.
     set ys := pctx_get K x. set q := pctx_vpath K.
@@ -251,7 +251,7 @@ Section slice_uniq_absorb.
     iMod (lc_fupd_elim_later with "£1 Upd") as "Upd".
     iMod (guarded_upd_run with "Hty H2 Upd") as "(H2 & #⧖' & %tπ0 & _ & N)"; [set_solver|].
     have Hlen : length ys ≤ c'.
-    { have := max_usize_len lh (length ys) (syn_bsize 𝔄) Hsz Hvl. lia. }
+    { have := max_usize_slice_len ys (Hpmv (or_introl (mk_is_Some _ _ Hu))). lia. }
     iDestruct (pkg_split_list ys c' (2 + D) Hlen with "⧗x") as "Ps".
     iAssert (|={E}=> [∗ list] _ ∈ ys, £1)%I with "[Ps]" as ">£s".
     { iApply big_sepL_fupd. iApply (big_sepL_impl with "Ps"). iIntros "!>" (j y _) "P".
@@ -312,7 +312,7 @@ Section slice_uniq_absorb.
       phantom of the reborrow at [α] of the whole referent of the unique borrow (at [β]) at the
       position [Kf] of the focused element; the blocking map loses its entries at that position in
       the other elements. One package per element pays the later credit of the rebody of its
-      borrow ([max_usize] of them, the elements not zero-sized). *)
+      borrow ([max_usize] of them). *)
   Lemma ghost_vplace_slice_uniq_absorb {𝔄 𝔅 𝔇} `{!Sized 𝔄} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Kf: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇)
       α β px :
@@ -320,13 +320,13 @@ Section slice_uniq_absorb.
     let lt' := pctx_plug Kf (UniqLty (UniqBlocked ty α) β) in
     pctx_fields Kf → syn_pindep 𝔇 = true → lty_colok false lt = true →
     is_Some (pctx_uend K) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L β →
-    lctx_lft_incl E L α β → 0 < syn_bsize 𝔄 →
+    lctx_lft_incl E L α β →
     vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[]
       (0 + (0 + max_usize + 2))
       (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path (pctx_app Kf (PUniq β PHole)) [])
         (pctx_vpath K) (Some (px_len px 0)) a.2)]).
   Proof.
-    intros lt lt' HK Hi Hc [κ Hu] Alv Alvβ Incl Hsz.
+    intros lt lt' HK Hi Hc [κ Hu] Alv Alvβ Incl.
     have Hc' : lty_colok false lt' = true by apply (lty_colok_plug_fields Kf false (UniqLty (OfTy ty) β)).
     set rc := pctx_path (pctx_app Kf (PUniq β PHole)) []. set k := px_len px 0.
     eapply vplace_ghost_tr; [|eapply (vplace_ghost_seq E L p _ (pctx_plug K (SliceAtLty lt px lt')) _
@@ -362,7 +362,7 @@ Section slice_uniq_absorb.
     let lt' := pctx_plug Kf (UniqLty (UniqBlocked ty α) β) in
     pctx_fields Kf → syn_pindep 𝔇 = true → lty_colok false lt = true →
     is_Some (pctx_uend K) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L β →
-    lctx_lft_incl E L α β → 0 < syn_bsize 𝔄 →
+    lctx_lft_incl E L α β →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')] (skips max_usize (Seq Skip Skip))
       (const +[p ◁ₗ pctx_plug K (SliceLty lt')])
       (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path (pctx_app Kf (PUniq β PHole)) [])

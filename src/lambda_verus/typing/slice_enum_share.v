@@ -224,14 +224,14 @@ Section slice_enum_share.
         px c' :
       pctx_uend K = Some κu → pctx_cpos Ke → pctx_cpos Kc → lts +!! j = pctx_plug Kc (OfTy ty) →
       lty_colok false (SumAnyLty EL lts) = true → lty_colok false ltS' = true →
-      inhabited (Copy ty) ∨ (max_usize ≤ c' ∧ 0 < syn_bsize 𝔄) →
+      inhabited (Copy ty) ∨ max_usize ≤ c' →
       vplace_conv_genmWIPX K (SliceAtLty ltS px ltS') (SliceLty ltS')
         (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
         (λ _: plist (~~) [], True) (λ _ _ _, True) True κ (κ ⊑ ty_lft ty) c'.
     Proof.
       intros Hu HK HKc Hj Hc0 Hc Hcp.
       split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κu Hu)) in Hx|].
-      iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE ? Hdh ? Hvl)
+      iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE ? Hdh ? Hvl Hpmv)
         "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
       have Huok := lty_hok_uend K κu _ Hu Huk.
       set ys := pctx_get K x. set q := pctx_vpath K.
@@ -272,7 +272,7 @@ Section slice_enum_share.
         as "(%ts & As & Cl)"; [done..|exact Hvl|].
       iMod (share_sel_share E ts px 0 dh gh tid ys (fractional.half γh) D c'
         with "LFT TIME ⧖D Incl Hα H2 [£D] ⧗x As") as "[H2 Ss]";
-        [done|exact (share_absorb_case ty c' _ ys lh (length_omap_imap_le _ ys) Hvl Hcp)|lia| |].
+        [done|exact (share_absorb_case ty c' _ ys (length_omap_imap_le _ ys) (Hpmv (or_introl (mk_is_Some _ _ Hu))) Hcp)|lia| |].
       { iApply (lc_weaken with "£D"). lia. }
       iDestruct ("Cl" with "Ss") as "N".
       iDestruct (ltype_obown_split with "N") as "[N U]".
@@ -310,14 +310,14 @@ Section slice_enum_share.
         `{!PctxVRoot K} px c' :
       pctx_ltail K = true → pctx_cpos Ke → pctx_cpos Kc → lts +!! j = pctx_plug Kc (OfTy ty) →
       lty_colok false (SumAnyLty EL lts) = true → lty_colok false ltS' = true →
-      inhabited (Copy ty) ∨ (max_usize ≤ c' ∧ 0 < syn_bsize 𝔄) →
+      inhabited (Copy ty) ∨ max_usize ≤ c' →
       vplace_conv_genmWIPX K (SliceAtLty ltS px ltS') (SliceLty ltS')
         (λ _: unit, λ _ ζm, ζm) (λ _ _ _, True) (λ _ _ _ _, True)
         (λ _: plist (~~) [], True) (λ _ _ _, True) True κ (κ ⊑ ty_lft ty) c'.
     Proof.
       intros Htl HK HKc Hj Hc0 Hc Hcp.
       split; [intros Hx; by rewrite (pctx_ltail_xseen K Htl) in Hx|].
-      iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE Hdl [Hdh Hgh] Hvf Hvl)
+      iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE Hdl [Hdh Hgh] Hvf Hvl Hpmv)
         "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
       have Hu := pctx_ltail_uend K Htl.
       have Hvt : pctx_vfat K = true by apply pctx_ltail_vfat.
@@ -340,7 +340,7 @@ Section slice_enum_share.
       iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗ ⧖D") as "[_ £a]"; [solve_ndisj|].
       iDestruct (lc_weaken dh with "£a") as "£d"; [rewrite /advance_credits; nia|].
       iMod (share_sel_share E ts px m dh gh tid ys G D c' with "LFT TIME ⧖D Incl Gα G [£m £d] ⧗x As")
-        as "[G Ss]"; [done|exact (share_absorb_case ty c' _ ys lh (length_omap_imap_le _ ys) Hvl Hcp)|lia| |].
+        as "[G Ss]"; [done|exact (share_absorb_case ty c' _ ys (length_omap_imap_le _ ys) (Hpmv (or_intror Htl)) Hcp)|lia| |].
       { iApply lc_split. iFrame. }
       iDestruct ("Cl" with "Ss") as "N".
       iModIntro. iSplit; [done|]. iExists (), [], 1%Qp, tπh. iSplit; [done|].
@@ -363,7 +363,7 @@ Section slice_enum_share.
     lts' = hlist_set lts j (pctx_plug Kc (ShrBlocked (OfTy ty) κ)) →
     lty_colok false lt = true → pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     elctx_sat E L (ty_outlives_E ty κ) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ →
-    inhabited (Copy ty) ∨ (max_usize ≤ c' ∧ 0 < syn_bsize 𝔄) →
+    inhabited (Copy ty) ∨ max_usize ≤ c' →
     vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[] (0 + c' + 2)
       (λ post '-[a], post -[a]).
   Proof.
@@ -440,7 +440,6 @@ Section slice_enum_share.
     lts' = hlist_set lts j (pctx_plug Kc (ShrBlocked (OfTy ty) κ)) →
     lty_colok false lt = true → pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     elctx_sat E L (ty_outlives_E ty κ) → lctx_lft_alive E L (pctx_lft K) → lctx_lft_alive E L κ →
-    0 < syn_bsize 𝔄 →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')] (skips max_usize (Seq Skip Skip))
       (const +[p ◁ₗ pctx_plug K (SliceLty lt')]) (λ post '-[a], post -[a]).
   Proof.

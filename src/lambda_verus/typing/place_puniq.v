@@ -1850,6 +1850,52 @@ Section puniq.
       pm_valid (syn_pmeta (pctx_get K x))⌝.
   Proof. iIntros (??) "P". iApply pctx_vptrs_ltail_valid; [done..|]. by iApply pctx_vbptrs_vptrs. Qed.
 
+  (** The metadata of the whole referent of the innermost unique borrow is valid: it is that
+      of the pointer cell of the borrow. *)
+  Lemma pctx_ptrs_uend_pm_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) κ n x l :
+    pctx_uend K = Some κ → pctx_ptrs K n x l -∗ ⌜pm_valid (syn_pmeta (pctx_get K x))⌝.
+  Proof.
+    induction K in x, l |- *; simpl; try done; intros Hu;
+      try (iIntros "Ptrs"; by iApply IHK); try (iIntros "(_ & Ptrs)"; by iApply IHK);
+      try (iIntros "(_ & _ & Ptrs)"; by iApply IHK); try (iIntros "(_ & _ & _ & Ptrs)"; by iApply IHK).
+    destruct K; simpl in *;
+      [iIntros "(C & _ & _)"; by iDestruct (ptr_bkcell_valid with "C") as %[_ ?]|..];
+      iIntros "(_ & _ & _ & Ptrs)"; by iApply IHK.
+  Qed.
+
+  Lemma pctx_vbptrs_uend_pm_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} κ n x bss :
+    pctx_uend K = Some κ → pctx_vbptrs K n x bss -∗ ⌜pm_valid (syn_pmeta (pctx_get K x))⌝.
+  Proof.
+    rename select (PctxVRoot K) into HR.
+    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ' K|𝔅 𝔄' κ' K|𝔅 𝔄' κ' K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|];
+      try done; simpl; intros Hu;
+      try (destruct K; [by iIntros "[(_ & _ & %) _]"|..]);
+      iIntros "(_ & _ & P)"; iDestruct (pctx_bptrs_ptrs with "P") as "P";
+      by iApply (pctx_ptrs_uend_pm_valid with "P").
+  Qed.
+
+  (** The metadata of the referent of the root pointer is valid: the pointee of a root box or
+      the referent of a root unique borrow (thin otherwise). *)
+  Lemma pctx_vbptrs_vrmeta_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x bss :
+    pctx_vbptrs K n x bss -∗ ⌜pm_valid (pctx_vrmeta K x)⌝.
+  Proof.
+    destruct K as [| |𝔅 𝔄' ? n' K| |𝔅 𝔄' κ' K|𝔅 𝔄' κ' K|𝔅 𝔄' κ' K| | | | | |? ? tyo κo κlo K|Ba Aa ka Hka tya wa Ka|];
+      simpl; try (iIntros "_"; iPureIntro; exact I).
+    - iIntros "([_ %H] & _)". by iPureIntro.
+    - iIntros "((_ & _ & %H) & _)". by iPureIntro.
+  Qed.
+
+  (** The metadata of the hole is valid at the whole referent of a unique borrow and at the end
+      of the allocation. *)
+  Lemma pctx_vbptrs_hole_pm_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} n x bss :
+    is_Some (pctx_uend K) ∨ pctx_ltail K = true →
+    pctx_vbptrs K n x bss -∗ ⌜pm_valid (syn_pmeta (pctx_get K x))⌝.
+  Proof.
+    iIntros ([[κ Hu]|Ht]) "P"; [by iApply (pctx_vbptrs_uend_pm_valid K κ n x bss Hu with "P")|].
+    iDestruct (pctx_vbptrs_vrmeta_valid with "P") as %Hrm.
+    iDestruct (pctx_vbptrs_ltail_valid K n x bss Ht Hrm with "P") as %[_ ?]. by iPureIntro.
+  Qed.
+
   (** The metadata of the root pointer is valid. *)
   Lemma vroot_own_vrmeta_valid {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K} lt r x ζm D
       tid v :
