@@ -147,7 +147,7 @@ Section slice_absorb_place.
     ltype_obownb [] true false false iv (UniqBlocked ty α) m (lty_pat (UniqBlocked ty α))
       (inl (PlaceIn x)) tπ d g tid l.
   Proof.
-    cbn [ltype_obowncb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz.
+    cbn [ltype_obownb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz.
     iIntros "#⧖ (%bπ & %Ht & %x' & %fbs & %Hx & %Hb & B & G)". simpl in Hx. subst x'.
     iExists bπ. iSplit; [done|]. rewrite (_: bπ = λ _, fbs); [|by fun_ext].
     by iApply (uniq_blocked_owned_b_intro with "⧖ B G").
@@ -174,7 +174,7 @@ Section slice_absorb_place.
       iExact "P".
     - apply andb_True in HK as [Hb HK]. apply andb_True in Hb as [Hb Hs]. destruct b; [done|].
       have HS : Sized 𝔄' := Hs.
-      cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb]. rewrite /own_bnodeb.
+      cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /own_bnodeb.
       iIntros "HX (%tπ' & Pt & Ok & Vp & %Hd & Fr & %Hbr & %Hm & K)".
       iExists tπ'. iFrame "Pt Ok Vp Fr". iSplit; [done|]. iSplit; [done|]. iSplit; [done|].
       rewrite !(ltype_obownb_unfat (𝔄:=𝔄') []) //.
@@ -211,7 +211,7 @@ Section slice_absorb_place.
       (lty_rfn (SliceLty lt') ys ζm q) tπ d g tid l.
   Proof.
     intros lt lt' HK Hi Hc Hn. rewrite (lty_rfn_absorb Ke ty α px ys ζm q Hi Hn).
-    subst lt lt'. cbn [ltype_obowncb lty_pat lty_rfn].
+    subst lt lt'. cbn [ltype_obownb lty_pat lty_rfn].
     rewrite /slice_bnode /sliceat_bnode /elems_bnode /pat_nth /=.
     iIntros "#⧖ (_ & %tπs & %Ht & B)". iExists tπs. iSplit; [done|].
     iApply (big_sepL2_impl with "B"). iIntros "!>" (j e tπ' He _) "H".
@@ -652,7 +652,7 @@ Section slice_absorb_place.
       (lty_rfn (SliceLty lt') ys ζm q) tπ d g tid l.
   Proof.
     intros lt lt' HK Hi Hn. rewrite (lty_rfn_freeze Ke ty α ys ζm q Hi Hn).
-    subst lt lt'. cbn [ltype_obowncb lty_pat lty_rfn].
+    subst lt lt'. cbn [ltype_obownb lty_pat lty_rfn].
     rewrite /slice_bnode /elems_bnode /pat_nth /=.
     iIntros "#⧖ (%tπs & %Ht & B)". iExists tπs. iSplit; [done|].
     iApply (big_sepL2_impl with "B"). iIntros "!>" (j e tπ' He _) "H".

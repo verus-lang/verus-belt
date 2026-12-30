@@ -3,7 +3,7 @@ From lrust.typing Require Export type programs cont int value_ctx own slice uniq
   place_read place_write.
 From lrust.typing Require Import uniq_util tyapply place_fat place_proj_cases place_puniq
   slice_uniq_place slice_elem_place slice_focus_place slice_absorb_place slice_share_place
-  minirust_ops place_view.
+  minirust_ops place_view place_ghost function.
 From lrust.lang Require Import lang notation.
 Set Default Proof Using "Type".
 
@@ -299,3 +299,160 @@ Section slice_share.
     by destruct (_ !! n) as [[x0 [x1 []]]|].
   Qed.
 End slice_share.
+
+(** * A shared column of a field that is not [Copy]: [share_box]
+
+[share_box] shares the field [.0] (a [Box<u64>]) of the element [i] of a [&mut [(Box<u64>, u64)]]
+and, while it is shared, increments the field [.1] of the element [j]: as [f], with the
+share-absorb of a leaf of any type ([type_vplace_slice_share_absorb_gen_instr]), whose [Skip]s
+([max_usize] of them, one per element at most) pay the share of the box of each other element.
+The shared reference is returned. *)
+
+Section share_box.
+  Context `{!typeG Σ}.
+
+  Notation u64t := (int_ty u64).
+  Notation u64ₛ := (intₛ u64).
+  Notation bxt := (own_ty (ty_bsize u64t) u64t).
+  Notation bxₛ := (boxₛ u64ₛ).
+  Local Definition BL := c_layout [syn_mty bxₛ; MInt u64].
+  Local Definition Bl := [bxₛ; u64ₛ].
+  Local Definition Bt := struct_ty BL +[bxt; u64t].
+  Local Definition Bₛ := structₛ BL Bl.
+  Local Definition B0 : lty Bₛ := StructLty BL (hmap (λ _ ty, OfTy ty) (+[bxt; u64t] : typel Bl)).
+  Local Definition bdflt : ~~ Bₛ := -[((inhabitant, []), 0%Z); 0%Z].
+
+  (** The field [.0] of a pair. *)
+  Notation Kf0 := (PField BL +[] PHole +[OfTy u64t]).
+  (** The field [.0] of the focused element [i]. *)
+  Notation Kel vi := (PSliceAt B0 (VariableLength (of_val vi)) bdflt Kf0).
+  (** The place [a[i].0] of the referent of the pointer [a]. *)
+  Notation fst a i := ((PEIndex (VariableLength i) (syn_bsize Bₛ) ((PEVal a) .*{sliceₛ Bₛ}))
+    .[struct_offset BL Bl 0]).
+
+  Lemma Kelb_uniq_vptr α (va vi: val) : pctx_vptr (PUniq α (Kel vi)) va = pe_ptr (fst va vi).
+  Proof. done. Qed.
+
+  (** The element place type of a slice place whose column [.0] is shared at [α]. *)
+  Notation Sh α := (pctx_plug Kf0 (ShrBlocked (OfTy bxt) α)).
+  (** The field [.1] of the focused element [k] of the slice place of [Sh α]. *)
+  Notation Kel1 α vk := (PSliceAt (Sh α) (VariableLength (of_val vk)) bdflt
+    (PField BL +[ShrBlocked (OfTy bxt) α] PHole +[])).
+  (** The place [a[k].1] of the referent of the pointer [a]. *)
+  Notation snd a k := ((PEIndex (VariableLength k) (syn_bsize Bₛ) ((PEVal a) .*{sliceₛ Bₛ}))
+    .[struct_offset BL Bl 1]).
+
+  Lemma Kelb1_uniq_vexpr α (va vk: val) : pctx_vexpr (PUniq α (Kel1 α vk)) va = pe_addr (snd va vk).
+  Proof. done. Qed.
+
+  (** The list of pairs [xs] with the field [.1] of element [j] incremented (wrapping). *)
+  Local Definition bincr_at (xs: list (~~ Bₛ)) (j: nat) : list (~~ Bₛ) :=
+    match xs !! j with
+    | Some p => <[j := -[phd p; int_wrap u64 (phd (ptl p) + 1)]]> xs
+    | None => xs
+    end.
+
+  (*
+  ```
+  fn share_box<'a>(v: &'a mut [(Box<u64>, u64)], i: usize, j: usize) -> &'a Box<u64> {
+      let x = &v[i].0;
+      v[j].1 = v[j].1.wrapping_add(1);   // v[j].1 += 1, without the overflow check
+      x
+  }
+  ```
+  (Rust accepts the write while [v[i].0] is shared: the column [.1] is not borrowed.)
+  *)
+  Definition share_box : expr := (
+    Skip;;                                                           (* v as a place *)
+    Seq Skip Skip;;                                                  (* the elements of *v unfolded *)
+    Seq Skip Skip;;                                                  (* focus on v[i] *)
+    let: "x" := &ˢ (pe_ptr (fst "v" "i")) in                         (* &v[i].0 *)
+    skips max_usize (Seq Skip Skip);;                                (* share-absorb *)
+    skips 1 (Seq Skip Skip);;                                        (* focus on v[j] *)
+    let: "t" := !ᶜ{MInt u64} (pe_addr (snd "v" "j")) in let: "one" := MLit (VInt 1) in
+    let: "u" := BinOp (IntOp IAdd u64) "t" "one" in pe_addr (snd "v" "j") <-{MInt u64} "u";;
+    Seq Skip Skip;;                                                  (* unfocus *)
+    jump: "return" ["x"])%E.
+
+  Definition ret_x : predl_trans' [at_thin_ptrₛ bxₛ] (at_thin_ptrₛ bxₛ) := λ post '-[r], post r.
+
+  (** RustHorn's specification: both indices in bounds; the result is a shared reference to
+      [v[i].0], and the final slice is the current one with [.1] of the element [j]
+      incremented. *)
+  Definition share_box_spec : predl_trans' [uniq_borₛ (sliceₛ Bₛ); intₛ usize; intₛ usize] (at_thin_ptrₛ bxₛ) :=
+    λ post '-[v; i; j], λ mask π, (Z.to_nat i < length (uniq_bor_current v))%nat ∧
+      (Z.to_nat j < length (uniq_bor_current v))%nat ∧
+      (uniq_bor_future v π = bincr_at (uniq_bor_current v) (Z.to_nat j) →
+        ∀ l, post (l, phd (nth (Z.to_nat i) (uniq_bor_current v) bdflt)) mask π).
+
+  Lemma share_box_type ϝ α (kr vv vi vj: val) :
+    ⊢ typed_body [ϝ ⊑ₑ α] [ϝ ⊑ₗ []] (InvCtx [] ϝ AtomicClosed)
+        [kr ◁cont{[ϝ ⊑ₗ []], InvCtx [] ϝ AtomicClosed,
+          λ v: vec val 1, +[vhd v ◁ᵥ &shr{α} bxt] } ret_x]
+        +[vv ◁ᵥ &uniq{α} (slice_ty Bt); vi ◁ᵥ int_ty usize; vj ◁ᵥ int_ty usize]
+        (subst "return" kr (subst "v" vv (subst "i" vi (subst "j" vj share_box)))) share_box_spec.
+  Proof.
+    rewrite /share_box. pe_simpl_subst.
+    tyapply typed_body_impl; last first. {
+      (* v as a place; the elements of its referent unfolded; its element i focused *)
+      tyapply type_seq. { apply (type_uniq_slice_to_vplace_instr _ _ _ vv α Bt). solve_typing. }
+      { solve_typing. } { reflexivity. }
+      tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ vv BL (PUniq α PHole)
+          (+[bxt; u64t] : typel Bl)); [done|solve_typing]).
+      tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vv (PUniq α PHole) PHole B0 vi);
+          [done|done|by intros|done|done|done|solve_typing]).
+      cbn [pctx_plug].
+      (* &v[i].0, at α *)
+      tylet (rewrite -(Kelb_uniq_vptr α); eapply (type_share_place_instr _ _ _ vv (PUniq α (Kel vi)) α
+          (OfTy bxt) bxt); [done|apply lty_sleaf_ofty; solve_typing|simpl; solve_typing..]).
+      iIntros (vx); pe_simpl_subst.
+      cbn [pctx_plug].
+      (* the element i absorbed: the column .0 shared, the box of every other element shared *)
+      tyseq (apply (type_vplace_slice_share_absorb_gen_instr _ _ _ vv (PUniq α PHole) Kf0 bxt α
+          (VariableLength vi)); [done|done|done|left; by eexists|solve_typing|solve_typing|solve_typing|]).
+      { have := struct_offset_bound BL [bxₛ] u64ₛ []. rewrite syn_bsize_struct. cbn [app]. intros H.
+        have Hu : syn_bsize u64ₛ = 8%nat by done. lia. }
+      (* the element j focused, in the slice place whose column .0 is shared *)
+      tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ vv (PUniq α PHole) PHole (Sh α) vj);
+          [done|done|done|left; by eexists|done|solve_typing]).
+      cbn [pctx_plug].
+      (* v[j].1 = v[j].1.wrapping_add(1) *)
+      tylet (rewrite -(Kelb1_uniq_vexpr α); apply (type_read_place_instr _ _ _ vv (PUniq α (Kel1 α vj))
+          (OfTy u64t) u64t static); [by constructor|apply _|solve_typing|solve_typing]).
+      iIntros (vt); pe_simpl_subst.
+      tylet (apply (type_val_int_instr u64); apply (bool_decide_unpack _); by vm_compute).
+      iIntros (v1); pe_simpl_subst.
+      tylet (apply (type_add_instr u64 vt v1)).
+      iIntros (vu); pe_simpl_subst.
+      tyseq (rewrite -(Kelb1_uniq_vexpr α); eapply (type_write_place_instr _ _ _ vv vu (PUniq α (Kel1 α vj))
+          (OfTy u64t) u64t); [by apply pctx_wty_same|apply resolve_just|solve_typing]).
+      cbn [pctx_plug].
+      tyseq (apply (type_vplace_slice_unfocus_blk_instr _ _ _ vv (PUniq α PHole) PHole (Sh α)
+          (VariableLength vj)); [done|done|done|left; by eexists|solve_typing]).
+      (* v given up, x returned *)
+      tyapply typed_body_tctx_incl.
+      { eapply (tctx_incl_frame_r +[_] +[]). apply tctx_drop_vplace_uniq; [solve_typing|done|done]. }
+      ty_jump_ret.
+    }
+    intros post [v [i [j []]]] mask π. simpl.
+    intros (Hi & Hj & Hspec). rewrite /trans_upper /trans_tail /ret_x /=.
+    set ii := match eval_path vi with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    set jj := match eval_path vj with Some #(VInt z) => Z.to_nat z | _ => 0%nat end.
+    split; [exact Hi|]. intros Hii.
+    split; [exact Hj|]. intros Hjj _ fb _.
+    rewrite /trans_lower /=. intros Hfin.
+    destruct v as [[[[[lv ys] ξv] dv] gv] iv]. cbn [uniq_bor_current uniq_bor_set_current] in *.
+    rewrite uniq_bor_future_eq in Hfin. rewrite (uniq_prvar_app_irrel _ ys) in Hfin.
+    destruct (lookup_lt_is_Some_2 ys (Z.to_nat j) Hj) as [p Hp].
+    rewrite /bincr_at Hp in Hspec. rewrite Hii Hjj in Hfin |- *.
+    destruct p as [p0 [p1 []]].
+    have Hn : nth (Z.to_nat j) ys bdflt = -[p0; p1] by apply nth_lookup_Some.
+    rewrite Hn in Hfin |- *. cbn [phd ptl] in *.
+    rewrite list_insert_insert in Hfin.
+    rewrite nth_list_insert in Hfin; [|exact Hj]. cbn [phd ptl] in Hfin.
+    apply Hspec. rewrite uniq_bor_future_eq Hfin.
+    apply list_eq=> n. rewrite list_lookup_fmap list_lookup_imap.
+    by destruct (_ !! n) as [[[[xl xb] x0] [x1 []]]|].
+  Qed.
+
+End share_box.

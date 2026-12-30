@@ -19,6 +19,19 @@ Set Default Proof Using "Type".
 
 Implicit Type 𝔄 𝔅: syn_type.
 
+(** The largest value of [usize]. A slice of elements of a nonzero size has at most [max_usize]
+    elements ([max_usize_len]: its bytes are at a valid range), so a rule with a cost per element
+    of a slice pays it with the packages of [skips (c * max_usize)] for a static cost [c] per
+    element. [max_usize] is not computed by tactics ([PTR_SIZE] is sealed). *)
+Definition max_usize : nat := Z.to_nat (int_modulus usize - 1).
+Global Arguments max_usize : simpl never.
+
+Lemma max_usize_len l n sz : (0 < sz)%nat → ptr_valid_range l (n * sz) → (n ≤ max_usize)%nat.
+Proof.
+  rewrite /ptr_valid_range /max_usize. intros Hs [H0 H1].
+  have : (n ≤ n * sz)%nat by nia. lia.
+Qed.
+
 Section ghost.
   Context `{!typeG Σ}.
 
@@ -84,6 +97,16 @@ Section ghost.
 
   Lemma pkg_split k k' D : ⧗((k + k') * S (S D)) ⊣⊢ ⧗(k * S (S D)) ∗ ⧗(k' * S (S D)).
   Proof. by rewrite Nat.mul_add_distr_r cumulative_time_receipt_sep. Qed.
+
+  (** [k] batches [⧗c] pay [⧗c] for each element of a list of at most [k] elements. *)
+  Lemma pkg_split_list {A} (xs: list A) k c :
+    length xs ≤ k → ⧗(k * c) -∗ [∗ list] _ ∈ xs, ⧗c.
+  Proof.
+    iIntros (Hk) "⧗". iDestruct (cumulative_time_receipt_mono (length xs * c) with "⧗") as "⧗"; [nia|].
+    clear Hk. iInduction xs as [|x xs IH]; [done|]. cbn [length big_opL].
+    iDestruct (cumulative_time_receipt_sep c (length xs * c) with "⧗") as "[$ ⧗]".
+    iApply ("IH" with "⧗").
+  Qed.
 
   (** ** A place at its depth *)
 

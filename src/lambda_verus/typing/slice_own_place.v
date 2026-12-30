@@ -146,7 +146,7 @@ Section slice_own_place.
     rewrite !lty_pat_plug !lty_rfn_plug. cbn [pctx_get].
     iIntros "Own". cbn [pctx_get fst snd].
     set r := lty_rfn lt (pctx_get K2 x) ζm (pctx_path (POwn n K2) q).
-    cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb]. rewrite /own_bnodeb.
+    cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /own_bnodeb.
     iDestruct "Own" as "(%tπ' & Pt & %Hok & #Vp & %Hd & Fr0 & %Hpin & %Hpin2 & Kid)".
     iDestruct (bi.persistent_entails_r _ ⌜prfn_pmeta r = syn_pmeta (pctx_get K2 x)⌝%I with "Kid")
       as "[Kid %Hpm]"; [iIntros "K"; iApply (ltype_own_gplug_pmeta K2); iApply (ltype_bown_own with "K")|].
@@ -191,7 +191,7 @@ Section slice_own_place.
     { intros Hx. exfalso. have := pctx_xseen_hfat_gen K2 true Hx. by rewrite (pctx_fat_hfat K2 true Hf). }
     { cbn [pctx_hfat pctx_mode pctx_depth pctx_thin_ptr fst snd]. rewrite ?(pctx_fat_hfat K2 true Hf). iExact "H". }
     iExists tπ''. iSplit; [iPureIntro; by apply (pctx_rbytes_noreg (POwn n K2) (l', bs, x) tπh' tπ tπ'' eq_refl)|].
-    iEval (cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb pctx_xset fst snd]) in "Own".
+    iEval (cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb pctx_xset fst snd]) in "Own".
     iExact "Own".
   Qed.
 
@@ -201,7 +201,7 @@ Section slice_own_place.
     ltype_obownb bk o false v iv (OwnPtrLty n lt) m p r tπ d g tid l ⊢
     ⌜∀ π, bt_marks (tπ π) = replicate (length (bt_bytes (tπ π))) None⌝.
   Proof.
-    cbn [ltype_obowncb]. rewrite /own_bnodeb. destruct r as [|[[l' bs] r']]; [by iIntros "[]"|].
+    cbn [ltype_obownb]. rewrite /own_bnodeb. destruct r as [|[[l' bs] r']]; [by iIntros "[]"|].
     iIntros "(%tπ' & (%bs0 & %Ht & _) & _)". iPureIntro. intros π. by rewrite Ht bt_marks_leaf.
   Qed.
 
@@ -217,7 +217,7 @@ Section slice_own_place.
     ltype_obown o false v iv (SliceLty (OfTy ty)) m p r tπ d g tid l ⊢
     ⌜∀ π, bt_marks (tπ π) = replicate (length (bt_bytes (tπ π))) None⌝.
   Proof.
-    cbn [ltype_obowncb]. rewrite /slice_bnode. destruct r as [|es]; [by iIntros "[]"|].
+    cbn [ltype_obownb]. rewrite /slice_bnode. destruct r as [|es]; [by iIntros "[]"|].
     iIntros "(%tπs & %Htπ & H)". rewrite /elems_bnode.
     iAssert ([∗ list] j ↦ e; tπ' ∈ es; tπs, ⌜∀ π, ∃ fb, tπ' π = bt_leaf fb⌝)%I with "[H]" as "H".
     { iApply (big_sepL2_mono with "H"). iIntros (j e tπ' _ _) "(%bπ & %Ht & _)".

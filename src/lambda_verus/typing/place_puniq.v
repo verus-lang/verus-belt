@@ -1378,7 +1378,7 @@ Section puniq.
     set y := pctx_get K x₀.
     set lK := pctx_vloc K (lty_size (UniqBlocked ty α)) x₀.
     (* The byte state of the leaf and its inheritance, at a fat position or not. *)
-    iEval (cbn [hole_bown ltype_obowncb lty_pat]) in "Hb". iDestruct "Hb" as (bπ Htπh) "Hb".
+    iEval (cbn [hole_bown ltype_obownb lty_pat]) in "Hb". iDestruct "Hb" as (bπ Htπh) "Hb".
     iAssert (⌜place_rfn_bpin (blk_rfn y ζm (pctx_vpath K)) bπ⌝ ∗
       ⌜place_rfn_bdep (blk_rfn y ζm (pctx_vpath K)) bπ⌝ ∗ ⌜∀ π, length (bπ π) = syn_vbsize y⌝ ∗
       ⌜pctx_vfat K = false → syn_sized 𝔅⌝ ∗
@@ -1425,7 +1425,7 @@ Section puniq.
     { iRight. iApply pat_mix_of_ok. iApply pat_ok_ulfts_leaf. }
     { iApply (persistent_time_receipt_mono with "⧖D"). rewrite /Dn. lia. }
     { done. }
-    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obowncb lty_pat lty_rfn].
+    { iIntros "_ !>". iSplit; [|done]. cbn [hole_bown ltype_obownb lty_pat lty_rfn].
       iExists (λ _, fbs). iSplit; [done|].
       destruct (pctx_vfat K) eqn:Hvf; cbn [rleaf_bown leaf_bownb].
       - iExists y1, fbs. iSplit; [done|]. iSplit; [iPureIntro; by rewrite Hpm1|].
@@ -2192,19 +2192,15 @@ Section puniq.
     iEval (rewrite ltype_own_gcp_uniq) in "Hb".
     iEval (rewrite /pctx_vbcloser_gen (pctx_kind_uniq K κ) //) in "Cl". iEval (rewrite /hole_bown) in "Cl".
     set y := pctx_get K x₀.
-    (* The leaf is prophetic: [uniq_blocked_uniq] is [False] at a current value. *)
-    destruct (blk_rfn_cases y ζm (pctx_vpath K)) as [Hbr|Hbr]; rewrite Hbr;
-      [by iEval (rewrite /uniq_blocked_uniq) in "Hb"|].
-    set ζi := blk_lookup ζm (pctx_vpath K).
     (* Unblock: fire the inheritance and settle the restored borrow. *)
     iDestruct (uniq_blocked_uniq_unblock with "LFT PROPH UNIQ Hκ Hty †α H2 £u Hb") as "Upd1".
     iMod (fupd_mask_mono with "Upd1")
-      as "(H2 & %d1 & %g1 & #⧖1 & %y1 & %idx1 & Eqz & %Hpm1 & Body)"; [rewrite /lazyE; solve_ndisj|].
+      as "(H2 & %y1 & %d1 & %g1 & %idx1 & Eqz & %Hpm1 & #⧖1 & Body)"; [rewrite /lazyE; solve_ndisj|].
     iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗b ⧖1") as "[#⧖1' £]";
       [solve_ndisj|].
     iDestruct (lc_weaken (1 + (1 + (d1 + d1*(g1+2) + (0 + (d1+1)*(g1+1)) + 1 + 1)))
       with "£") as "[£e [£p £]]"; [rewrite /advance_credits; nia|].
-    iSimpl in "Eqz". iMod (lc_fupd_elim_later with "£e Eqz") as "Eqz".
+    iMod (lc_fupd_elim_later with "£e Eqz") as "Eqz".
     (* Observe the final value of the reborrow, by sharing the contents. *)
     iMod (fractional.frac_split_guard_in_half NllftG (fractional.half γ2) (fractional.half γ2)
       with "H2 []") as (γ3) "[A [B [#Gh3 #Back3]]]"; [solve_ndisj|iApply guards_refl|].
@@ -2248,7 +2244,7 @@ Section puniq.
       by rewrite pctx_get_set // pctx_vrfn_set. }
     iCombine "Obs1 Obs'" as "Obs". iApply (proph_obs_impl with "Obs")=> π [Heq Hf].
     split; [by rewrite /= pctx_get_set //|]. split; [done|]. split; [|done].
-    rewrite /vplace_blk_fin /= pctx_get_set; [|done]. change (pctx_get K x₀) with y. rewrite Hbr.
+    rewrite /vplace_blk_fin /= pctx_get_set; [|done]. change (pctx_get K x₀) with y.
     symmetry. exact Heq.
   Qed.
 

@@ -68,6 +68,19 @@ items, 0 removed items, 125 changed items. Nothing needs approval.
 | existing definitions now printed (closure): `HForall`, `place_rfn_den`, `pctx_cfat`, `pctx_vfat`, `pctx_hmode`, `pctx_ne`, `pctx_nmm`, `pctx_vne`, `pctx_vnmm` | printed for the closure of the report (with their `PSliceAt` cases) | new items |
 | examples | new | new items |
 
+### User decision of 2026-12-29 on the follow-up (recorded; implemented on `slice-followup`)
+
+"A slice is bounded in length because the length has to fit in usize. Thus the total number of
+receipts needed is still bounded." Per-element receipt and credit costs of a column are paid by a
+bounded number of packages minted by the rule's `Skip`s, `skips (c * max_usize)` with a static
+per-element amount `c`, using that a slice has at most `max_usize` elements. This is used for the
+column form of `&mut` elements (item 1 below: no plain nodes, the column nodes are normal nodes
+with their receipts) and for shared columns of non-`Copy` fields (item 4: the share-absorb without
+the `Copy` restriction). The dormant flag `col` of the interpretation and the plain nodes are
+removed (`ltype_own_cogcp`/`ltype_obowncb` back to `ltype_own_ogcp`/`ltype_obownb`, the printed
+`ltype_obownb` declaration back to its form before slice-unfold). The work and its state are in
+`design_docs/slice-followup-handover.md`.
+
 ### Follow-up (not done on this branch; one follow-up item)
 
 1. **Stage 8, the column form of `&mut` elements** (m1, m2, k: `let x = &mut *a[i].0; a[j].1 +=

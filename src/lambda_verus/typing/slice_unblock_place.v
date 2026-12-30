@@ -38,7 +38,7 @@ Section slice_unblock_place.
   Proof.
     intros HK. induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la| | | | | | | | | | | | |𝔅 𝔄s ltS0 pxS wS K IH]
       in iv, x, q, tπ, l, HK, ty, lr, Hs |- *; simpl in HK; try done.
-    - iIntros "#† #⧖ H". cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb lty_pat].
+    - iIntros "#† #⧖ H". cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb lty_pat].
       rewrite /bleaf /leaf_bownb. iDestruct "H" as (bπ _) "(_ & _ & _ & _ & Inh)".
       iMod (fupd_mask_mono with "(Inh †)") as (fv fbs) "[B U]"; [done|].
       iModIntro. iApply (guarded_upd_mono with "[B] U").
@@ -148,7 +148,7 @@ Section slice_unblock_place.
         (lty_pat (SliceLty (pctx_plug Ke (OfTy ty))))
         (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) (zip_with (pctx_set Ke) ys xs) ζm q) tπ' d' g' tid l).
   Proof.
-    iIntros (HK) "#† #⧖ H". cbn [ltype_obowncb lty_pat lty_rfn].
+    iIntros (HK) "#† #⧖ H". cbn [ltype_obownb lty_pat lty_rfn].
     rewrite /slice_bnode /elems_bnode /pat_nth /=.
     iDestruct "H" as (tπs Ht) "H". rewrite big_sepL2_imap_l'.
     iMod (elems_col_unblock Ke m ty κ ζm q 0 ys tπs with "† ⧖ [H]") as "U"; [done| |].
@@ -168,7 +168,7 @@ Section slice_unblock_place.
     ▷^m ty.(ty_gho_own) x d g tid ∗ (▷^m ty.(ty_gho_own) x d g tid -∗
       ltype_obownb [] true false false iv (OfTy ty) m (lty_pat (OfTy ty)) (inl (PlaceIn x)) tπ d g tid l).
   Proof.
-    cbn [ltype_obowncb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz.
+    cbn [ltype_obownb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz.
     iIntros "(%bπ & %Ht & %x' & %fbs & %Hx & %Hb & B & G)". simpl in Hx. subst x'.
     iFrame "G". iIntros "G". iExists bπ. iSplit; [done|]. iExists x, fbs. by iFrame.
   Qed.
@@ -205,7 +205,7 @@ Section slice_unblock_place.
         (lty_pat (SliceLty (pctx_plug Ke (OfTy ty)))) (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) zs ζm q)
         tπ d g tid l).
   Proof.
-    iIntros (HK) "H". cbn [ltype_obowncb lty_pat lty_rfn].
+    iIntros (HK) "H". cbn [ltype_obownb lty_pat lty_rfn].
     rewrite /slice_bnode /elems_bnode /pat_nth /=.
     iDestruct "H" as (tπs Ht) "H". rewrite big_sepL2_imap_l'.
     iAssert ([∗ list] j ↦ z; tπj ∈ zs; tπs, ▷^m ty.(ty_gho_own) (pctx_get Ke z) d g tid ∗

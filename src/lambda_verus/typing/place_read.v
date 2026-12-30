@@ -577,7 +577,7 @@ Section crleaf.
     - (* A struct: its fields and its padding. *)
       intros 𝔄l Ly lts Hl IH bk iv m y ζm q tπ d g tid l _ Hv.
       have Hnz := forallb_nocell_sized _ (ltys_crleaf_nocell _ Hl).
-      rewrite lty_rfn_struct. cbn [ltype_obowncb lty_pat pat_struct].
+      rewrite lty_rfn_struct. cbn [ltype_obownb lty_pat pat_struct].
       rewrite (hmap_lastb_const (λ _ lt, ltype_obownb bk false false false iv lt m)).
       iIntros "#Wf (%tπs & %bs & %Htπ & Fs & Pd)".
       have Hb := struct_fields_bounds Ly 𝔄l.
@@ -642,7 +642,7 @@ Section crleaf.
         move: (proj1 (HForall_hlookup_iff _ _) (proj2 (proj2 (proj2 crleaf_copy_gen)) _ _ Hu) j).
         destruct (lts +!! j); simpl; [intros H; by apply H|intros _; by apply TCHForall_lookup]. }
       destruct y as [rc ys]. rewrite lty_rfn_union. case_decide as Hpx; last first.
-      { iIntros "_ Own". iEval (cbn [ltype_obowncb]; rewrite /union_cnode /prfn_dummy) in "Own".
+      { iIntros "_ Own". iEval (cbn [ltype_obownb]; rewrite /union_cnode /prfn_dummy) in "Own".
         by iDestruct "Own" as "[]". }
       cbn [fst snd] in Hpx |- *.
       set rs := uentries_rfn lts ζm q ys.
@@ -662,7 +662,7 @@ Section crleaf.
         destruct (lts +!! j); simpl; split; intros Hs'; try done; by [eexists|destruct Hs']. }
       have Hexcl : ∀ k, k ∉ union_excl UL 𝔄l (ults_excl lts).
       { intros k. rewrite -(lty_excl_union UL tyl lts) Hex. apply not_elem_of_nil. }
-      iIntros "#W Own". iEval (cbn [ltype_obowncb]) in "Own". iEval (rewrite /union_cnode) in "Own".
+      iIntros "#W Own". iEval (cbn [ltype_obownb]) in "Own". iEval (rewrite /union_cnode) in "Own".
       iDestruct "Own" as (Hpat Hap γ fbs tπs (Hlen & Hal & Htp & Hfr & Hcp & Htd & Hms & Hxnd) Hγ)
         "(#S & Sl & Cs)".
       rewrite -/cs -/vm in Hpat Hap Htp Hfr Htd Hxnd.
@@ -698,7 +698,7 @@ Section crleaf.
       iExists (Rc ∗ bkslots γ l fbs (uslots UL 𝔄l vm (union_excl UL 𝔄l (ults_excl lts))))%I.
       iSplit; [iPureIntro; apply _|]. iFrame "Rc Sl". iSplitL "Clc".
       { iIntros "[Rc Sl]". iDestruct ("Clc" with "Rc") as "Cs".
-        cbn [ltype_obowncb]. rewrite /union_cnode. iSplit; [done|]. iSplit; [done|].
+        cbn [ltype_obownb]. rewrite /union_cnode. iSplit; [done|]. iSplit; [done|].
         iExists γ, fbs, tπs. iFrame "S Sl Cs". iPureIntro. done. }
       iIntros "!>" (G2) "#Gl #GR".
       iDestruct ("Gc" $! G2 with "[]") as "Gc'".
@@ -848,7 +848,7 @@ Section crleaf.
     - (* An array of elements. *)
       intros 𝔄 n lt Hl IH bk iv m ys ζm q tπ d g tid l Hsz Hv.
       have Hs := Hsz 𝔄 eq_refl. have ? : Sized 𝔄 := Hs. have ? := lty_crleaf_copy _ Hl.
-      iIntros "#Wf Own". iEval (cbn [ltype_obowncb]; rewrite (array_bnode_rfn n lt _ ys ζm q)) in "Own".
+      iIntros "#Wf Own". iEval (cbn [ltype_obownb]; rewrite (array_bnode_rfn n lt _ ys ζm q)) in "Own".
       iDestruct "Own" as "[%Hn (%bπs & %Hbπ & Own)]".
       iDestruct (big_sepL2_length with "Own") as %Hlb.
       iDestruct (big_sepL2_cread _ (λ G2 j y b, (G2 &&{↑NllftG}&&> @[lty_rlft lt]) -∗
@@ -879,7 +879,7 @@ Section crleaf.
         - rewrite drop_ge; [|lia]. constructor. }
       iExists R. iSplit; [done|]. iFrame "R". iSplitL "Cl".
       { iIntros "R". iDestruct ("Cl" with "R") as "Own".
-        iEval (cbn [ltype_obowncb]; rewrite (array_bnode_rfn n lt _ ys ζm q)). iSplit; [done|].
+        iEval (cbn [ltype_obownb]; rewrite (array_bnode_rfn n lt _ ys ζm q)). iSplit; [done|].
         iExists bπs. by iFrame "Own". }
       iIntros "!>" (G2) "#Gl #GR". iDestruct ("Gs" with "GR") as "Gs'".
       iAssert ([∗ list] j ↦ y; b ∈ ys; bπs,
@@ -912,7 +912,7 @@ Section crleaf.
       have Hs1 := slty_crleaf_sshape _ Hl. have Hs2 := slty_crleaf_sshape _ Hr.
       have F1 : lty_fatb l0 = false by apply lty_sshapeb_fatb, lty_sshapeb_sshape.
       have F2 : lty_fatb r0 = false by apply lty_sshapeb_fatb, lty_sshapeb_sshape.
-      iIntros "#Wf Own". iEval (cbn [ltype_obowncb]; rewrite (concat_bnode_rfn l0 r0 px _ _ ys ζm q) //) in "Own".
+      iIntros "#Wf Own". iEval (cbn [ltype_obownb]; rewrite (concat_bnode_rfn l0 r0 px _ _ ys ζm q) //) in "Own".
       iDestruct "Own" as "(%Hpx & %tπ1 & %tπ2 & %Htπ & Own1 & Own2)".
       iEval (rewrite (ltype_bown_nonleaf false l0 F1)) in "Own1".
       iEval (rewrite (ltype_bown_nonleaf false r0 F2)) in "Own2". destruct Hpx as [Hok Hk]. rewrite /= in Hv.
@@ -924,7 +924,7 @@ Section crleaf.
       iSplit; [iPureIntro; rewrite /rfn_snone /=; by apply Forall_app|].
       iExists (R1 ∗ R2)%I. iSplit; [iPureIntro; apply _|]. iFrame "R1 R2". iSplitL "Cl1 Cl2".
       { iIntros "[R1 R2]". iDestruct ("Cl1" with "R1") as "Own1". iDestruct ("Cl2" with "R2") as "Own2".
-        iEval (cbn [ltype_obowncb]; rewrite (concat_bnode_rfn l0 r0 px _ _ ys ζm q) //).
+        iEval (cbn [ltype_obownb]; rewrite (concat_bnode_rfn l0 r0 px _ _ ys ζm q) //).
         iSplit; [done|]. iExists tπ1, tπ2.
         rewrite (ltype_bown_nonleaf false l0 F1) (ltype_bown_nonleaf false r0 F2). by iFrame "Own1 Own2". }
       iIntros "!>" (G2) "#Gl #GR".

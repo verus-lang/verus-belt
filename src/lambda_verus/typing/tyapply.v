@@ -158,7 +158,8 @@ Ltac solve_pe_subst_ok :=
         | right; cbn [pe_pclosed px_closed]; repeat split; solve [apply is_closed_of_val | done] ].
 
 (** All the substitutions in [H] are pushed to the leaves, and into the places
-    ([pe_addr_subst], [pe_ptr_subst]). *)
+    ([pe_addr_subst], [pe_ptr_subst]) and the [skips] of a number of steps that does not compute
+    ([subst_skips], e.g. [max_usize]). *)
 Ltac push_subst_in H :=
   try (match type of H with context [subst_plv _ _ _] => cbn [subst_plv subst'] in H end);
   repeat match type of H with
@@ -168,9 +169,13 @@ Ltac push_subst_in H :=
       rewrite (pe_ptr_subst x es p ltac:(solve_pe_subst_ok)) in H
   | context [subst ?x ?es (pe_addr ?p)] =>
       rewrite (pe_addr_subst x es p ltac:(solve_pe_subst_ok)) in H
+  | context [subst ?x ?es (skips ?k ?e)] =>
+      lazymatch k with O => fail | S _ => fail | _ => idtac end;
+      rewrite (subst_skips x es k e) in H
   | context [subst ?x ?es ?e] =>
       lazymatch e with
       | subst _ _ _ => fail | of_val _ => fail | pe_ptr _ => fail | pe_addr _ => fail
+      | skips ?k _ => lazymatch k with O => idtac | S _ => idtac | _ => fail end
       | _ => idtac end;
       let e' := eval hnf in e in change (subst x es e) with (subst x es e') in H;
       rewrite (subst_step_eq x es e') in H; cbn [subst_step List.map] in H;
@@ -196,8 +201,9 @@ Ltac pe_simpl_subst_places :=
 Ltac pe_simpl_subst := first [pe_simpl_subst_places | simpl_subst].
 
 (** A program containing places is closed if the roots of its places are ([pe_addr_closed],
-    [pe_ptr_closed]): [is_closed] is computed around the folded places; a root that contains a
-    place is closed in the same way. *)
+    [pe_ptr_closed]): [is_closed] is computed around the folded places and the [skips] (whose
+    number of steps need not compute, [is_closed_skips]); a root that contains a place is closed
+    in the same way. *)
 Ltac solve_closed_pe :=
   lazymatch goal with |- Closed ?X ?e =>
     lazymatch e with context [pe_ptr _] => idtac | context [pe_addr _] => idtac end;
@@ -213,8 +219,14 @@ Ltac solve_closed_pe :=
     let e0 := fresh "e" in let H := fresh "He" in remember (pe_addr p) as e0 eqn:H end;
   repeat match goal with |- context [of_val ?v] =>
     let e0 := fresh "e" in let H := fresh "He" in remember (of_val v) as e0 eqn:H end;
+  repeat match goal with |- context [skips ?k ?e] =>
+    lazymatch k with O => fail | S _ => fail | _ => idtac end;
+    let e0 := fresh "e" in let H := fresh "He" in remember (skips k e) as e0 eqn:H end;
   cbn [is_closed forallb]; repeat (apply (proj2 (andb_True _ _)); split); subst;
   lazymatch goal with
+  | |- context [skips ?k ?e] =>
+      lazymatch k with O => fail | S _ => fail | _ => idtac end;
+      apply (is_closed_skips _ k e); solve_closed_pe_root
   | |- context [pe_ptr ?p] =>
       apply (pe_ptr_closed _ p); cbn [pe_closed px_closed]; repeat split;
         solve [apply is_closed_of_val | vm_compute; exact I | solve_closed_pe_root]
@@ -229,5 +241,5 @@ with solve_closed_pe_root :=
   | |- Closed _ _ => idtac
   | |- Is_true (is_closed ?X ?e) => change (Closed X e)
   | |- (if is_closed ?X ?e then True else False) => change (Closed X e)
-  end; solve_closed_pe.
+  end; first [solve_closed_pe | vm_compute; exact I].
 Global Hint Extern 1 (Closed _ _) => solve_closed_pe : typeclass_instances.

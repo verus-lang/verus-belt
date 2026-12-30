@@ -453,12 +453,12 @@ Section union_cases.
       denotation at the tree is related to the bytes of the tree if the valid fields are, each
       at its own tree ([union_tpin]); outside the valid fields the bytes are those of the
       storage, which are plain and give the chunks ([union_frest]). *)
-  Lemma ltype_obownb_maybe_moved {iv: bool} {col} bk o c v {𝔄} φ (ty: type 𝔄) m p r tπ d g tid l :
-    ltype_obowncb col bk o c v iv (MaybeMoved φ ty) m p r tπ d g tid l ⊣⊢
+  Lemma ltype_obownb_maybe_moved {iv: bool} bk o c v {𝔄} φ (ty: type 𝔄) m p r tπ d g tid l :
+    ltype_obownb bk o c v iv (MaybeMoved φ ty) m p r tπ d g tid l ⊣⊢
       ∃ b, dflag_tok φ (1/2) b ∗
-        ltype_obowncb col bk o c v iv (if b then OfTy ty else Moved ty) m p r tπ d g tid l.
+        ltype_obownb bk o c v iv (if b then OfTy ty else Moved ty) m p r tπ d g tid l.
   Proof.
-    cbn [ltype_obowncb]. iSplit; iIntros "(%b & T & H)"; iExists b; iFrame "T"; by destruct b.
+    cbn [ltype_obownb]. iSplit; iIntros "(%b & T & H)"; iExists b; iFrame "T"; by destruct b.
   Qed.
 
   Lemma big_sepL_pure_ok {A} (L: list A) (Φ: A → iProp Σ) (P: A → Prop) :
@@ -597,9 +597,9 @@ Section bown_obs.
   (** A node at a position [UIn] (not fat) is sized: a leaf by its bytes (exact bytes of the
       static size, or shared bytes at a valid range of the static size) or by its blocked leaf
       ([uniq_blocked_owned_b] records it), the other nodes by their type. *)
-  Local Lemma ltype_bown_uin_sized_node {iv: bool} {col o 𝔄} {bk} (lt: lty 𝔄) m p r bπ d g tid l :
+  Local Lemma ltype_bown_uin_sized_node {iv: bool} {o 𝔄} {bk} (lt: lty 𝔄) m p r bπ d g tid l :
     lty_bknode UIn lt → lty_openedb lt = false →
-    ltype_obowncb col bk o false false iv lt m p r bπ d g tid l ⊢ ⌜syn_sized 𝔄⌝.
+    ltype_obownb bk o false false iv lt m p r bπ d g tid l ⊢ ⌜syn_sized 𝔄⌝.
   Proof.
     iIntros (Hu Ho) "H". destruct (decide (syn_sized 𝔄)) as [|Hs]; [done|].
     have Hleaf0: ∀ (ty: type 𝔄) p r bπ, leaf_bownb bk false m ty p r bπ d g tid l -∗ False.
@@ -626,8 +626,8 @@ Section bown_obs.
   Qed.
 
   (** (An opened node: its contents, at the same position.) *)
-  Lemma ltype_bown_uin_sized {iv: bool} {col o 𝔄} {bk} (lt: lty 𝔄) m p r bπ d g tid l :
-    lty_uniq_bor_ok UIn lt → ltype_obowncb col bk o false false iv lt m p r bπ d g tid l ⊢ ⌜syn_sized 𝔄⌝.
+  Lemma ltype_bown_uin_sized {iv: bool} {o 𝔄} {bk} (lt: lty 𝔄) m p r bπ d g tid l :
+    lty_uniq_bor_ok UIn lt → ltype_obownb bk o false false iv lt m p r bπ d g tid l ⊢ ⌜syn_sized 𝔄⌝.
   Proof.
     revert iv p r bπ. induction 𝔄, lt using lty_ind'; intros iv p r bπ Hb;
       try (iApply ltype_bown_uin_sized_node; [by apply lty_uniq_bor_ok_node|done]).
@@ -717,9 +717,9 @@ Section bown_obs.
   Proof. destruct k; try done; simpl; by destruct (u && b). Qed.
 
   (** The non-tail fields of a struct node at a position below a unique borrow are sized. *)
-  Lemma fields_bown_sized {iv: bool} {col o 𝔄l} {bk} k v u m (lts: hlist lty 𝔄l) offsets ps rs bπs d g tid l :
+  Lemma fields_bown_sized {iv: bool} {o 𝔄l} {bk} k v u m (lts: hlist lty 𝔄l) offsets ps rs bπs d g tid l :
     k ≠ UNone → ltys_bok k u lts →
-    fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obowncb col bk o false (v && (u && b)) iv lt m) true lts)
+    fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obownb bk o false (v && (u && b)) iv lt m) true lts)
       ps rs bπs d g tid l ⊢ ⌜Forall (λ 𝔄, Sized 𝔄) (if u then removelast 𝔄l else 𝔄l)⌝.
   Proof.
     intros Hk. revert offsets ps rs bπs.
@@ -803,20 +803,20 @@ Section bown_obs.
 
   (** A shared-blocked compound place is sized, or at a fat position, where its node keeps the
       metadata observation ([prfn_fmeta]). *)
-  Lemma ltype_own_shrblk_mobs {iv: bool} {col o} v {𝔄} (lt: lty 𝔄) α m p r d g tid l :
+  Lemma ltype_own_shrblk_mobs {iv: bool} {o} v {𝔄} (lt: lty 𝔄) α m p r d g tid l :
     lty_ofty lt = false →
-    ltype_own_cogcp col o false v iv (ShrBlocked lt α) (Owned m) p r d g tid l ⊢ prfn_mobs r.
+    ltype_own_ogcp o false v iv (ShrBlocked lt α) (Owned m) p r d g tid l ⊢ prfn_mobs r.
   Proof.
     intros Hn. rewrite ltype_own_bown. iIntros "[%tπ H]".
     iDestruct (ltype_bown_shrblk_facts with "H") as "[[%Hs [_ %Hf]] _]"; [done|].
     destruct Hs as [Hs|Hs]; [by iApply prfn_mobs_sized|]. iApply proph_obs_true=> π. by apply Hf.
   Qed.
 
-  Lemma fields_fat_mobs {iv: bool} {col o 𝔄l} (lts: hlist lty 𝔄l) m offsets ps rs d g tid l :
+  Lemma fields_fat_mobs {iv: bool} {o 𝔄l} (lts: hlist lty 𝔄l) m offsets ps rs d g tid l :
     HForall (λ 𝔅 lt, ∀ m p r d g tid l, lty_rok lt p r →
-      ltype_own_cogcp col o false true iv lt (Owned m) p r d g tid l -∗ ◇ prfn_mobs r) lts →
+      ltype_own_ogcp o false true iv lt (Owned m) p r d g tid l -∗ ◇ prfn_mobs r) lts →
     ltys_rok lts ps rs →
-    fields_node offsets (hmap_lastb (λ _ b lt, ltype_own_cogcp col o false b iv lt (Owned m)) true lts) ps rs
+    fields_node offsets (hmap_lastb (λ _ b lt, ltype_own_ogcp o false b iv lt (Owned m)) true lts) ps rs
       d g tid l -∗
     ◇ ⟨π, last (plist_to_list (pmap (λ 𝔅 x0, @sem_pmeta 𝔅 x0)
       (pmap (λ _ r', prfn_den r' π) rs))) = last (prfns_pmeta rs)⟩.
@@ -832,9 +832,9 @@ Section bown_obs.
       destruct rs as [r1 rs]. iApply (proph_obs_impl with "O"). intros π. done.
   Qed.
 
-  Lemma ltype_own_fat_mobs {iv: bool} {col o 𝔄} (lt: lty 𝔄) m p r d g tid l :
+  Lemma ltype_own_fat_mobs {iv: bool} {o 𝔄} (lt: lty 𝔄) m p r d g tid l :
     lty_rok lt p r →
-    ltype_own_cogcp col o false true iv lt (Owned m) p r d g tid l -∗ ◇ prfn_mobs r.
+    ltype_own_ogcp o false true iv lt (Owned m) p r d g tid l -∗ ◇ prfn_mobs r.
   Proof.
     revert iv m p r d g tid l.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' _|𝔄l L u lts IH|𝔅 ty α|𝔅l EL tyl i lt' _|
@@ -851,7 +851,7 @@ Section bown_obs.
     destruct u; [|iModIntro; by iApply prfn_mobs_sized].
     destruct r as [lr|rs]; [by iDestruct "H" as "[]"|].
     iAssert (fields_node (struct_goffsets L true 𝔄l (prfn_pmeta (inr rs)))
-      (hmap_lastb (λ _ b lt, ltype_own_cogcp col o false b iv lt (Owned m)) true lts) (pat_struct p) rs
+      (hmap_lastb (λ _ b lt, ltype_own_ogcp o false b iv lt (Owned m)) true lts) (pat_struct p) rs
       d g tid l) with "[H]" as "H"; [by iDestruct "H" as "[$ _]"|].
     apply (lty_rok_struct _ _) in Hr.
     iMod (fields_fat_mobs with "H") as "O"; [exact (HForall_impl _ _ _ (λ _ _ H, H iv) IH)|exact Hr|].
@@ -862,16 +862,16 @@ Section bown_obs.
   (** The byte observation of a node, given the metadata observation of its root (below
       [m] owned pointers, the pointees of the unique borrows are below [m] laters). *)
   Definition bown_obs_stmt (o: bool) {𝔄} (lt: lty 𝔄) : Prop :=
-    ∀ col bk k v iv m p r bπ d g tid l, k ≠ UNone → lty_uniq_bor_ok k lt → lty_rok lt p r →
-      ⊢ prfn_mobs r -∗ ltype_obowncb col bk o false v iv lt m p r bπ d g tid l -∗
+    ∀ bk k v iv m p r bπ d g tid l, k ≠ UNone → lty_uniq_bor_ok k lt → lty_rok lt p r →
+      ⊢ prfn_mobs r -∗ ltype_obownb bk o false v iv lt m p r bπ d g tid l -∗
         ▷^m ◇ ⟨π, pbrel (prfn_den r π) (bt_bytes (bπ π))⟩.
 
-  Lemma fields_bown_obs {iv: bool} {o 𝔄l} {col bk} k v u m (lts: hlist lty 𝔄l) offsets ps rs bπs d g tid l :
+  Lemma fields_bown_obs {iv: bool} {o 𝔄l} {bk} k v u m (lts: hlist lty 𝔄l) offsets ps rs bπs d g tid l :
     HForall (λ _ lt, bown_obs_stmt o lt) lts →
     k ≠ UNone → ltys_bok k u lts → ltys_rok lts ps rs →
     ⊢ (⌜u = true⌝ -∗ ⟨π, default PMThin (last (plist_to_list (pmap (λ 𝔅 x0, @sem_pmeta 𝔅 x0)
         (pmap (λ _ r', prfn_den r' π) rs)))) = default PMThin (last (prfns_pmeta rs))⟩) -∗
-      fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obowncb col bk o false (v && (u && b)) iv lt m) true lts)
+      fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obownb bk o false (v && (u && b)) iv lt m) true lts)
         ps rs bπs d g tid l -∗
       ▷^m ◇ ⟨π, pbrels (pmap (G:=proph_interp_of_syn_type) (λ 𝔅 (r: prfn 𝔅), prfn_den r π) rs)
         ((λ bπ, bt_bytes (bπ π)) <$> bπs)⟩.
@@ -886,7 +886,7 @@ Section bown_obs.
     - destruct u.
       + iAssert (prfn_mobs r0) with "[C]" as "#M0".
         { iDestruct ("C" with "[//]") as "M". iApply (proph_obs_impl with "M"). by intros π. }
-        iDestruct (Hlt col bk (uk_field k true true) (v && (true && true)) _ m _ r0 bπ0 d g tid (l +ₗ o0)
+        iDestruct (Hlt bk (uk_field k true true) (v && (true && true)) _ m _ r0 bπ0 d g tid (l +ₗ o0)
           with "M0 H0") as "O"; [by apply uk_field_nnone|done|done|].
         iDestruct "H" as %->. iNext. iMod "O". iModIntro. iApply (proph_obs_impl with "O").
         intros π ?. by split.
@@ -895,7 +895,7 @@ Section bown_obs.
         { rewrite -(uk_field_uin k false true) //. }
         iDestruct (bi.persistent_entails_r _ _ (ltype_bown_uin_sized lt _ _ _ _ _ _ _ _ Hui)
           with "H0") as "[H0 %Hs0]".
-        iDestruct (Hlt col bk (uk_field k false true) false _ m _ r0 bπ0 d g tid (l +ₗ o0)
+        iDestruct (Hlt bk (uk_field k false true) false _ m _ r0 bπ0 d g tid (l +ₗ o0)
           with "[] H0") as "O"; [by apply uk_field_nnone|done|done|by iApply prfn_mobs_sized|].
         iDestruct "H" as %->. iNext. iMod "O". iModIntro. iApply (proph_obs_impl with "O").
         intros π ?. by split.
@@ -904,7 +904,7 @@ Section bown_obs.
       { rewrite -(uk_field_uin k u false) //; by rewrite andb_false_r. }
       iDestruct (bi.persistent_entails_r _ _ (ltype_bown_uin_sized lt _ _ _ _ _ _ _ _ Hui)
         with "H0") as "[H0 %Hs0]".
-      iDestruct (Hlt col bk (uk_field k u false) false _ m _ r0 bπ0 d g tid (l +ₗ o0)
+      iDestruct (Hlt bk (uk_field k u false) false _ m _ r0 bπ0 d g tid (l +ₗ o0)
         with "[] H0") as "O"; [by apply uk_field_nnone|done|done|by iApply prfn_mobs_sized|].
       iDestruct (IH' offsets (tail ps) rs bπs with "[C] H") as "O'"; [done|done| |].
       { iIntros (Hu1). iDestruct ("C" with "[//]") as "M". iApply (proph_obs_impl with "M").
@@ -932,7 +932,7 @@ Section bown_obs.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' _|𝔄l L u lts IH|𝔅 ty α|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 lte IHe|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
       𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
-      intros o col bk k v iv m p r bπ d g tid l Hk Hu Hr; iIntros "#Mo H"; simpl in Hr;
+      intros o bk k v iv m p r bπ d g tid l Hk Hu Hr; iIntros "#Mo H"; simpl in Hr;
       try specialize (IH o); try specialize (IH1 o); try specialize (IH2 o);
       try specialize (IHo o); try specialize (IHa o);
       try (have {}IH := HForall_impl _ _ _ (λ _ _ H, H o) IH);
@@ -942,17 +942,12 @@ Section bown_obs.
         [by iApply (rleaf_bown_obs with "H")|by iApply (leaf_bown_obs with "H")]);
       try (exfalso; destruct k; by destruct Hu as [[] _]).
     - (* UniqLty *)
-      destruct r as [lr|[[l' r'] ξi]];
-        [by destruct col; first [iDestruct "H" as "[[]|[]]"|iDestruct "H" as "[]"]|].
-      iAssert (ptr_bcellb bk l l' (prfn_pmeta r') bπ ∗ ▷^m ◇ prfn_mobs r')%I with "[H]" as "[B M]".
-      { destruct col; [iDestruct "H" as "[H|H]"|].
-        2: { rewrite /uniq_col_bnodeb. iDestruct "H" as "([%y ->] & %tπ' & $ & _)".
-          iApply bi.laterN_intro. iModIntro. iApply prfn_mobs_in. }
-        all: iDestruct "H" as (tπ') "($ & _ & _ & _ & _ & _ & C)"; iNext;
-          iDestruct "C" as "(_ & %d' & %g' & _ & C)";
-          (iApply (ltype_own_uniq_mobs with "[C]"); [done|iApply ltype_uown_t_ex; by iExists tπ']). }
-      iDestruct "B" as (bs Hbs) "B".
+      destruct r as [lr|[[l' r'] ξi]]; [by iDestruct "H" as "[]"|].
+      iDestruct "H" as (tπ') "(B & _ & _ & _ & _ & _ & C)". iDestruct "B" as (bs Hbs) "B".
       rewrite ptr_vcell_atb_eq. iDestruct "B" as "(_ & %Hpv & _)".
+      iAssert (▷^m ◇ prfn_mobs r')%I with "[C]" as "M".
+      { iNext. iDestruct "C" as "(_ & %d' & %g' & _ & C)".
+        iApply (ltype_own_uniq_mobs with "[C]"); [done|]. iApply ltype_uown_t_ex. by iExists tπ'. }
       iNext. iMod "M" as "M". iModIntro. iApply (proph_obs_impl with "M"). intros π Hm.
       rewrite Hbs. apply (pbrel_uniq_bor_ptr _ l'). simpl. by rewrite Hm.
     - (* OwnPtrLty *)
@@ -992,7 +987,7 @@ Section bown_obs.
       + by apply pbrel_gstruct_fill_sized.
     - (* SumLty *)
       destruct r as [lr|s]; [by iDestruct "H" as "[]"|].
-      iEval (cbn [ltype_obowncb]; rewrite /sum_bnodeb) in "H".
+      iEval (cbn [ltype_obownb]; rewrite /sum_bnodeb) in "H".
       destruct (psum_proj i s) as [r'|] eqn:Hs; last first.
       { iDestruct "H" as "[]". }
       iDestruct "H" as (b1 b2 bπ' Hbπ) "[R C]". rewrite enum_rest_atb_eq.
@@ -1002,7 +997,7 @@ Section bown_obs.
       have Hui : lty_uniq_bor_ok UIn lt' by rewrite -Hk'.
       iDestruct (bi.persistent_entails_r _ _ (ltype_bown_uin_sized lt' _ _ _ _ _ _ _ _ Hui)
         with "C") as "[C %Hsz]".
-      iDestruct (IH col bk (uk_in k) false _ m _ r' bπ' with "[] C") as "O";
+      iDestruct (IH bk (uk_in k) false _ m _ r' bπ' with "[] C") as "O";
         [by rewrite Hk'|done|done|by iApply prfn_mobs_sized|].
       iNext. iMod "O". iModIntro. iApply (proph_obs_impl with "O"). intros π Hy.
       have ?: Sized (𝔅l !!ₗ i) := Hsz. have Hly := pbrel_length _ _ Hy.
@@ -1038,7 +1033,7 @@ Section bown_obs.
         iDestruct (bi.persistent_entails_r _ _ (ltype_bown_uin_sized lte _ _ _ _ _ _ _ _ Hui)
           with "L") as "[L %Hsz]".
         have ?: Sized 𝔅 := Hsz.
-        iDestruct (IHe true _ bk (uk_in k) false _ m _ e bπ' with "[] L") as "O";
+        iDestruct (IHe true bk (uk_in k) false _ m _ e bπ' with "[] L") as "O";
           [by rewrite Hk'|done|by eapply Hr|by iApply prfn_mobs_sized|].
         iNext. iMod "O". iModIntro. iApply (proph_obs_impl with "O"). intros π Hp.
         split; [exact Hp|]. by eapply pbrel_length. }
@@ -1055,7 +1050,7 @@ Section bown_obs.
         iDestruct (bi.persistent_entails_r _ _ (ltype_bown_uin_sized lt' _ _ _ _ _ _ _ _ Hui)
           with "L") as "[L %Hsz]".
         have ?: Sized 𝔅 := Hsz.
-        iDestruct (IH col bk (uk_in k) false _ m _ e bπ' with "[] L") as "O";
+        iDestruct (IH bk (uk_in k) false _ m _ e bπ' with "[] L") as "O";
           [by rewrite Hk'|done| |by iApply prfn_mobs_sized|].
         { apply Hr. rewrite take_ge //. lia. }
         iNext. iMod "O". iModIntro. iApply (proph_obs_impl with "O"). intros π Hp.
@@ -1072,9 +1067,9 @@ Section bown_obs.
       rewrite (lty_rsshape_rshape _ Hq1) /= in Hr1. rewrite (lty_rsshape_rshape _ Hq2) /= in Hr2.
       iEval (rewrite (lty_rsshape_rshape _ Hq1) /=) in "C1".
       iEval (rewrite (lty_rsshape_rshape _ Hq2) /=) in "C2".
-      iDestruct (IH1 col bk UESl true _ m _ _ bπ1 with "[] C1") as "O1";
+      iDestruct (IH1 bk UESl true _ m _ _ bπ1 with "[] C1") as "O1";
         [done|done|done|iApply prfn_mobs_slice|].
-      iDestruct (IH2 col bk UESl true _ m _ _ bπ2 with "[] C2") as "O2";
+      iDestruct (IH2 bk UESl true _ m _ _ bπ2 with "[] C2") as "O2";
         [done|done|done|iApply prfn_mobs_slice|].
       iNext. iMod "O1". iMod "O2". iModIntro. iDestruct (proph_obs_and with "O1 O2") as "O".
       iApply (proph_obs_impl with "O"). intros π [H1 H2].
@@ -1086,14 +1081,14 @@ Section bown_obs.
       have Hsz : syn_sized 𝔅 by destruct k; try done; destruct Hn.
       have Hk' : uk_slice k = UESl by destruct k.
       rewrite Hk' in Hu'.
-      iDestruct (IH col bk UESl false _ m _ _ bπ with "[] C") as "O";
+      iDestruct (IH bk UESl false _ m _ _ bπ with "[] C") as "O";
         [done|done|by apply Hr, lty_uniq_bor_ok_rsshape|iApply prfn_mobs_slice|].
       iNext. iMod "O". iModIntro. iApply (proph_obs_impl with "O"). intros π Hp.
       have ?: Sized 𝔅 := Hsz. apply pbrel_array_of_slice.
       rewrite -(prfn_den_arr_split (inr rs)). exact Hp.
     - (* UnionLty: the valid fields at their byte states, the rest from the storage *)
-      iEval (cbn [ltype_obowncb]) in "H".
-      iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obowncb col bk' o false false false lt m) with "H")
+      iEval (cbn [ltype_obownb]) in "H".
+      iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obownb bk' o false false false lt m) with "H")
         as (rc rs γ fbs tπs ->) "[%Hf C]".
       destruct Hf as (Hpat & Hlen & Htp & Hfr & Hcp & _).
       destruct Hu as [_ Hu']. have Hk' : uk_in k = UIn by destruct k.
@@ -1113,7 +1108,7 @@ Section bown_obs.
         have Hrj := proj1 (lty_rok_union UL tyl ults p rc rs) Hr j lt rj Ej Hj.
         iDestruct (bi.persistent_entails_r _ _ (ltype_bown_uin_sized lt _ _ _ _ _ _ _ _ Hui)
           with "Cj") as "[Cj %Hsz]".
-        iDestruct (HForall_hlookup _ _ j IH lt Ej o col (γ :: bk) UIn false _ m _ rj (tπs j) with "[] Cj")
+        iDestruct (HForall_hlookup _ _ j IH lt Ej o (γ :: bk) UIn false _ m _ rj (tπs j) with "[] Cj")
           as "O"; [done|done|done|by iApply prfn_mobs_sized|].
         iNext. iMod "O". iModIntro. iApply (proph_obs_impl with "O"). by intros π ? ? [= <-]. }
       iNext. iMod "O". iModIntro. iApply (proph_obs_impl with "O"). intros π Hc.
@@ -1123,7 +1118,7 @@ Section bown_obs.
       intros j rj Hj. apply (Hc j); [apply elem_of_fin_enum|done].
     - (* OpenedLty: transparent *)
       rewrite /opened_bnode. destruct p; try done. iDestruct "H" as "[_ H]".
-      iApply (IHo col bk k v _ m with "Mo H"); [done|by destruct Hu|done].
+      iApply (IHo bk k v _ m with "Mo H"); [done|by destruct Hu|done].
     - (* DropBlocked: the byte witness *)
       destruct Hr as [x ->]. iDestruct "H" as (fbs Hb Hw) "_".
       iApply bi.laterN_intro. iModIntro. iApply proph_obs_true=> π. rewrite prfn_den_in Hb. apply Hw.
@@ -1132,7 +1127,7 @@ Section bown_obs.
       iDestruct "H" as ([Hk0 Hes]) "C". destruct Hu as [Hn Hu'].
       destruct k; simpl in Hn; try done;
         (have Hl : length es = ka by rewrite -Hes length_arr_split);
-        (iDestruct (IHa col bk UIn false _ m _ _ bπ with "[] C") as "O";
+        (iDestruct (IHa bk UIn false _ m _ _ bπ with "[] C") as "O";
           [done|done|by apply Hr|by iApply prfn_mobs_sized|]);
         iNext; iMod "O"; iModIntro; iApply (proph_obs_impl with "O"); intros π Hp;
         rewrite -Hes prfn_den_arr_split; by apply pbrel_slice_of_array.
@@ -1147,7 +1142,7 @@ Section bown_obs.
       { revert Hr. rewrite /prfn_sum /= to_xsum_pinj hmap_hlookup. done. }
       iDestruct (bi.persistent_entails_r _ _ (ltype_bown_uin_sized (ltss +!! j) _ _ _ _ _ _ _ _ Hui)
         with "C") as "[C %Hsz]".
-      iDestruct (IHj o col bk (uk_in k) false _ m _ r' bπ' with "[] C") as "O";
+      iDestruct (IHj o bk (uk_in k) false _ m _ r' bπ' with "[] C") as "O";
         [by rewrite Hk'|done|done|by iApply prfn_mobs_sized|].
       iNext. iMod "O". iModIntro. iApply (proph_obs_impl with "O"). intros π Hy.
       have ?: Sized (𝔄s !!ₗ j) := Hsz. have Hly := pbrel_length _ _ Hy.
@@ -1164,7 +1159,7 @@ Section bown_obs.
           iDestruct (bi.persistent_entails_r _ _ (ltype_bown_uin_sized ltX _ _ _ _ _ _ _ _ Hui)
             with "L") as "[L %Hsz]".
           have ?: Sized 𝔄 := Hsz.
-          iDestruct (IHX o col bk (uk_in k) false _ m _ e bπ' with "[] L") as "O";
+          iDestruct (IHX o bk (uk_in k) false _ m _ e bπ' with "[] L") as "O";
             [by rewrite Hk'|done|done|by iApply prfn_mobs_sized|].
           iNext. iMod "O". iModIntro. iApply (proph_obs_impl with "O"). intros π Hp.
           split; [exact Hp|]. by eapply pbrel_length.
@@ -1172,7 +1167,7 @@ Section bown_obs.
           iDestruct (bi.persistent_entails_r _ _ (ltype_bown_uin_sized ltS _ _ _ _ _ _ _ _ Hui)
             with "L") as "[L %Hsz]".
           have ?: Sized 𝔄 := Hsz.
-          iDestruct (IHS true _ bk (uk_in k) false _ m _ e bπ' with "[] L") as "O";
+          iDestruct (IHS true bk (uk_in k) false _ m _ e bπ' with "[] L") as "O";
             [by rewrite Hk'|done|done|by iApply prfn_mobs_sized|].
           iNext. iMod "O". iModIntro. iApply (proph_obs_impl with "O"). intros π Hp.
           split; [exact Hp|]. by eapply pbrel_length. }
@@ -1180,9 +1175,9 @@ Section bown_obs.
       rewrite Hbπ. by apply pbrel_slice_elems.
   Qed.
 
-  Lemma ltype_bown_obs {iv: bool} {col o 𝔄} (lt: lty 𝔄) k v p r bπ d g tid l :
+  Lemma ltype_bown_obs {iv: bool} {o 𝔄} (lt: lty 𝔄) k v p r bπ d g tid l :
     k ≠ UNone → lty_uniq_bor_ok k lt → lty_rok lt p r →
-    prfn_mobs r -∗ ltype_obowncb col [] o false v iv lt 0 p r bπ d g tid l -∗
+    prfn_mobs r -∗ ltype_obown o false v iv lt 0 p r bπ d g tid l -∗
     ◇ ⟨π, pbrel (prfn_den r π) (bt_bytes (bπ π))⟩.
   Proof. intros. by iApply ltype_bown_obs_gen. Qed.
 End bown_obs.
@@ -1240,11 +1235,11 @@ Section bown_dep.
   Proof. iIntros "(%bs & %Hb & _)". iPureIntro. by eapply prfn_bdep_const. Qed.
 
   Definition bown_dep_stmt (o: bool) {𝔄} (lt: lty 𝔄) : Prop :=
-    ∀ col bk c v iv m p r tπ d g tid l, ltype_obowncb col bk o c v iv lt m p r tπ d g tid l ⊢ ⌜prfn_bdep r tπ⌝.
+    ∀ bk c v iv m p r tπ d g tid l, ltype_obownb bk o c v iv lt m p r tπ d g tid l ⊢ ⌜prfn_bdep r tπ⌝.
 
-  Lemma fields_bown_dep {iv: bool} {o 𝔄l} {col bk} c v u m (lts: hlist lty 𝔄l) offsets ps rs tπs d g tid l :
+  Lemma fields_bown_dep {iv: bool} {o 𝔄l} {bk} c v u m (lts: hlist lty 𝔄l) offsets ps rs tπs d g tid l :
     HForall (λ _ lt, bown_dep_stmt o lt) lts →
-    fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obowncb col bk o c (v && (u && b)) iv lt m) true lts)
+    fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obownb bk o c (v && (u && b)) iv lt m) true lts)
       ps rs tπs d g tid l ⊢
     ⌜∀ ζl, pforall (λ _ r, prfn_rsv r ζl) rs → Forall (λ tπ, tπ ./ ζl) tπs⌝.
   Proof.
@@ -1276,20 +1271,17 @@ Section bown_dep.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' IH|𝔄l L u lts IH|𝔅 ltc α IHc|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 lte IHe|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
       𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
-      intros o col bk c v iv m p r tπ d g tid l; iIntros "H";
+      intros o bk c v iv m p r tπ d g tid l; iIntros "H";
       try specialize (IH o); try specialize (IH1 o); try specialize (IH2 o);
       try specialize (IHc o); try specialize (IHo o); try specialize (IHa o);
       try (have {}IH := HForall_impl _ _ _ (λ _ _ H, H o) IH);
       try shrblk_ccase ltac:(fun Hn => destruct c;
-        [iEval (cbn [ltype_obowncb]; rewrite Hn /=) in "H"; iDestruct "H" as "[_ H]"; by iApply (IHc with "H")
+        [iEval (cbn [ltype_obownb]; rewrite Hn /=) in "H"; iDestruct "H" as "[_ H]"; by iApply (IHc with "H")
         |by iDestruct (ltype_bown_shrblk_facts with "H") as "(_ & $ & _)"]);
       try (destruct v; [by iApply (rleaf_bown_dep with "H")|by iApply (leaf_bown_dep with "H")]).
     - (* UniqLty: the pointer *)
-      destruct r as [lr|[[l' r'] ξi]];
-        [by destruct col, c; first [iDestruct "H" as "[[]|[]]"|iDestruct "H" as "[]"]|].
-      destruct col; [iDestruct "H" as "[H|H]";
-        [|rewrite /uniq_col_bnodeb; iDestruct "H" as "(_ & %tπ' & B & _)"; by iApply (ptr_bcell_dep with "B")]|];
-        destruct c; iDestruct "H" as (tπ') "(B & _)"; by iApply (ptr_bcell_dep with "B").
+      destruct r as [lr|[[l' r'] ξi]]; [by destruct c; iDestruct "H" as "[]"|].
+      destruct c; iDestruct "H" as (tπ') "(B & _)"; by iApply (ptr_bcell_dep with "B").
     - (* OwnPtrLty: the pointer *)
       destruct r as [lr|[[l' bs0] r']]; [by iDestruct "H" as "[]"|].
       iDestruct "H" as (tπ') "(B & _)". by iApply (ptr_bcell_dep with "B").
@@ -1303,7 +1295,7 @@ Section bown_dep.
         (λ π, (λ tπ, tπ π) <$> tπs)), proph_dep_fmap_list. by apply HF.
     - (* SumLty *)
       destruct r as [lr|s]; [by iDestruct "H" as "[]"|].
-      iEval (cbn [ltype_obowncb]; rewrite /sum_bnodeb) in "H".
+      iEval (cbn [ltype_obownb]; rewrite /sum_bnodeb) in "H".
       destruct (psum_proj i s) as [r'|] eqn:Hs; last first.
       { iDestruct "H" as "[]". }
       iDestruct "H" as (b1 b2 tπ' Htπ) "[_ C]". iDestruct (IH with "C") as %Hd.
@@ -1349,8 +1341,8 @@ Section bown_dep.
       iPureIntro. intros ζl Hr. apply Hd. simpl.
       apply prfn_rsv_struct, (pforall_parray_to_list (λ _ r, prfn_rsv r ζl)) in Hr. done.
     - (* UnionLty: the tree depends on those of the valid fields ([union_tdep]) *)
-      iEval (cbn [ltype_obowncb]) in "H".
-      iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obowncb col bk' o c false false lt m) with "H")
+      iEval (cbn [ltype_obownb]) in "H".
+      iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obownb bk' o c false false lt m) with "H")
         as (rc rs γ fbs tπs ->) "[%Hf C]".
       destruct Hf as (Hpat & _ & _ & _ & _ & Hdep & _).
       iDestruct (big_sepL_pure_ok _ _ (λ j, ∀ rj, rs -!! j = Some rj → prfn_bdep rj (tπs j)) with "C")
@@ -1394,8 +1386,8 @@ Section bown_dep.
       apply (proph_dep_constr bt_concat (λ π, (λ tπ, tπ π) <$> tπs)), proph_dep_fmap_list. by apply HE.
   Qed.
 
-  Lemma ltype_bown_dep {iv: bool} {col o 𝔄} (lt: lty 𝔄) c v m p r tπ d g tid l :
-    ltype_obowncb col [] o c v iv lt m p r tπ d g tid l ⊢ ⌜prfn_bdep r tπ⌝.
+  Lemma ltype_bown_dep {iv: bool} {o 𝔄} (lt: lty 𝔄) c v m p r tπ d g tid l :
+    ltype_obown o c v iv lt m p r tπ d g tid l ⊢ ⌜prfn_bdep r tπ⌝.
   Proof. apply ltype_bown_dep_gen. Qed.
 End bown_dep.
 
@@ -1540,16 +1532,16 @@ Section bown_pok.
     simpl. intros [_ [H1 H2]]. split; [by apply IHlt1|by apply IHlt2].
   Qed.
 
-  Local Lemma ltype_bown_uin_sized_pnode {iv: bool} {col o 𝔄} {bk} (lt: lty 𝔄) m p r bπ d g tid l :
+  Local Lemma ltype_bown_uin_sized_pnode {iv: bool} {o 𝔄} {bk} (lt: lty 𝔄) m p r bπ d g tid l :
     lty_pknode UIn lt → lty_openedb lt = false →
-    ltype_obowncb col bk o false false iv lt m p r bπ d g tid l ⊢ ⌜syn_sized 𝔄⌝.
+    ltype_obownb bk o false false iv lt m p r bπ d g tid l ⊢ ⌜syn_sized 𝔄⌝.
   Proof.
     intros Hu Ho. destruct lt; try by apply ltype_bown_uin_sized_node.
     iIntros "_". iPureIntro. done.
   Qed.
 
-  Lemma ltype_bown_uin_sized_pok {iv: bool} {col o 𝔄} {bk} (lt: lty 𝔄) m p r bπ d g tid l :
-    lty_pok UIn lt → ltype_obowncb col bk o false false iv lt m p r bπ d g tid l ⊢ ⌜syn_sized 𝔄⌝.
+  Lemma ltype_bown_uin_sized_pok {iv: bool} {o 𝔄} {bk} (lt: lty 𝔄) m p r bπ d g tid l :
+    lty_pok UIn lt → ltype_obownb bk o false false iv lt m p r bπ d g tid l ⊢ ⌜syn_sized 𝔄⌝.
   Proof.
     revert iv p r bπ. induction 𝔄, lt using lty_ind'; intros iv p r bπ Hb;
       try (iApply ltype_bown_uin_sized_pnode; [by apply lty_pok_node|done]).
@@ -1557,9 +1549,9 @@ Section bown_pok.
     iDestruct "H" as "[_ H]". iApply (IHlt with "H"). by destruct Hb.
   Qed.
 
-  Lemma fields_bown_sized_pok {iv: bool} {col o 𝔄l} {bk} k v u m (lts: hlist lty 𝔄l) offsets ps rs bπs d g tid l :
+  Lemma fields_bown_sized_pok {iv: bool} {o 𝔄l} {bk} k v u m (lts: hlist lty 𝔄l) offsets ps rs bπs d g tid l :
     k ≠ UNone → ltys_pok k u lts →
-    fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obowncb col bk o false (v && (u && b)) iv lt m) true lts)
+    fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obownb bk o false (v && (u && b)) iv lt m) true lts)
       ps rs bπs d g tid l ⊢ ⌜Forall (λ 𝔄, Sized 𝔄) (if u then removelast 𝔄l else 𝔄l)⌝.
   Proof.
     intros Hk. revert offsets ps rs bπs.
@@ -1678,19 +1670,19 @@ Section bown_pins.
   Qed.
 
   Definition bown_pin_stmt (o: bool) {𝔄} (lt: lty 𝔄) : Prop :=
-    ∀ col bk k v iv m p r tπ d g tid l, k ≠ UNone → lty_uniq_bor_ok k lt → lty_rok lt p r →
-      ltype_obowncb col bk o false v iv lt m p r tπ d g tid l ⊢
+    ∀ bk k v iv m p r tπ d g tid l, k ≠ UNone → lty_uniq_bor_ok k lt → lty_rok lt p r →
+      ltype_obownb bk o false v iv lt m p r tπ d g tid l ⊢
       ⌜∀ π, prfn_blen r (bt_bytes (tπ π)) ∧ prfn_bpins_t r (tπ π) π⌝.
 
   Definition bown_pin_pok_stmt (o: bool) {𝔄} (lt: lty 𝔄) : Prop :=
-    ∀ col bk k v iv m p r tπ d g tid l, k ≠ UNone → lty_pok k lt → lty_rok lt p r →
-      ltype_obowncb col bk o false v iv lt m p r tπ d g tid l ⊢
+    ∀ bk k v iv m p r tπ d g tid l, k ≠ UNone → lty_pok k lt → lty_rok lt p r →
+      ltype_obownb bk o false v iv lt m p r tπ d g tid l ⊢
       ⌜∀ π, prfn_blen r (bt_bytes (tπ π)) ∧ prfn_bpins_t r (tπ π) π⌝.
 
-  Lemma fields_bown_pin {iv: bool} {o 𝔄l} {col bk} k v u m (lts: hlist lty 𝔄l) offsets ps rs tπs d g tid l :
+  Lemma fields_bown_pin {iv: bool} {o 𝔄l} {bk} k v u m (lts: hlist lty 𝔄l) offsets ps rs tπs d g tid l :
     HForall (λ _ lt, bown_pin_pok_stmt o lt) lts →
     k ≠ UNone → ltys_pok k u lts → ltys_rok lts ps rs →
-    fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obowncb col bk o false (v && (u && b)) iv lt m) true lts)
+    fields_bnode offsets (hmap_lastb (λ _ b lt, ltype_obownb bk o false (v && (u && b)) iv lt m) true lts)
       ps rs tπs d g tid l ⊢
     ⌜length tπs = length 𝔄l ∧ ∀ π, pall_list (λ X r t, prfn_blen r (bt_bytes t) ∧ prfn_bpins_t r t π)
       (bt_leaf []) rs ((λ tπ, tπ π) <$> tπs)⌝.
@@ -1714,7 +1706,7 @@ Section bown_pins.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' IH|𝔄l L u lts IH|𝔅 ty α|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 lte IHe|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
       𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
-      intros o col bk k v iv m p r tπ d g tid l Hk Hu Hr; iIntros "H"; simpl in Hr;
+      intros o bk k v iv m p r tπ d g tid l Hk Hu Hr; iIntros "H"; simpl in Hr;
       try specialize (IH o); try specialize (IH1 o); try specialize (IH2 o);
       try specialize (IHo o); try specialize (IHa o);
       try (have {}IH := HForall_impl _ _ _ (λ _ _ H, H o) IH);
@@ -1723,13 +1715,8 @@ Section bown_pins.
       try (destruct v; [by iApply (rleaf_bown_pin with "H")|by iApply (leaf_bown_pin with "H")]);
       try (exfalso; destruct k; by destruct Hu as [[] _]).
     - (* UniqLty *)
-      destruct r as [lr|[[l' r'] ξi]];
-        [by destruct col; first [iDestruct "H" as "[[]|[]]"|iDestruct "H" as "[]"]|].
-      iAssert (ptr_bcellb bk l l' (prfn_pmeta r') tπ)%I with "[H]" as "B".
-      { destruct col; [iDestruct "H" as "[H|H]";
-          [|rewrite /uniq_col_bnodeb; by iDestruct "H" as "(_ & %tπ' & $ & _)"]|];
-          by iDestruct "H" as (tπ') "($ & _)". }
-      iDestruct (ptr_bcell_len with "B") as %Hl.
+      destruct r as [lr|[[l' r'] ξi]]; [by iDestruct "H" as "[]"|].
+      iDestruct "H" as (tπ') "(B & _)". iDestruct (ptr_bcell_len with "B") as %Hl.
       iPureIntro. intros π. split; [|done]. intros _. by rewrite Hl syn_bsize_uniq_bor.
     - (* OwnPtrLty: the pointer (the pointee has its own byte state) *)
       destruct r as [lr|[[l' bs0] r']]; [by iDestruct "H" as "[]"|].
@@ -1755,7 +1742,7 @@ Section bown_pins.
         * by apply prfn_bpins_t_struct_fill.
     - (* SumLty *)
       destruct r as [lr|s]; [by iDestruct "H" as "[]"|].
-      iEval (cbn [ltype_obowncb]; rewrite /sum_bnodeb) in "H".
+      iEval (cbn [ltype_obownb]; rewrite /sum_bnodeb) in "H".
       destruct (psum_proj i s) as [r'|] eqn:Hs; last first.
       { iDestruct "H" as "[]". }
       iDestruct "H" as (b1 b2 tπ' Htπ) "[R C]". rewrite enum_rest_atb_eq. iDestruct "R" as "(_ & _ & %Hrest & _)".
@@ -1764,7 +1751,7 @@ Section bown_pins.
       have Hui : lty_pok UIn lt' by rewrite -Hk'.
       iDestruct (bi.persistent_entails_r _ _ (ltype_bown_uin_sized_pok lt' _ _ _ _ _ _ _ _ Hui)
         with "C") as "[C %Hsz]".
-      iDestruct (IH col bk (uk_in k) false _ m with "C") as %Hc; [by rewrite Hk'|done|done|].
+      iDestruct (IH bk (uk_in k) false _ m with "C") as %Hc; [by rewrite Hk'|done|done|].
       iPureIntro. intros π. destruct (Hc π) as [Hl Hp].
       have Hl' := prfn_blen_sized _ _ Hsz Hl.
       rewrite Htπ (psum_proj_Some _ _ _ Hs).
@@ -1793,7 +1780,7 @@ Section bown_pins.
         (syn_sized 𝔅 → length (bt_bytes (tπ π)) = syn_bsize 𝔅) ∧ prfn_bpins_t e (tπ π) π)
         with "E") as %[Hl HE].
       { intros j e tπ' Hj _. iIntros "L".
-        iDestruct (IHe true _ bk (uk_in k) false _ m with "L") as %Hc;
+        iDestruct (IHe true bk (uk_in k) false _ m with "L") as %Hc;
           [by rewrite Hk'|done|by eapply Hr|].
         iPureIntro. intros π. destruct (Hc π) as [H1 H2]. split; [|done].
         intros Hs. by apply (prfn_blen_sized e). }
@@ -1807,7 +1794,7 @@ Section bown_pins.
         (syn_sized 𝔅 → length (bt_bytes (tπ π)) = syn_bsize 𝔅) ∧ prfn_bpins_t e (tπ π) π)
         with "E") as %[Hl HE].
       { intros j e tπ' Hj _. iIntros "L".
-        iDestruct (IH col bk (uk_in k) false _ m with "L") as %Hc; [by rewrite Hk'|done| |].
+        iDestruct (IH bk (uk_in k) false _ m with "L") as %Hc; [by rewrite Hk'|done| |].
         { apply Hr. rewrite take_ge //. lia. }
         iPureIntro. intros π. destruct (Hc π) as [H1 H2]. split; [|done].
         intros Hs. by apply (prfn_blen_sized e). }
@@ -1823,8 +1810,8 @@ Section bown_pins.
       rewrite (lty_rsshape_rshape _ Hq1) /= in Hr1. rewrite (lty_rsshape_rshape _ Hq2) /= in Hr2.
       iEval (rewrite (lty_rsshape_rshape _ Hq1) /=) in "C1".
       iEval (rewrite (lty_rsshape_rshape _ Hq2) /=) in "C2".
-      iDestruct (IH1 col bk UESl true _ m with "C1") as %H1; [done|done|done|].
-      iDestruct (IH2 col bk UESl true _ m with "C2") as %H2; [done|done|done|].
+      iDestruct (IH1 bk UESl true _ m with "C1") as %H1; [done|done|done|].
+      iDestruct (IH2 bk UESl true _ m with "C2") as %H2; [done|done|done|].
       iPureIntro. intros π. destruct (H1 π) as [Hl1 Hp1], (H2 π) as [Hl2 Hp2].
       simpl in Hl1, Hl2. rewrite Htπ. split.
       + intros Hs.
@@ -1839,14 +1826,14 @@ Section bown_pins.
       have Hsz : syn_sized 𝔅 by destruct k; try done; destruct Hn.
       have Hk' : uk_slice k = UESl by destruct k.
       rewrite Hk' in Hu'.
-      iDestruct (IH col bk UESl false _ m with "C") as %Hc; [done|done|by apply Hr, lty_pok_rsshape|].
+      iDestruct (IH bk UESl false _ m with "C") as %Hc; [done|done|by apply Hr, lty_pok_rsshape|].
       iPureIntro. intros π. destruct (Hc π) as [Hl Hp]. split.
       + rewrite prfn_blen_struct syn_vbsize_struct. simpl in Hl.
         rewrite (Hl (or_introl Hsz)) length_parray_to_list syn_bsize_array. done.
       + by apply prfn_bpins_t_asslice.
     - (* UnionLty: the valid fields at their byte states *)
-      iEval (cbn [ltype_obowncb]) in "H".
-      iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obowncb col bk' o false false false lt m) with "H")
+      iEval (cbn [ltype_obownb]) in "H".
+      iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obownb bk' o false false false lt m) with "H")
         as (rc rs γ fbs tπs ->) "[%Hf C]".
       destruct Hf as (Hpat & Hlen & Htp & _ & _ & _).
       destruct Hu as [_ Hu']. have Hk' : uk_in k = UIn by destruct k.
@@ -1861,7 +1848,7 @@ Section bown_pins.
         { revert Hu'. rewrite foldr_and_hcmap HForall_hlookup_iff. intros Hs.
           have := Hs j. by rewrite Ej Hk'. }
         have Hrj := proj1 (lty_rok_union UL tyl ults p rc rs) Hr j lt rj Ej Hj.
-        iDestruct (HForall_hlookup _ _ j IH lt Ej o col (γ :: bk) UIn false _ m with "Cj") as %Hd;
+        iDestruct (HForall_hlookup _ _ j IH lt Ej o (γ :: bk) UIn false _ m with "Cj") as %Hd;
           [done|done|done|].
         iPureIntro. intros ? [= <-] π. apply Hd. }
       iPureIntro. intros π. destruct (Htp π) as (Hl & Hsl & _). split.
@@ -1874,7 +1861,7 @@ Section bown_pins.
         apply (proj2 (prfn_bpins_t_norm a (tπs j π) π)). by apply (Hc j (elem_of_fin_enum j)).
     - (* OpenedLty: transparent *)
       rewrite /opened_bnode. destruct p; try done. iDestruct "H" as "[_ H]".
-      iApply (IHo col bk k v _ m with "H"); [done|by destruct Hu|done].
+      iApply (IHo bk k v _ m with "H"); [done|by destruct Hu|done].
     - (* DropBlocked *)
       destruct Hr as [x ->]. iDestruct "H" as (fbs Hb Hw) "_".
       iPureIntro. intros π. rewrite Hb. split; [|apply prfn_bpins_t_in].
@@ -1884,7 +1871,7 @@ Section bown_pins.
       iDestruct "H" as ([Hk0 Hes]) "C". destruct Hu as [Hn Hu'].
       have Huk : uk_in k = UIn by destruct k; simpl in *; done. rewrite Huk in Hu'.
       have Hl : length es = ka by rewrite -Hes length_arr_split.
-      iDestruct (IHa col bk UIn false _ m with "C") as %Hc; [done|done|by apply Hr|].
+      iDestruct (IHa bk UIn false _ m with "C") as %Hc; [done|done|by apply Hr|].
       iPureIntro. intros π. destruct (Hc π) as [Hlen Hp]. split.
       + intros _. rewrite Hl -syn_bsize_array. by apply (prfn_blen_sized (arr_join ka (lty_rshape lta) wa es)).
       + rewrite -Hes. by apply prfn_bpins_t_arr_split.
@@ -1899,7 +1886,7 @@ Section bown_pins.
       { revert Hr. rewrite /prfn_sum /= to_xsum_pinj hmap_hlookup. done. }
       iDestruct (bi.persistent_entails_r _ _ (ltype_bown_uin_sized_pok (ltss +!! j) _ _ _ _ _ _ _ _ Hui)
         with "C") as "[C %Hsz]".
-      iDestruct (IHj o col bk (uk_in k) false _ m with "C") as %Hc; [by rewrite Hk'|done|done|].
+      iDestruct (IHj o bk (uk_in k) false _ m with "C") as %Hc; [by rewrite Hk'|done|done|].
       iPureIntro. intros π. destruct (Hc π) as [Hl Hp].
       have Hl' := prfn_blen_sized _ _ Hsz Hl.
       rewrite Htπ. destruct Hrest as (Hb1 & Hb2 & _). split.
@@ -1914,10 +1901,10 @@ Section bown_pins.
         with "E") as %[Hl HE].
       { intros j e tπ' Hj _. iIntros "L". have Hrj := Hr j e Hj. revert Hrj.
         destruct (decide _); intros Hrj.
-        - iDestruct (IHX o col bk (uk_in k) false _ m with "L") as %Hc; [by rewrite Hk'|done|done|].
+        - iDestruct (IHX o bk (uk_in k) false _ m with "L") as %Hc; [by rewrite Hk'|done|done|].
           iPureIntro. intros π. destruct (Hc π) as [H1 H2]. split; [|done].
           intros Hs. by apply (prfn_blen_sized e).
-        - iDestruct (IHS true _ bk (uk_in k) false _ m with "L") as %Hc; [by rewrite Hk'|done|done|].
+        - iDestruct (IHS true bk (uk_in k) false _ m with "L") as %Hc; [by rewrite Hk'|done|done|].
           iPureIntro. intros π. destruct (Hc π) as [H1 H2]. split; [|done].
           intros Hs. by apply (prfn_blen_sized e). }
       iPureIntro. intros π. rewrite Htπ. apply elems_pins; [done|].
@@ -1926,13 +1913,13 @@ Section bown_pins.
 
   Lemma ltype_bown_pin_gen o {𝔄} (lt: lty 𝔄) : bown_pin_stmt o lt.
   Proof.
-    intros col bk k v iv m p r tπ d g tid l Hk Hu Hr.
-    exact (ltype_bown_pin_pok_gen o lt col bk k v iv m p r tπ d g tid l Hk (lty_uniq_bor_ok_pok k lt Hu) Hr).
+    intros bk k v iv m p r tπ d g tid l Hk Hu Hr.
+    exact (ltype_bown_pin_pok_gen o lt bk k v iv m p r tπ d g tid l Hk (lty_uniq_bor_ok_pok k lt Hu) Hr).
   Qed.
 
-  Lemma ltype_bown_pins {iv: bool} {col o 𝔄} (lt: lty 𝔄) k v m p r tπ d g tid l :
+  Lemma ltype_bown_pins {iv: bool} {o 𝔄} (lt: lty 𝔄) k v m p r tπ d g tid l :
     k ≠ UNone → lty_uniq_bor_ok k lt → lty_rok lt p r →
-    ltype_obowncb col [] o false v iv lt m p r tπ d g tid l ⊢ ⌜∀ π, prfn_bpins_t r (tπ π) π⌝.
+    ltype_obown o false v iv lt m p r tπ d g tid l ⊢ ⌜∀ π, prfn_bpins_t r (tπ π) π⌝.
   Proof.
     iIntros (Hk Hu Hr) "N". iDestruct (ltype_bown_pin_gen with "N") as %Hp; [done..|].
     iPureIntro. intros π. apply Hp.
@@ -2026,8 +2013,8 @@ Section bown_len.
   Qed.
 
   Definition bown_len_stmt {𝔄} (lt: lty 𝔄) : Prop :=
-    ∀ col bk o c v iv m p r tπ d g tid l, ptr_valid_range l (syn_vbsize (prfn_wit r)) →
-      ltype_obowncb col bk o c v iv lt m p r tπ d g tid l ⊢
+    ∀ bk o c v iv m p r tπ d g tid l, ptr_valid_range l (syn_vbsize (prfn_wit r)) →
+      ltype_obownb bk o c v iv lt m p r tπ d g tid l ⊢
       ⌜∀ π, length (bt_bytes (tπ π)) = syn_vbsize (prfn_wit r)⌝.
 
   Lemma ltype_bown_len_gen {𝔄} (lt: lty 𝔄) : bown_len_stmt lt.
@@ -2035,16 +2022,13 @@ Section bown_len.
     induction 𝔄, lt as [𝔅 ty|𝔅 ty α|𝔅 lt' κ' _|𝔅 n lt' _|𝔄l L u lts _|𝔅 lt' α IHs|𝔅l EL tyl i lt' IH|
       𝔅 lt' κ' _|𝔅 ty|𝔅 lt' κ' _|𝔅 ty|𝔅 lte IHe|𝔅 n lt' IH|𝔅 lt1 lt2 px IH1 IH2|𝔅 n ? ty lt' IH|
       𝔅l UL tyl ults IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
-      intros col bk o c v iv m p r tπ d g tid l Hv; iIntros "H";
+      intros bk o c v iv m p r tπ d g tid l Hv; iIntros "H";
       try (destruct v; [by iApply (rleaf_bown_len with "H")|
         by iDestruct (leaf_bown_len with "H") as %[_ ?]]).
     - (* UniqLty *)
-      destruct r as [lr|[[l' r'] ξi]];
-        [by destruct col, c; first [iDestruct "H" as "[[]|[]]"|iDestruct "H" as "[]"]|].
+      destruct r as [lr|[[l' r'] ξi]]; [by destruct c; iDestruct "H" as "[]"|].
       iAssert (ptr_bcellb bk l l' (prfn_pmeta r') tπ)%I with "[H]" as "B".
-      { destruct col; [iDestruct "H" as "[H|H]";
-          [|rewrite /uniq_col_bnodeb; by iDestruct "H" as "(_ & %tπ' & $ & _)"]|];
-          destruct c; by iDestruct "H" as (tπ') "(B & _)". }
+      { destruct c; by iDestruct "H" as (tπ') "(B & _)". }
       iDestruct (ptr_bcell_len with "B") as %Hl. iPureIntro. intros π. by rewrite Hl syn_vbsize_sized // syn_bsize_uniq_bor.
     - (* OwnPtrLty *)
       destruct r as [lr|[[l' bs0] r']]; [by iDestruct "H" as "[]"|].
@@ -2059,14 +2043,14 @@ Section bown_len.
       shrblk_ccase ltac:(fun Hn => idtac).
       { destruct v; [by iApply (rleaf_bown_len with "H")|by iDestruct (leaf_bown_len with "H") as %[_ ?]]. }
       destruct c.
-      + iEval (cbn [ltype_obowncb]; rewrite Hn) in "H". iDestruct "H" as "[_ H]".
+      + iEval (cbn [ltype_obownb]; rewrite Hn) in "H". iDestruct "H" as "[_ H]".
         by iApply (IHs with "H").
       + iDestruct (ltype_bown_shrblk_facts with "H") as "([_ [Hi _]] & _ & %Hlp & _)"; [done|].
         iDestruct "Hi" as %Hi. iPureIntro. intros π. eapply prfn_blen_vbsize; [done|exact Hv|].
         apply Hlp.
     - (* SumLty: the payload is sized *)
       destruct r as [lr|s]; [by iDestruct "H" as "[]"|].
-      iEval (cbn [ltype_obowncb]; rewrite /sum_bnodeb) in "H".
+      iEval (cbn [ltype_obownb]; rewrite /sum_bnodeb) in "H".
       destruct (psum_proj i s) as [r'|] eqn:Hs; last first.
       { iDestruct "H" as "[]". }
       iDestruct "H" as (b1 b2 tπ' Htπ) "[R C]". rewrite enum_rest_atb_eq. iDestruct "R" as "(_ & _ & %Hrest & _)".
@@ -2141,8 +2125,8 @@ Section bown_len.
       iPureIntro. intros π. rewrite Hc vbsize_wit_slice length_parray_to_list syn_vbsize_struct.
       by rewrite syn_bsize_array.
     - (* UnionLty: the tree has the bytes of the union *)
-      iEval (cbn [ltype_obowncb]) in "H".
-      iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obowncb col bk' o c false false lt m) with "H")
+      iEval (cbn [ltype_obownb]) in "H".
+      iDestruct (union_cnode_cases _ _ _ (λ 𝔅 lt bk', ltype_obownb bk' o c false false lt m) with "H")
         as (rc rs γ fbs tπs ->) "[%Hf _]".
       destruct Hf as (_ & Hlen & Htp & _). iPureIntro. intros π. destruct (Htp π) as [Hl _].
       by rewrite syn_vbsize_union syn_bsize_union Hl Hlen.
@@ -2194,9 +2178,9 @@ Section bown_len.
       exact (HE j e tπ' He Hj π).
   Qed.
 
-  Lemma ltype_bown_len {iv: bool} {col o 𝔄} {bk} c v (lt: lty 𝔄) m p r tπ d g tid l :
+  Lemma ltype_bown_len {iv: bool} {o 𝔄} {bk} c v (lt: lty 𝔄) m p r tπ d g tid l :
     ptr_valid_range l (syn_vbsize (prfn_wit r)) →
-    ltype_obowncb col bk o c v iv lt m p r tπ d g tid l ⊢
+    ltype_obownb bk o c v iv lt m p r tπ d g tid l ⊢
       ⌜∀ π, length (bt_bytes (tπ π)) = syn_vbsize (prfn_wit r)⌝.
   Proof. apply ltype_bown_len_gen. Qed.
 End bown_len.

@@ -142,7 +142,7 @@ Section slice_unblock_box.
     iDestruct (bi.persistent_entails_r _ _ (pctx_cposs_frame_bk Ke _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ HK)
       with "Fr") as "[Fr ->]".
     iEval (rewrite (ltype_obownb_unfat (𝔄:=𝔇) [] false (pctx_hfat Ke false)); [|done]) in "H".
-    iEval (cbn [ltype_obowncb lty_pat]; rewrite /bleaf /leaf_bownb) in "H".
+    iEval (cbn [ltype_obownb lty_pat]; rewrite /bleaf /leaf_bownb) in "H".
     iDestruct "H" as (bπ Htπh) "(_ & _ & %Hbl & %Hpin & Inh)".
     iMod (fupd_mask_mono with "(Inh †)") as (fv fbs) "[B U]"; [done|].
     iModIntro. iApply (guarded_upd_mono with "[B Fr] U").
@@ -183,7 +183,7 @@ Section slice_unblock_box.
     rewrite Hpm'. iSplitR "Fr"; [|iExact "Fr"].
     rewrite (ltype_obownb_unfat (𝔄:=𝔇) [] false (pctx_hfat Ke false)); [|done].
     rewrite (pctx_thin_ptr_xset Ke _ y (Some fbs) l).
-    cbn [ltype_obowncb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz.
+    cbn [ltype_obownb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb /bkfrz.
     iExists (λ _, fbs). iSplit; [done|]. iExists x', fbs. iSplit; [done|]. iSplit; [done|].
     rewrite vbytes_frz_sized. iFrame "Pt1".
     iApply (bi.laterN_mono with "Gho"). iIntros "G".
@@ -310,7 +310,7 @@ Section slice_unblock_box.
         (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) (zip_with (λ y z, pctx_wset Ke y z.1 z.2) ys zs) ζm q)
         tπ' d' g' tid l).
   Proof.
-    iIntros (HK Hl) "#† #⧖ H". cbn [ltype_obowncb lty_pat lty_rfn].
+    iIntros (HK Hl) "#† #⧖ H". cbn [ltype_obownb lty_pat lty_rfn].
     rewrite /slice_bnode /elems_bnode /pat_nth /=.
     iDestruct "H" as (tπs Ht) "H". rewrite big_sepL2_imap_l'.
     have Hv : ∀ j, j < length ys → ptr_valid_range (l +ₗ ((0 + j) * syn_bsize 𝔄)%nat) (syn_bsize 𝔄).
@@ -348,7 +348,7 @@ Section slice_unblock_box.
       iSplit; [done|]. iFrame "B A P". by iApply "Cl".
     - apply andb_True in HK as [Hb HK]. apply andb_True in Hb as [Hb Hs]. destruct b; [done|].
       have HS : Sized 𝔄' := Hs.
-      cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb pctx_mode pctx_depth]. rewrite /own_bnodeb.
+      cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb pctx_mode pctx_depth]. rewrite /own_bnodeb.
       iIntros "(%tπ' & Pt & Ok & Vp & %Hd & Fr & %Hbr & %Hm & K)".
       rewrite (ltype_obownb_unfat (𝔄:=𝔄') [] _ true); [|done].
       iDestruct (IH with "K") as "(%Hk & G & Cl)"; [done|].
@@ -357,7 +357,7 @@ Section slice_unblock_box.
       iSplit; [done|]. rewrite (ltype_obownb_unfat (𝔄:=𝔄') [] _ true); [|done]. by iApply "Cl".
     - cbn [pctx_plug pctx_pat pctx_rfn pctx_mode pctx_depth].
       destruct (psum_proj i x) as [y|]; last first.
-      { cbn [ltype_obowncb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]". }
+      { cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]". }
       rewrite ltype_obown_sum_pinj. iIntros "(%b1 & %b2 & %tπ' & %Ht & R & K)".
       iDestruct (IH with "K") as "($ & $ & Cl)"; [done|]. iIntros "G". iExists b1, b2, tπ'.
       iSplit; [done|]. iFrame "R". by iApply "Cl".
@@ -388,7 +388,7 @@ Section slice_unblock_box.
         (lty_pat (SliceLty (pctx_plug Ke (OfTy ty)))) (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) zs ζm q)
         tπ d g tid l).
   Proof.
-    iIntros (HK) "H". cbn [ltype_obowncb lty_pat lty_rfn].
+    iIntros (HK) "H". cbn [ltype_obownb lty_pat lty_rfn].
     rewrite /slice_bnode /elems_bnode /pat_nth /=.
     iDestruct "H" as (tπs Ht) "H". rewrite big_sepL2_imap_l'.
     set G := λ z, (▷^(pctx_mode Ke m) ty.(ty_gho_own) (pctx_get Ke z) (pctx_depth Ke d) g tid)%I.
@@ -711,7 +711,7 @@ Section slice_unblock_box.
         (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) (zip_with (λ y z, pctx_wset Ke y z.1 z.2) ys zs) ζm q)
         tπ' d' g' tid l).
   Proof.
-    iIntros (HK Hreg Hl) "#† #⧖ H". cbn [ltype_obowncb lty_pat lty_rfn].
+    iIntros (HK Hreg Hl) "#† #⧖ H". cbn [ltype_obownb lty_pat lty_rfn].
     rewrite /slice_bnode /elems_bnode /pat_nth /=.
     iDestruct "H" as (tπs Ht) "H". rewrite big_sepL2_imap_l'.
     iDestruct (big_sepL2_length with "H") as %Hlt.

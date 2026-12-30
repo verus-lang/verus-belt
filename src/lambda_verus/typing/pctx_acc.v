@@ -2329,7 +2329,7 @@ Section pctx_acc.
       by apply pctx_rfn_rpmeta.
     have Hpmy : prfn_pmeta (pctx_rfn K y ζm (false :: q) r) = syn_pmeta y
       by apply pctx_rfn_pmeta_get.
-    cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb]. rewrite /own_bnodeb.
+    cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /own_bnodeb.
     iDestruct "Own" as "(%tπ' & Pt & %Hok & #Vp & %Hd & Fr0 & %Hpin & %Hpin2 & Kid)".
     have Hly : ptr_valid_range l' (syn_vbsize y).
     { destruct Hok as [Hv _]. by rewrite pctx_rfn_vbsize in Hv. }
@@ -2398,7 +2398,7 @@ Section pctx_acc.
   Proof.
     iIntros (Hw Ht Hreg IH bk iv m p r x ζm q tπ d g tid l E G Hbk ?? Hpm0 _ Hlsh Hxp) "#LFT #PROPH #UNIQ #Wbk #Gk G £".
     destruct x as [[l' bs] y]. cbn [pctx_get fst snd] in Hpm0.
-    cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb]. rewrite /own_bnodeb.
+    cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /own_bnodeb.
     iIntros "(%tπ' & Pt & %Hok & #Vp & %Hd & Fr & %Hpin & %Hpin2 & Own)".
     have Hpm2 : ∀ ob r1, prfn_pmeta r1 = prfn_pmeta r →
         prfn_pmeta (pctx_rfn K (pctx_xset K y ob) ζm (false :: q) r1) = syn_pmeta y.
@@ -2431,7 +2431,7 @@ Section pctx_acc.
     iModIntro. rewrite xset_own_noreg //. cbn [fst snd].
     iExists tπ. iSplit.
     { iPureIntro. rewrite /pctx_rbytes /pctx_rmarks /=. by split. }
-    cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb]. rewrite /own_bnodeb. iExists tπ''.
+    cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /own_bnodeb. iExists tπ''.
     have Hpm3 : syn_pmeta (prfn_wit (pctx_rfn K (pctx_xset K y ob) ζm (false :: q) r')) =
         syn_pmeta (prfn_wit (pctx_rfn K y ζm (false :: q) r)).
     { change (prfn_pmeta (pctx_rfn K (pctx_xset K y ob) ζm (false :: q) r') =
@@ -2450,8 +2450,8 @@ Section pctx_acc.
     iIntros (Hreg IH bk iv m p r x ζm q tπ d g tid l E G Hbk ?? Hpm _ Hlsh Hxp) "#LFT #PROPH #UNIQ #Wbk #Gk G £ Own".
     cbn [pctx_plug pctx_pat pctx_rfn pctx_get] in Hpm |- *.
     rewrite /psum_proj_or in Hpm |- *. destruct (psum_proj i x) as [y|] eqn:Hy; last first.
-    { cbn [ltype_obowncb]. rewrite /sum_bnodeb /prfn_dummy. by iDestruct "Own" as "[]". }
-    cbn [ltype_obowncb]. rewrite (sum_bnodeb_sum bk). iDestruct "Own" as (b1 b2 tπ') "(%Htπ & Rest & Own)".
+    { cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iDestruct "Own" as "[]". }
+    cbn [ltype_obownb]. rewrite (sum_bnodeb_sum bk). iDestruct "Own" as (b1 b2 tπ') "(%Htπ & Rest & Own)".
     iMod (IH with "LFT PROPH UNIQ Wbk Gk G £ Own") as (G' dh gh tπh bkh bss) "(% & G' & #G'G & % & %Hag & #Wf & H & P & #UI & Cl)";
       [intros HH; by rewrite Hreg in HH|done|done|intros HH; by rewrite Hreg in HH|done|done|].
     iModIntro. rewrite /pctx_gacc_res /pctx_gcloser.
@@ -2470,7 +2470,7 @@ Section pctx_acc.
     { iPureIntro. rewrite /pctx_rbytes /pctx_rmarks /= Hreg. split; intros π;
         [by rewrite Htπ /bt_mid /= Hb|by rewrite Htπ !bt_marks_mid Hbm]. }
     cbn [pctx_plug pctx_pat pctx_rfn]. rewrite (xset_sum (EL:=EL) tyl i w K x y ob Hy).
-    cbn [ltype_obowncb]. rewrite (sum_bnodeb_sum bk). iExists b1, b2, tπ''. by iFrame.
+    cbn [ltype_obownb]. rewrite (sum_bnodeb_sum bk). iExists b1, b2, tπ''. by iFrame.
   Qed.
 
   (** The field of an unfolded union, with the hole below a pointer: the field is at the backend
@@ -2490,7 +2490,7 @@ Section pctx_acc.
     have HxpK : hole_xpre xb K lt p.
     { intros Hb Hs. rewrite -Hux. apply Hxp; [done|]. cbn [pctx_xseen]. by rewrite Hreg. }
     destruct (decide (upat_p x.2 = uf_pat os i)) as [Hp|Hp]; last first.
-    { iRevert "Own". cbn [pctx_rfn ltype_obowncb]. rewrite decide_False //.
+    { iRevert "Own". cbn [pctx_rfn ltype_obownb]. rewrite decide_False //.
       rewrite /union_cnode /prfn_dummy. by iIntros "[]". }
     have [y Hy] := uf_pat_lookup _ _ _ Hp.
     rewrite (union_get_Some i x y w Hy) in Hpm.
@@ -2686,7 +2686,7 @@ Section pctx_acc.
   Proof.
     iIntros (Hreg IH bk iv m p r x ζm q tπ d g tid l E G Hbk ?? Hpm _ Hlsh Hxp) "#LFT #PROPH #UNIQ #Wbk #Gk G £ Own".
     cbn [pctx_plug pctx_pat pctx_rfn pctx_get] in Hpm |- *.
-    cbn [ltype_obowncb]. rewrite /sliceat_bnode /pat_nth /=.
+    cbn [ltype_obownb]. rewrite /sliceat_bnode /pat_nth /=.
     iDestruct "Own" as "([%Hok %Hk] & %tπs & %Htπ & E)". rewrite length_imap in Hk.
     iDestruct (elems_bnode_focus (px_len px 0) _ _ _ _ x w with "E") as (tπk Htk) "[Sibs Kid]"; [done|].
     iMod (IH with "LFT PROPH UNIQ Wbk Gk G £ Kid") as (G' dh gh tπh bkh bss) "(% & G' & #G'G & % & %Hag & #Wf & H & P & #UI & Cl)";
@@ -2708,7 +2708,7 @@ Section pctx_acc.
     { iPureIntro. rewrite /pctx_rbytes /pctx_rmarks. cbn [pctx_in_region]. rewrite Hreg.
       split; intros π; destruct (elems_tree_replace_same tπs _ tπk tπ1' π Htk (Hb π) (Hbm π)) as [E1 E2];
         by rewrite Htπ. }
-    rewrite Ex. cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb]. rewrite /sliceat_bnode /pat_nth /=.
+    rewrite Ex. cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /sliceat_bnode /pat_nth /=.
     iSplit; [iPureIntro; rewrite length_imap length_insert; by split|].
     iExists (<[px_len px 0 := tπ1']> tπs). iSplit; [done|].
     rewrite (elems_bnode_focus (px_len px 0) _ _ _ _ _ w); [|by rewrite length_insert].
@@ -2725,7 +2725,7 @@ Section pctx_acc.
   Proof.
     iIntros (Hreg IH bk iv m p r x ζm q tπ d g tid l E G Hbk ?? Hpm _ Hlsh Hxp) "#LFT #PROPH #UNIQ #Wbk #Gk G £ Own".
     cbn [pctx_plug pctx_pat pctx_rfn pctx_get] in Hpm |- *.
-    destruct x as [|x0 [|x1 xs]]; cbn [ltype_obowncb]; rewrite /array_bnode /=;
+    destruct x as [|x0 [|x1 xs]]; cbn [ltype_obownb]; rewrite /array_bnode /=;
       [by iDestruct "Own" as "[% _]"| |by iDestruct "Own" as "[% _]"].
     iDestruct "Own" as "[_ (%tπs & %Htπ & Els)]". rewrite /elems_bnode.
     iDestruct (big_sepL2_length with "Els") as %Hn.
@@ -2746,7 +2746,7 @@ Section pctx_acc.
     iModIntro. iExists (λ π, elems_tree [tπ1'] π). iSplit.
     { iPureIntro. rewrite /pctx_rbytes /pctx_rmarks /= Hreg. split; intros π;
         [rewrite Htπ /elems_tree /=; by rewrite Hb|by rewrite Htπ /elems_tree !bt_marks_concat /= Hbm]. }
-    rewrite Ex. cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb]. rewrite /array_bnode /=.
+    rewrite Ex. cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /array_bnode /=.
     iSplit; [done|]. iExists [tπ1']. iSplit; [done|].
     rewrite /elems_bnode big_sepL2_singleton /pat_nth /= ?Nat.mul_0_l shift_thin_ptr_0_nat. done.
   Qed.
@@ -2756,7 +2756,7 @@ Section pctx_acc.
     pctx_gacc_stmt xb K o false lt → pctx_gacc_stmt xb (PAsSlice n ty K) o false lt.
   Proof.
     iIntros (Hs Hw Hreg IH bk iv m p r x ζm q tπ d g tid l E G Hbk ?? Hpm _ Hlsh Hxp) "#LFT #PROPH #UNIQ #Wbk #Gk G £ Own".
-    cbn [pctx_plug pctx_pat pctx_rfn pctx_get ltype_obowncb] in Hpm |- *.
+    cbn [pctx_plug pctx_pat pctx_rfn pctx_get ltype_obownb] in Hpm |- *.
     rewrite /asslice_bnode parray_to_list_set; [|by rewrite (length_pctx_rfn K) // length_array_to_list].
     rewrite -(pctx_rfn_sstep K) //. iDestruct "Own" as "(Own & Pad)".
     iMod (IH with "LFT PROPH UNIQ Wbk Gk G £ Own") as (G' dh gh tπh bkh bss) "(% & G' & #G'G & % & %Hag & #Wf & H & P & #UI & Cl)";
@@ -2773,7 +2773,7 @@ Section pctx_acc.
     { destruct ob; [|done]. simpl.
       by rewrite array_to_list_parray parray_to_list_set ?pctx_bset_length ?length_array_to_list. }
     iModIntro. iExists tπ'. iSplit; [done|].
-    cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb].
+    cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb].
     rewrite /asslice_bnode parray_to_list_set; [|by rewrite (length_pctx_rfn K) // length_array_to_list].
     rewrite -(pctx_rfn_sstep K) // Ex. by iFrame.
   Qed.
@@ -2785,7 +2785,7 @@ Section pctx_acc.
     pctx_gacc_stmt xb K o false lt → pctx_gacc_stmt xb (PAsArray k ty w K) o false lt.
   Proof.
     iIntros (Hreg IH bk iv m p r x ζm q tπ d g tid l E G Hbk ?? Hpm _ Hlsh Hxp) "#LFT #PROPH #UNIQ #Wbk #Gk G £ Own".
-    cbn [pctx_plug pctx_pat pctx_rfn pctx_get ltype_obowncb] in Hpm |- *.
+    cbn [pctx_plug pctx_pat pctx_rfn pctx_get ltype_obownb] in Hpm |- *.
     rewrite /asarray_bnode. iDestruct "Own" as "[[%Hk0 %Hes] Own]".
     destruct (decide (length x = k)) as [Hl|Hl]; last first.
     { exfalso. apply Hl. rewrite -(length_arr_rfn k x (pctx_rfn K (parray_set k w x) ζm (fcode 0 ++ q) r)).
@@ -2807,7 +2807,7 @@ Section pctx_acc.
     have Ex : parray_set k w (pctx_xset (PAsArray k ty w K) x ob) = pctx_xset K (parray_set k w x) ob.
     { destruct ob; [|done]. cbn [pctx_xset pctx_bset]. rewrite decide_True //. apply parray_set_array_to_list. }
     iModIntro. iExists tπ'. iSplit; [done|].
-    cbn [pctx_plug pctx_pat pctx_rfn ltype_obowncb]. rewrite /asarray_bnode.
+    cbn [pctx_plug pctx_pat pctx_rfn ltype_obownb]. rewrite /asarray_bnode.
     rewrite arr_rfn_len // Ex arr_join_split; [|apply lty_rshape_array|by intros|by apply pctx_rfn_lshape].
     iSplit; [done|]. iFrame.
   Qed.

@@ -356,7 +356,7 @@ Section slice_enum_unblock.
         ltype_obownb [] o false v iv (SliceLty ltS) m (lty_pat (SliceLty ltS))
           (lty_rfn (SliceLty ltS) (zip_with wsetf ys zs) ζm q) tπ' d' g' tid l).
     Proof.
-      iIntros (HK HKc Hj Hc Hl) "#† #⧖ H". cbn [ltype_obowncb lty_pat lty_rfn].
+      iIntros (HK HKc Hj Hc Hl) "#† #⧖ H". cbn [ltype_obownb lty_pat lty_rfn].
       rewrite /slice_bnode /elems_bnode /pat_nth /=.
       iDestruct "H" as (tπs Ht) "H". rewrite big_sepL2_imap_l'.
       have Hv : ∀ i, i < length ys → ptr_valid_range (l +ₗ ((0 + i) * syn_bsize 𝔄)%nat) (syn_bsize 𝔄).
@@ -448,7 +448,7 @@ Section slice_enum_unblock.
         ltype_obownb [] o false v iv (SliceLty ltS) m (lty_pat (SliceLty ltS))
           (lty_rfn (SliceLty ltS) (zip_with wsetf ys zs) ζm q) tπ d g tid l).
     Proof.
-      iIntros (HK HKc Hj Hc Hlz Hcons) "H". cbn [ltype_obowncb lty_pat lty_rfn].
+      iIntros (HK HKc Hj Hc Hlz Hcons) "H". cbn [ltype_obownb lty_pat lty_rfn].
       rewrite /slice_bnode /elems_bnode /pat_nth /=.
       iDestruct "H" as (tπs Ht) "H". rewrite big_sepL2_imap_l'.
       iDestruct (elems_sumany_gho m ζm q 0 ys zs tπs with "H") as "($ & $ & Cl)"; [done..|].
