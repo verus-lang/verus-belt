@@ -450,7 +450,7 @@ Section slice_unblock_place.
       as (G' dh gh tπ bkh bss) "(% & G' & #G'G & -> & %Hdh & _ & (%Hvf & _ & _) & Hb & P & #UI & Cl)";
       [done|done|done|solve_ndisj|done|solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin).
-    have -> : bkh = [] by apply Hvf; rewrite /pctx_cfat Hu.
+    have -> : bkh = [] by apply Hvf; rewrite /pctx_uvfat Hu.
     have Hcm : pctx_cmode K x₀ = 0 by rewrite /pctx_cmode (pctx_kind_uniq K κu 0 x₀ Hu).
     rewrite Hcm.
     iDestruct (slice_col_unblock_bown Ke 0 ty κ ζm (pctx_get K x₀) (pctx_vpath K) _ dh gh tid _ HKe
@@ -591,7 +591,7 @@ Section slice_unblock_place.
       as (G' dh gh tπ bkh bss) "(% & G' & #G'G & -> & %Hdh & _ & (%Hvf & _ & _) & Hb & P & #UI & Cl)";
       [done|done|done|solve_ndisj|done|solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin).
-    have Hcf : pctx_cfat K = true by rewrite /pctx_cfat Hu.
+    have Hcf : pctx_uvfat K = true by rewrite /pctx_uvfat Hu.
     have -> : bkh = [] by apply Hvf; rewrite Hcf.
     have Hcm : pctx_cmode K x₀ = 0 by rewrite /pctx_cmode (pctx_kind_uniq K κu 0 x₀ Hu).
     rewrite Hcm Hcf (ltype_bown_nonleaf false lt) //.

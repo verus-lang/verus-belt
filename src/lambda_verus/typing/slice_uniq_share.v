@@ -504,7 +504,7 @@ Section slice_uniq_share.
       as (G' dh gh tπ bkh bss) "(% & G' & #G'G & -> & %Hdh & _ & (%Hvf & _ & _) & Hb & P & #UI & Cl)";
       [done|done|done|solve_ndisj|done|solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin).
-    have -> : bkh = [] by apply Hvf; rewrite /place_read.pctx_cfat Hu.
+    have -> : bkh = [] by apply Hvf; rewrite /pctx_uvfat Hu.
     have Hcm : pctx_cmode K x₀ = 0 by rewrite /pctx_cmode (pctx_kind_uniq K κu 0 x₀ Hu).
     rewrite Hcm.
     iDestruct (slice_uniq_shr_unblock_bown Kf ty α β ζm (pctx_get K x₀) (pctx_vpath K) _ dh gh tid _ HKf

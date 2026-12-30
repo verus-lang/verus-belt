@@ -1822,9 +1822,9 @@ Section share_comp.
   Definition pctx_falign {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
     pctx_uend K ≠ None ∨ pctx_ltail K = true.
 
-  Lemma pctx_falign_cfat {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} : pctx_falign K → pctx_cfat K = true.
+  Lemma pctx_falign_uvfat {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} : pctx_falign K → pctx_uvfat K = true.
   Proof.
-    rewrite /pctx_cfat. intros [Hu|Ht]; [by destruct (pctx_uend K)|].
+    rewrite /pctx_uvfat. intros [Hu|Ht]; [by destruct (pctx_uend K)|].
     rewrite (pctx_ltail_uend K Ht). by apply pctx_ltail_vfat.
   Qed.
 
@@ -1856,11 +1856,11 @@ Section share_comp.
 
   (** A hole at a fat position of the root pointer is the whole referent of a unique borrow or
       on a tail path. *)
-  Lemma pctx_cfat_falign {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} `{!PctxNoShr K} :
-    pctx_cfat K = true → pctx_falign K.
+  Lemma pctx_uvfat_falign {𝔅 𝔄} (K: pctx 𝔅 𝔄) `{!PctxVRoot K} `{!PctxNoShr K} :
+    pctx_uvfat K = true → pctx_falign K.
   Proof.
     rename select (PctxVRoot K) into HR. rename select (PctxNoShr K) into HN.
-    rewrite /pctx_cfat /pctx_falign. destruct (pctx_uend K) eqn:Hu; [by left|]. intros Hv. right.
+    rewrite /pctx_uvfat /pctx_falign. destruct (pctx_uend K) eqn:Hu; [by left|]. intros Hv. right.
     destruct K as [| |? ? ? n' K| |? ? κ K| | | | | | | | | |]; try done; simpl in *.
     - destruct (pctx_hfat_ltail K true HN Hu Hv) as [Hf|Ht]; by rewrite ?Hf ?Ht ?orb_true_r.
     - destruct K; try done; simpl in Hv;
@@ -2247,7 +2247,7 @@ Section share_comp.
     have He : ∀ ℭ, sliceₛ 𝔅 = sliceₛ ℭ → syn_sized ℭ by intros ? [= <-].
     have Hpt := pctx_falign_ptail K Hal.
     destruct (pctx_falign_pos K Hal) as (Hpp & Hpr & Hpk).
-    have Hcf := pctx_falign_cfat K Hal.
+    have Hcf := pctx_falign_uvfat K Hal.
     destruct (lty_sshape_fold lt Hsh) as [tye Htye].
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ ⧗s £s ⧗p Own".
     have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
@@ -2446,7 +2446,7 @@ Section share_comp.
     have He : ∀ ℭ, tstructₛ SL (𝔄lb ++ [sliceₛ 𝔅]) = sliceₛ ℭ → syn_sized ℭ by intros ? [=].
     have Hpt := pctx_falign_ptail K Hal.
     destruct (pctx_falign_pos K Hal) as (Hpp & Hpr & Hpk).
-    have Hcf := pctx_falign_cfat K Hal.
+    have Hcf := pctx_falign_uvfat K Hal.
     iIntros "#LFT #LCNT #TIME #PROPH #UNIQ #E L #⧖ ⧗ ⧗s £s ⧗p Own".
     have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
     have ?: Closed [] p by eapply eval_path_closed.
@@ -2579,7 +2579,7 @@ Section share_comp.
       type; the shared reference is the fat pointer to the hole; the place does not change. *)
   Lemma type_share_vplace_noshr_shrblk_fcpd {𝔅 𝔄} E L p (K: pctx 𝔅 𝔄) `{!PctxNoShr K}
       `{!PctxVRoot K} (lt: lty 𝔅) β α :
-    lty_ofty lt = false → lty_shrin lt → pctx_ptail K false → pctx_cfat K = true →
+    lty_ofty lt = false → lty_shrin lt → pctx_ptail K false → pctx_uvfat K = true →
     lctx_lft_incl E L α β → lctx_lft_alive E L (pctx_lft K) →
     share_wp E L p K α (ShrBlocked lt β) (lty_fold lt) (ShrBlocked lt β) 0.
   Proof.
@@ -2608,7 +2608,7 @@ Section share_comp.
       [by rewrite /= Hn|done|done|solve_ndisj|done|solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin). rewrite Hcf.
     set lK := pctx_vloc K (lty_size (ShrBlocked lt β)) x₀.
-    iDestruct (pctx_vbptrs_falign_vptr K with "P") as "#Vpk"; [by apply pctx_cfat_falign|].
+    iDestruct (pctx_vbptrs_falign_vptr K with "P") as "#Vpk"; [by apply pctx_uvfat_falign|].
     iEval (rewrite /= Hn /=) in "H". iDestruct "H" as "(#Fa & #V & Inh)".
     iDestruct "V" as (y' fbs Hy' Hfb) "[#V' #Z']".
     have ? := lty_rfn_sval_exact_u lt Hs Hz He _ _ _ _ Hy'. subst y'.
@@ -3385,7 +3385,7 @@ Section cunblk.
       as (G' dh gh tπ bkh bss) "(% & G' & #G'G & -> & %Hdh & _ & (%Hvf & _ & _) & Hb & P & #UI & Cl)";
       [done|done|done|solve_ndisj|done|solve_lshape|].
     destruct Hdh as (Hdh & Hgh & Hin).
-    iDestruct (xcunblk_bown α lt lt' Hcu bkh (pctx_cfat K) with "†α Hb") as "Hb"; [done|].
+    iDestruct (xcunblk_bown α lt lt' Hcu bkh (pctx_uvfat K) with "†α Hb") as "Hb"; [done|].
     iMod (fupd_mask_mono with "Hb") as "Hb"; [rewrite /lazyE; solve_ndisj|].
     iMod ("Cl" $! lt' (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K)) dh gh D tπ
       with "[%] [//] [//] [//] [%] [//] [%] [%] [%] [%] [%] [] [] ⧖0 G' P Hb") as "(Own & GP)".
