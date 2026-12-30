@@ -178,3 +178,14 @@ compound unblock (`scunblk_slice`), `b[j].0` written, `b` given up; RustHorn's s
 -j16 vok`. Not checked (recorded): the same for a box that is not below a unique borrow
 (`pctx_ulfts K = []`, a `Box<[T]>` value), whose compound unblock goes through the owned-place
 rules.
+
+### R2.3 A split of a slice with a shared column (done, example only)
+
+examples/slice_split_shared.v (new): `sum_last` (`fn sum_last<'a>(a: &'a mut [(u64, u64)], i: usize)
+-> u64 { let x = &a[i].0; let [.., (_, y)] = *a else { unreachable!() }; ( *x ).wrapping_add(y) }`;
+Rust accepts the pattern while `a[i].0` is shared): the share-absorb, the split at `EndLength 1`
+with the shared column (`type_vplace_slice_split_blk_end_instr`, `skips 1`: `lty_ncol` of the
+shared column is `shr_num_receipts 1 = 1`), the last part as an array and back
+(`type_vplace_slice_subslice_to_array_blk_instr`, `type_vplace_slice_array_to_subslice_blk_instr`),
+the join, `a` given up, `*x` read; RustHorn's specification. No new rule. setup `!assumptions …
+sum_last_type`, the module in `!require-only`. Clean `make -j16 vos && make -j16 vok`.
