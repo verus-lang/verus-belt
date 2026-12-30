@@ -269,19 +269,41 @@ Clean `make -j16 vos && make -j16 vok`.
   Box<[(&mut u64, u64)]>`; RustHorn's specification on the slice in the box). Manifest `@check` of
   both rules; setup `!assumptions … incr_box_col_type`.
 
+### Done (round 6, clean `make -j16 vos && make -j16 vok`): the unblock of a shared column through `UniqLty`
+
+- **Choice (recorded):** as `unblock_tctx_vplace_slice_ucol`, the borrows of all the elements are
+  opened at once (`gopen`), so that one later credit strips the laters of all their bodies; no
+  `Skip`s. The credits come from the column batch of the shared-blocked leaves
+  (`shr_num_receipts` = 1 below a unique borrow): the access credits of the hole and the later
+  credit of the openings. The value does not change (the inheritance of each share gives the
+  referent back at its current value).
+- slice_uniq_share.v: `cpd_own_unblock_fold_open` (the opening form of `cpd_own_unblock_fold_gen`:
+  the body of the borrow opened behind one later), `shr_blocked_uniq_unblock_open`,
+  `uniq_node_shr_unblock_open`, `elem_uniq_shr_unblock_open` (`obown_plug_fields_gopen` with the
+  depths kept), `elems_uniq_shr_unblock_open`, `slice_uniq_shr_unblock_bown`,
+  `lty_wfg_slice_ushr_unblock`, `lty_rfn_slice_ushr_unblock` (the refinements are equal).
+  **New rule** (new item) `unblock_tctx_vplace_slice_ushr`: after `α`, `SliceLty (pctx_plug Kf
+  (UniqLty (ShrBlocked (OfTy ty) α) β))` to `SliceLty (pctx_plug Kf (UniqLty (OfTy ty) β))`;
+  premises `pctx_fields Kf`, `pctx_hnsl K`, `is_Some (pctx_uend K)`, `pctx_lft K` and `β` alive,
+  `Sized 𝔄` (Rust requires it for slice elements); spec `x' = x`.
+- examples/slice_uniq_share_col.v: `sum_into_col` (`'γ: { let x = &*a[i].0; let y = &*a[j].0; s =
+  *x + *y; } a[k].1 = s; a`: the shares at a local lifetime, at its end the column unblocked, `a[k].1`
+  written, the column and the elements folded, `a` returned; RustHorn's specification). Note: the
+  transformer of a step whose place context mentions the local lifetime is unified with an evar
+  created before it; `change` it to a form without the lifetime (`pctx_vloc`/`pctx_get` of the
+  context with the unblocked element type, `lty_size (OfTy _)`). Manifest `@check
+  unblock_tctx_vplace_slice_ushr`; setup `!assumptions … sum_into_col_type`.
+- Not done: the same in `Owned` mode (`Box<[(&mut T, U)]>` with a shared column), if a program
+  needs it (plan: as the rule, at `pctx_ltail K`, the hole in `Owned m` mode).
+
 ### Not done (stage C), plan
 
-- The unblock of a column `UniqLty (ShrBlocked (OfTy ty) α) β` at a local `α` (m2 with the shares
-  ending before `a` is used again): not needed by `share_two_col` (it gives `a` up); plan: as
-  `unblock_tctx_vplace_slice_ucol` with `gopen` per element, the body `shr_blocked_uniq` back to
-  `ofty_uniq` at the same value (the inheritance of the share), no new value.
 - Prophecy-dependent referents (`syn_pindep 𝔇 = false`, e.g. `&mut [(&mut &mut T, U)]`): the
   phantom at a default variable (D3 (b) form) is not done; such programs use the focus form.
 
 ## Next
 
-Stage C, the rest (above: the unblock of a shared column through `UniqLty`; prophecy-dependent
-referents), then
+Stage C, the rest (above: prophecy-dependent referents, only if cheap), then
 the other items of the follow-up
 list (stage 9 column forms u1, r6, `slty_excl`, `lty_excl` of `SumAnyLty`; the stage-4/5/6/7/2
 leftovers; the zero-sized-element gap), with bounded skips wherever a per-element cost is the
@@ -308,5 +330,7 @@ blocker; then the closing.
 | `share_two_col_type` (examples/slice_uniq_share_col.v) | new example (m2) | new item |
 | `type_vplace_slice_uniq_unfold_own_instr`, `type_vplace_slice_uniq_fold_own_instr` | new rules (the column unfold and fold in `Owned` mode, `skips (max_usize * 2)`) | new items |
 | `incr_box_col_type` (examples/slice_uniq_column_own.v) | new example | new item |
+| `unblock_tctx_vplace_slice_ushr` | new rule (the column unblock of `UniqLty (ShrBlocked (OfTy ty) α) β` columns) | new item |
+| `sum_into_col_type` (examples/slice_uniq_share_col.v) | new example | new item |
 
 No existing printed statement changed otherwise (the `Copy` share-absorb rules keep their text).
