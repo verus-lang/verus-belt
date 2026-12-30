@@ -956,16 +956,15 @@ Section typing.
           iApply (ctask_mono with "[] T"); iIntros "(#Obs' & H1) !>"; iFrame "H1";
           iApply (proph_obs_impl with "Obs'")=> π /= ->; by rewrite /= prfn_den_inl).
         (* A blocked referent: pre-resolved through its reservation. *)
-        2: (iEval (rewrite /= /uniq_blocked_uniq /=) in "N"; iDestruct "N" as "(_ & %d' & %g' & _ & C)";
-          destruct (blk_rfn x0 ζm []) eqn:Hbr; [by iDestruct "C" as "[]"|]).
+        2: (iEval (rewrite /= /uniq_blocked_uniq /=) in "N"; iDestruct "N" as "(_ & %d' & %g' & _ & C)").
         2: (iApply ctask_fupd;
           leaf_open "Ghalf" with "H1" as "[L back]"; [solve_ndisj|];
           iDestruct (Alv with "LCNT L E") as "#Lκ"; iMod ("back" with "L") as "H1";
           iDestruct (guards_transitive with "Ghalf Lκ") as "#Gκ";
           iMod (cpd_leaf_preresolve _ _ _ _ _ _ _ _ _ _ x0 with "LFT PROPH UNIQ Gκ H1 C")
-            as "[#Obs' H1]"; [by intros ?[??]|];
+            as "[#Obs' H1]"; [intros ??; by apply blk_rfn_dep|];
           rewrite /=; iModIntro; iModIntro; iIntros "_ !>"; iFrame "H1";
-          iApply (proph_obs_impl with "Obs'")=> π ->; by rewrite /= prfn_den_inl Hbr).
+          iApply (proph_obs_impl with "Obs'")=> π ->; by rewrite /= prfn_den_inl).
         + iDestruct (uniq_res_leaf E L κ ty _ 0 l' x0 ξi d g D tid
             with "LFT LCNT PROPH UNIQ TIME E Ghalf H1 ⧖ N") as "T"; [done|lia|lia|by rewrite /= prfn_wit_in in Hvv|].
           iApply (ctask_mono with "[] T"). iIntros "(#Obs' & H1 & _) !>". iFrame "H1".

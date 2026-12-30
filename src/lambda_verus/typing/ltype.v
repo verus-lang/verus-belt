@@ -2526,13 +2526,14 @@ Section ltype_own.
       ended). The prophecy variable of the borrow stays with its owner, reserved on the variable
       of the reborrow (on which the refinement of the leaf depends), so that the borrow can be
       given up while the reborrow lives ([design_docs/blocked-referent-resolve.md]). The
-      refinement is prophetic. *)
+      refinement of a reborrowed leaf is prophetic. At a current value ([PlaceIn]) it is a leaf
+      from which nothing was lent: the phantom of the other elements of a slice whose element
+      is reborrowed at the same position ([design_docs/slice-unfold-d8-design.md] §4.2), whose
+      node holds the leaf (an [Owned] blocked leaf at its current value), with no reserved
+      variable. *)
   Definition uniq_blocked_uniq {𝔄} (κ: lft) (ξi: positive) (ty: type 𝔄) (α: lft)
       (lr: place_rfn 𝔄) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
-    match lr with
-    | PlaceIn _ => False
-    | PlaceProph _ _ _ => cpd_own κ ξi ty (PatUniqBlocked α) (leaf_cnode ty) (inl lr) d g tid l
-    end.
+    cpd_own κ ξi ty (PatUniqBlocked α) (leaf_cnode ty) (inl lr) d g tid l.
 
   (** A shared-blocked leaf in [Uniq] mode (the whole referent of a unique borrow, shared at
       [α] while the borrow is kept, [design_docs/blocked-referent-resolve.md] §3 (L)): a
@@ -7235,18 +7236,20 @@ Section cpd.
     llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[κ]) -∗
     (G &&{↑NllftG}&&> @[ty_lft ty]) -∗ [†α] -∗ G -∗ £1 -∗
     uniq_blocked_uniq κ ξi ty α lr d g tid l ={lazyE}=∗
-      G ∗ ∃ d' g', ⧖(S d' `max` g') ∗ ofty_uniq κ ξi ty lr d' g' tid l.
+      G ∗ ∃ x d' g' idx, ▷ (place_rfn_den lr :== vπ x) ∗
+        ⌜syn_pmeta x = syn_pmeta (place_rfn_wit lr) ∧ pm_valid (syn_pmeta x)⌝ ∗
+        ⧖(S d' `max` g') ∗ uniq_body ty x ξi d' g' idx κ tid l.
   Proof.
     iIntros (?) "#LFT #PROPH #UNIQ #Gκ #Gty #†α G £ U".
-    destruct lr as [x|x0 f fb]; [done|]. rewrite /uniq_blocked_uniq.
+    rewrite /uniq_blocked_uniq.
     iDestruct (cpd_own_meta with "U") as "[%Hm U]". destruct Hm as (x₀ & Hm0 & Hpv & _).
     iDestruct (cpd_own_ex with "U") as (tπ) "U".
     iMod (cpd_own_unblock_fold (UniqBlocked ty α) α κ ξi (PatUniqBlocked α)
-      (inl (PlaceProph x0 f fb)) tπ d g tid l G with "LFT PROPH UNIQ Gκ Gty [] †α G £ U")
+      (inl lr) tπ d g tid l G with "LFT PROPH UNIQ Gκ Gty [] †α G £ U")
       as "[$ (%x & %d' & %g' & %idx & Eqz & %Hpm & ⧖' & Body)]".
     { apply fat_bytes_unblock_fold, fat_bytes_unblock_leaf. done. }
     { iApply pat_ok_uniq_blocked. iApply guards_refl. }
-    iModIntro. iExists d', g'. iFrame "⧖'". iExists x, idx. iFrame "Body".
+    iModIntro. iExists x, d', g', idx. iFrame "⧖' Body".
     iSplitL "Eqz"; [by rewrite prfn_den_inl|]. iPureIntro.
     split; [by rewrite Hpm prfn_pmeta_inl|]. by rewrite Hpm Hm0.
   Qed.
@@ -7284,16 +7287,20 @@ Section cpd.
     llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ (G &&{↑NllftG}&&> @[κ']) -∗
     (G &&{↑NllftG}&&> @[ty_lft ty]) -∗ pat_ok κ p -∗ [†κ] -∗ G -∗ £1 -∗
     ⧖(S d `max` g) -∗ leaf_uniq false κ' ξi ty p (inl lr) d g tid l ={lazyE}=∗
-      G ∗ ∃ d' g', ⧖(S d' `max` g') ∗ ofty_uniq κ' ξi ty lr d' g' tid l.
+      G ∗ ∃ x d' g' idx, ▷ (place_rfn_den lr :== vπ x) ∗
+        ⌜syn_pmeta x = syn_pmeta (place_rfn_wit lr) ∧ pm_valid (syn_pmeta x)⌝ ∗
+        ⧖(S d' `max` g') ∗ uniq_body ty x ξi d' g' idx κ' tid l.
   Proof.
     iIntros (?) "#LFT #PROPH #UNIQ #Gκ' #Gty' #Ok #†κ G £ #⧖ L".
     destruct p as [|α| | | |α| | ]; rewrite /leaf_uniq /=;
-      try (iModIntro; iFrame "G"; iExists d, g; by iFrame "⧖ L").
+      try (iDestruct "L" as (x idx) "(Rel & Hm & Body)"; iModIntro; iFrame "G";
+        iExists x, d, g, idx; iFrame "⧖ Hm Body"; by iApply place_rfn_rel_eqz).
     - iMod (pat_ok_dead with "LFT Ok †κ") as "[Dead _]"; [apply lazyE_NllftG|].
       by iApply (uniq_blocked_uniq_unblock with "LFT PROPH UNIQ Gκ' Gty' Dead G £ L").
     - iMod (pat_ok_dead with "LFT Ok †κ") as "[Dead _]"; [apply lazyE_NllftG|].
       iMod (shr_blocked_uniq_unblock with "LFT PROPH UNIQ Gκ' Gty' Dead G £ L") as "[$ L]".
-      iModIntro. iExists d, g. by iFrame "⧖ L".
+      iDestruct "L" as (x idx) "(Rel & Hm & Body)". iModIntro.
+      iExists x, d, g, idx. iFrame "⧖ Hm Body". by iApply place_rfn_rel_eqz.
   Qed.
 
   (** Folding back a place in [Uniq κ' ξi] mode at the tree pinned in its state (the referent
@@ -7321,9 +7328,9 @@ Section cpd.
         |by iDestruct "C" as "[]"];
       (destruct r as [lr|]; [|done];
         iMod (leaf_uniq_unblock with "LFT PROPH UNIQ Gκ' Gty Ok †κ G £ ⧖ C")
-          as "[$ (%d2 & %g2 & #⧖2 & %x & %idx & Rel & [%Hpmx _] & Body)]";
+          as "[$ (%x & %d2 & %g2 & %idx & Rel & [%Hpmx _] & #⧖2 & Body)]";
         iModIntro; iExists x, d2, g2, idx; iFrame "⧖2 Body";
-        iSplit; [rewrite prfn_den_inl; by iApply place_rfn_rel_eqz|];
+        iSplit; [by rewrite prfn_den_inl|];
         iPureIntro; by rewrite prfn_pmeta_inl).
   Qed.
 
