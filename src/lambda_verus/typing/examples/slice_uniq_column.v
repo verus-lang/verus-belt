@@ -65,12 +65,6 @@ Section slice_uniq_column.
     pctx_vexpr (PUniq α (Kref β vi wd)) va = pe_addr (rf va vi).
   Proof. done. Qed.
 
-  Lemma M_bsize_pos : (0 < syn_bsize Mₛ)%nat.
-  Proof.
-    have := struct_offset_bound ML [uniq_borₛ u64ₛ] u64ₛ []. rewrite /Mₛ /Ml syn_bsize_struct. cbn [app].
-    intros H. have Hu : syn_bsize u64ₛ = 8%nat by done. lia.
-  Qed.
-
   (** The fold of the column changes only the depths and the indices of the values of the borrows,
       which no denotation reads. *)
   Lemma imap_rel {A B} (R: A → A → Prop) (L ys': list A) (h: nat → A → B) :
@@ -129,7 +123,7 @@ Section slice_uniq_column.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va ML (PUniq α PHole)
           (+[(&uniq{β} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_uniq_unfold_instr _ _ _ va (PUniq α PHole) Kf0 u64t β);
-          [done|done|by eexists|solve_typing|solve_typing|exact M_bsize_pos]).
+          [done|done|by eexists|solve_typing|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole (MU β) vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
@@ -255,7 +249,7 @@ Section slice_uniq_column.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va ML (PUniq α PHole)
           (+[(&uniq{β} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_uniq_unfold_instr _ _ _ va (PUniq α PHole) Kf0 u64t β);
-          [done|done|by eexists|solve_typing|solve_typing|exact M_bsize_pos]).
+          [done|done|by eexists|solve_typing|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole (MU β) vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
@@ -267,8 +261,7 @@ Section slice_uniq_column.
       cbn [pctx_plug].
       (* the other elements absorbed *)
       tyseq (apply (type_vplace_slice_uniq_absorb_instr _ _ _ va (PUniq α PHole) Kf0 u64t α β
-          (VariableLength vi)); [done|done|done|by eexists|solve_typing|solve_typing|solve_typing|
-          exact M_bsize_pos]).
+          (VariableLength vi)); [done|done|done|by eexists|solve_typing|solve_typing|solve_typing]).
       (* the element k focused *)
       tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (MB α β) vk);
           [done|done|done|left; by eexists|done|solve_typing]).
@@ -394,7 +387,7 @@ Section slice_uniq_column.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va ML (PUniq α PHole)
           (+[(&uniq{β} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_uniq_unfold_instr _ _ _ va (PUniq α PHole) Kf0 u64t β);
-          [done|done|by eexists|solve_typing|solve_typing|exact M_bsize_pos]).
+          [done|done|by eexists|solve_typing|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole (MU β) vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
@@ -406,8 +399,7 @@ Section slice_uniq_column.
       cbn [pctx_plug].
       (* the other elements absorbed *)
       tyseq (apply (type_vplace_slice_uniq_absorb_instr _ _ _ va (PUniq α PHole) Kf0 u64t γ β
-          (VariableLength vi)); [done|done|done|by eexists|solve_typing|solve_typing|solve_typing|
-          exact M_bsize_pos]).
+          (VariableLength vi)); [done|done|done|by eexists|solve_typing|solve_typing|solve_typing]).
       (* r as a place, *r = v, r as a borrow, r dropped *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr γ u64t). }
       { solve_typing. } { reflexivity. }
@@ -531,7 +523,7 @@ Section slice_uniq_column.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va ML (PUniq α PHole)
           (+[(&uniq{β} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_uniq_unfold_instr _ _ _ va (PUniq α PHole) Kf0 u64t β);
-          [done|done|by eexists|solve_typing|solve_typing|exact M_bsize_pos]).
+          [done|done|by eexists|solve_typing|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole (MU β) vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
@@ -544,8 +536,7 @@ Section slice_uniq_column.
       cbn [pctx_plug].
       (* the other elements absorbed *)
       tyseq (apply (type_vplace_slice_uniq_absorb_instr _ _ _ va (PUniq α PHole) Kf0 u64t γ β
-          (VariableLength vi)); [done|done|done|by eexists|solve_typing|solve_typing|solve_typing|
-          exact M_bsize_pos]).
+          (VariableLength vi)); [done|done|done|by eexists|solve_typing|solve_typing|solve_typing]).
       (* the element k focused, a[k].1 written, unfocused *)
       tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (MB γ β) vk);
           [done|done|done|left; by eexists|done|solve_typing]).
@@ -733,7 +724,7 @@ Section slice_uniq_column.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va ML (PUniq α PHole)
           (+[(&uniq{β} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_uniq_unfold_instr _ _ _ va (PUniq α PHole) Kf0 u64t β);
-          [done|done|by eexists|solve_typing|solve_typing|exact M_bsize_pos]).
+          [done|done|by eexists|solve_typing|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole (MU β) vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
@@ -744,8 +735,7 @@ Section slice_uniq_column.
       iIntros (vr); pe_simpl_subst.
       cbn [pctx_plug].
       tyseq (apply (type_vplace_slice_uniq_absorb_instr _ _ _ va (PUniq α PHole) Kf0 u64t γ β
-          (VariableLength vi)); [done|done|done|by eexists|solve_typing|solve_typing|solve_typing|
-          exact M_bsize_pos]).
+          (VariableLength vi)); [done|done|done|by eexists|solve_typing|solve_typing|solve_typing]).
       (* r as a place, *r = v, r as a borrow, r dropped *)
       tyapply type_seq. { apply (type_uniq_to_vplace_instr _ _ _ vr γ u64t). }
       { solve_typing. } { reflexivity. }

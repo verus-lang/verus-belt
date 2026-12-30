@@ -1,0 +1,127 @@
+# Slice leftovers (slice-leftovers): handover
+
+Branch `slice-leftovers` (from `origin/main` 0a654e83). Implements the remaining items of
+`design_docs/slice-followup-handover.md` ("Next") and of `design_docs/slice-unfold-handover.md`
+("Follow-up", items 3–7), with bounded skips (`max_usize`) for per-element costs. Paths are
+relative to `src/lambda_verus/typing/`.
+
+## 1. Clean-up: one name `pctx_cfat` (done)
+
+Two definitions had the name `pctx_cfat`: the flag of the hole of `vroot_bacc_cpd_fat`
+(place_read.v: `if pctx_uend K is Some _ then true else pctx_vfat K`) and the tail-path predicate
+of slice_unblock_own.v (printed, named by its manifest description). The one of place_read.v is
+renamed `pctx_uvfat` (with `pctx_falign_uvfat`, `pctx_uvfat_falign` in place_share_comp.v); the
+qualified uses `place_read.pctx_cfat` are gone. Internal (not printed). Clean `make -j16 vos &&
+make -j16 vok`.
+
+## 2. The zero-sized-element gap (done)
+
+The per-element rules of slice-followup had the premise `0 < syn_bsize 𝔄`, because the length
+bound came from the byte range of the slice (`max_usize_len`). Now it comes from the metadata of
+the slice, a `usize`:
+- place_ghost.v: `max_usize_slice_len : pm_valid (PMLen (length ys)) → length ys ≤ max_usize`
+  replaces `max_usize_len`.
+- place_puniq.v: `pctx_ptrs_uend_pm_valid` and `pctx_vbptrs_uend_pm_valid` moved here from
+  place_raw.v; new `pctx_vbptrs_vrmeta_valid` (the metadata of the referent of the root pointer is
+  valid: it is kept by `pctx_vbptrs` for a root box or unique borrow, thin otherwise) and
+  `pctx_vbptrs_hole_pm_valid` (the metadata of the hole is valid when `is_Some (pctx_uend K) ∨
+  pctx_ltail K = true`: the cell of the innermost unique borrow, or the root metadata along the
+  tail path).
+- place_slice_uniq.v: `vplace_conv_genmWIPX` gets the hypothesis `is_Some (pctx_uend K) ∨
+  pctx_ltail K = true → pm_valid (syn_pmeta (pctx_get K x))`, proved in
+  `vplace_ghost_change_genmWIPX` from the pointer cells of the access.
+- The conversions use it (`Hpmv`); `share_absorb_case` takes the metadata fact. All the
+  per-element rules have one of the two disjuncts as a premise already.
+- **Printed changes (pure weakenings):** the premise `0 < syn_bsize 𝔄` is removed from
+  `type_vplace_slice_share_absorb_gen_instr`, `type_vplace_slice_share_absorb_sumany_gen_instr`,
+  `type_vplace_slice_uniq_unfold_instr`, `type_vplace_slice_uniq_unfold_own_instr`,
+  `type_vplace_slice_uniq_absorb_instr`, `type_vplace_slice_uniq_share_absorb_instr`; the comment
+  of `max_usize` changed. The examples lose their `M_bsize_pos` lemmas and the `syn_bsize`
+  bullets.
+- Clean `make -j16 vos && make -k -j16 vok`.
+
+## 3a. Shared columns through `UniqLty` in `Owned` mode (`Box<[(&mut T, U)]>`) (done)
+
+slice_uniq_share.v:
+- `uniq_node_share` generalized to a backend `bk` and a mode `m` (`£(m + (1 + d))`: the laters
+  of the body stripped first); `slice_uniq_share_bconv` to a mode `m` (credits `£(m + (1 + d))`
+  per element); the `Uniq` callers at `0`.
+- `vplace_conv_slice_uniq_share_absorb_own` (`vplace_conv_genmWIPX` at `pctx_ltail K`, bk `[]`,
+  one package per element for `£(m + (1 + dh))`, the byte tree kept: `hole_cond_same`),
+  `ghost_vplace_slice_uniq_share_absorb_own`; **new rule** (new item)
+  `type_vplace_slice_uniq_share_absorb_own_instr` (premises as the `Uniq` rule with `pctx_hnsl K`
+  and `pctx_ltail K = true` for `is_Some (pctx_uend K)`; instruction `skips max_usize (Seq Skip
+  Skip)`).
+- **Choice (recorded):** the column unblock in `Owned m` mode strips the `m` laters of the bodies
+  of all the elements' borrows at once: `lgopen m E P Z := ∃ A, ▷^m A ∗ (A -∗ gopen E P Z)`
+  (internal; `lgopen_mono`, `lgopen_intro`, `lgopen_sep`, `lgopen_run` with `£m` and `£1`), so the
+  rule stays an `unblock_tctx` rule (no `Skip`s): the credits `£(pctx_vacc_cred K D) ∗ £(mh + 1)`
+  come from the one receipt of the shared column's batch.
+- `uniq_node_shr_unblock_open`, `elem_uniq_shr_unblock_open`, `elems_uniq_shr_unblock_open`,
+  `slice_uniq_shr_unblock_bown` generalized to `bk m` with `lgopen`, at the same byte tree (the
+  node keeps the tree of its pointer); `obown_plug_fields_lgopen` (an opening at a struct-field
+  position, same tree and depths); the `Uniq` rule `unblock_tctx_vplace_slice_ushr` uses them at
+  `[] 0` (`£0`).
+- **New rule** (new item) `unblock_tctx_vplace_slice_ushr_own`: after `α`, `SliceLty (pctx_plug Kf
+  (UniqLty (ShrBlocked (OfTy ty) α) β))` to `SliceLty (pctx_plug Kf (UniqLty (OfTy ty) β))` at
+  `pctx_box_tail K = true`; premises `pctx_fields Kf`, `pctx_hnsl K`, `pctx_lft K` and `β` alive,
+  `Sized 𝔄` (Rust requires it for slice elements); spec `x' = x` (the access `vroot_xbacc_gen`,
+  closed with `ob = None` at the same tree).
+- examples/slice_uniq_share_col_own.v (new): `sum_box_col` (`'γ: { let x = &*b[i].0; let y =
+  &*b[j].0; s = *x + *y; } b[k].1 = s; s` for `b: &mut Box<[(&mut u64, u64)]>`; RustHorn's
+  specification on the slice in the box). Manifest `@check` of both rules; setup `!assumptions …
+  sum_box_col_type`, the module in `!require-only`.
+
+## 4a. The unblock of a shared column of non-`Copy` leaves at a local lifetime (done, example only)
+
+The stage-5 leftover "expected to work as is" holds: no new rule. examples/slice_share.v:
+`get_set_box` (`fn get_set_box<'a>(v: &'a mut [(Box<u64>, u64)], i: usize, j: usize) -> u64 { let y
+= { let x = &v[i].0; **x }; v[j].1 = y; y }`): the box `v[i].0` shared at a local lifetime `β`,
+the share-absorb of a non-`Copy` leaf (`type_vplace_slice_share_absorb_gen_instr`, `skips
+max_usize`), `**x` read through the shared box (`x` as a place, the box unfolded and folded back),
+`x` dropped, at the end of `β` the compound unblock (`unblock_tctx_vplace_slice_comp` with
+`scunblk_slice`, the box leaf by `cunblk_shr`), `v[j].1` written; RustHorn's specification. Note
+for such examples: the transformer of the read through `x` mentions `β` (`pctx_get (PShr β _)`),
+so it is closed by `simpl; reflexivity`. setup `!assumptions … get_set_box_type`.
+
+## Closing (2026-12-30)
+
+Closed on the state above (the remaining items are larger than a round each). `make clean`, then
+`make -j16 vos`, `make -j16 vok` and `make -j16`: no errors, no "Solve Obligations tactic returned
+error"; no `Admitted`/`admit` in the sources. `make interface-axioms`: `functional_extensionality_dep`,
+`Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (364 checked theorems); every
+`!assumptions` module is in `!require-only`. `tools/interface/closure_check.py`: 0 missing. The
+regenerated interface is committed.
+
+Item-by-item diff of `design_docs/interface.md` against `origin/main` (0a654e83): 2 new items
+(`type_vplace_slice_uniq_share_absorb_own_instr`, `unblock_tctx_vplace_slice_ushr_own`), 0 removed,
+7 changed: the six rules that lose the premise `0 < syn_bsize 𝔄` (pure weakenings) and the
+description of `max_usize` (its definition unchanged). Nothing needs approval.
+
+## Printed changes against `origin/main` (0a654e83), final classification
+
+| items | change | class |
+|---|---|---|
+| `type_vplace_slice_share_absorb_gen_instr`, `type_vplace_slice_share_absorb_sumany_gen_instr`, `type_vplace_slice_uniq_unfold_instr`, `type_vplace_slice_uniq_unfold_own_instr`, `type_vplace_slice_uniq_absorb_instr`, `type_vplace_slice_uniq_share_absorb_instr` | premise `0 < syn_bsize 𝔄` removed | pure weakening |
+| `max_usize` | manifest description and source comment only (the bound from the metadata); definition unchanged | no change of meaning |
+| `type_vplace_slice_uniq_share_absorb_own_instr`, `unblock_tctx_vplace_slice_ushr_own` | new rules (the shared column through `UniqLty` in `Owned` mode) | new items |
+| `sum_box_col_type` (examples/slice_uniq_share_col_own.v) | new example | new item |
+| `get_set_box_type` (examples/slice_share.v) | new example | new item |
+
+## Remaining items (not done on this branch)
+
+3. Stage-C rest: prophecy-dependent `&mut` referents (`syn_pindep 𝔇 = false`, the D3 (b)
+   phantom at a default variable); such programs use the focus form.
+4. The stage-4/5/6/7/2 leftovers of `design_docs/slice-unfold-handover.md` ("Follow-up", items
+   3–7), less the non-`Copy` shared column (done on slice-followup) and the local-lifetime unblock
+   of such a column (4a): the D3 (b) freeze; arrays that are struct fields (`&mut s.a[i].0`, the
+   backend fact `pctx_xseen K = false → bk = []`, 400–700 lines); the `Owned`-mode column unblock
+   at the slice place of an array (`Box<[T; n]>`); the column unblock at a split part in `Owned`
+   mode below a unique borrow without a box; the `Owned`-mode compound unblock of a shared column
+   at a slice-typed hole (`Box<[T]>`); an example of a split/sub-slice of a slice with a shared
+   column; the tail/`AsSliceLty` forms of the `pctx_cpos` unblock; the `Owned`-mode form of
+   `unblock_tctx_vplace_slice_col_sumany`; the split-part version of the element-wise rules
+   (optional); the `Owned`-mode column unblock of `UniqLty (UniqBlocked ty α) β` columns (the
+   analogue of 3a for reborrows, `Box<[(&mut T, U)]>` with `'γ: { let r = &mut *b[i].0; … }`).
+5. Stage 9 column forms (`design_docs/slice-followup-handover.md`, "Stage 9 column forms:
+   analysis").

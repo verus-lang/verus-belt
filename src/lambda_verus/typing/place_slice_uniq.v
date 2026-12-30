@@ -231,6 +231,7 @@ Section uniq_slice.
     ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
       Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
+      (is_Some (pctx_uend K) ∨ pctx_ltail K = true → pm_valid (syn_pmeta (pctx_get K x))) →
     ⊢ llft_ctx -∗ proph_ctx -∗ uniq_ctx -∗ pat_mix (pctx_ulfts K) (lty_pat lt) (lty_pat lt') -∗
       □ Pp -∗ time_ctx -∗ bk_wf bkh -∗
       (G &&{↑NllftG}&&> @[pctx_ulft K lt ⊓ κx]) -∗ G -∗
@@ -254,7 +255,7 @@ Section uniq_slice.
     vplace_conv_genmWIP K lt lt' F S Φ Q P R κx Pp → vplace_conv_genmWIPX K lt lt' F S Φ Q P R κx Pp 0.
   Proof.
     intros [Hx Hc]. split; [done|].
-    iIntros (Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ??? Hvl)
+    iIntros (Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ??? Hvl _)
       "LFT PROPH UNIQ Mix Pp TIME Wf Gk G ⧖ £ ⧗ _".
     iApply (Hc Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP with "LFT PROPH UNIQ Mix Pp TIME Wf Gk G ⧖ £ ⧗");
       done.
@@ -311,12 +312,17 @@ Section uniq_slice.
     destruct Hdh as (Hdh & Hgh & Hin).
     iDestruct (cumulative_time_receipt_mono (D + 2) with "⧗") as "⧗"; [lia|].
     iDestruct (pctx_vbptrs_hvalid with "P") as %Hhv.
+    iAssert ⌜is_Some (pctx_uend K) ∨ pctx_ltail K = true → pm_valid (syn_pmeta (pctx_get K x₀))⌝%I
+      as %Hhpm.
+    { destruct (decide (is_Some (pctx_uend K) ∨ pctx_ltail K = true)) as [Ht|Ht].
+      - iDestruct (pctx_vbptrs_hole_pm_valid K _ _ _ Ht with "P") as %?. by iPureIntro.
+      - iPureIntro. by intros ?. }
     iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_ulft K lt ⊓ κx])%I as "#Hul".
     { iApply (guards_transitive with "Hux"). iApply llftl_incl_glb.
       - iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|by iApply pctx_ulft_uincl].
       - iApply llftl_intersect_incl_r. }
     iMod (Hconv Hs xl x₀ ζm dh gh D tid _ tπh bkh (fractional.half γh) with "LFT PROPH UNIQ Mix Pp TIME Wf Hul H2 ⧖ £c ⧗ ⧗x H")
-      as "[%HR (%w & %ζl' & %q & %tπh' & %HS & #Hsm & %Hrsv & %Hhok & toks & VS)]"; [done|done|solve_ndisj|lia|lia|done|exact Hhv|].
+      as "[%HR (%w & %ζl' & %q & %tπh' & %HS & #Hsm & %Hrsv & %Hhok & toks & VS)]"; [done|done|solve_ndisj|lia|lia|done|exact Hhv|exact Hhpm|].
     set ζm' := F w (pctx_get K x₀) ζm.
     iMod ("Cl" $! lt' (lty_rfn lt' (pctx_get K x₀) ζm' (pctx_vpath K)) dh gh D ζl' q
       (fractional.half γh ∗ ⟨π, Φ w (pctx_get K x₀) ζm π⟩)%I None tπh' with "[//] [//] [//] [//] [%] [%] [//] [%] [//] [//] Hsm [] ⧖ G' P toks VS")

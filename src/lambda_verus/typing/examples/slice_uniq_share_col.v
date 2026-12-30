@@ -57,12 +57,6 @@ Section slice_uniq_share_ex.
     pctx_vptr (PUniq α' (KrefS α β vj wd)) va = pe_ptr (rf va vj).
   Proof. done. Qed.
 
-  Lemma M_bsize_pos : (0 < syn_bsize Mₛ)%nat.
-  Proof.
-    have := struct_offset_bound ML [uniq_borₛ u64ₛ] u64ₛ []. rewrite /Mₛ /Ml syn_bsize_struct. cbn [app].
-    intros H. have Hu : syn_bsize u64ₛ = 8%nat by done. lia.
-  Qed.
-
   (*
   ```
   fn share_two_col<'a, 'b>(a: &'a mut [(&'b mut u64, u64)], i: usize, j: usize) -> u64 {
@@ -114,7 +108,7 @@ Section slice_uniq_share_ex.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va ML (PUniq α PHole)
           (+[(&uniq{β} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_uniq_unfold_instr _ _ _ va (PUniq α PHole) Kf0 u64t β);
-          [done|done|by eexists|solve_typing|solve_typing|exact M_bsize_pos]).
+          [done|done|by eexists|solve_typing|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole (MU β) vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
@@ -126,7 +120,7 @@ Section slice_uniq_share_ex.
       cbn [pctx_plug].
       (* the other elements absorbed: the referents of their borrows shared at α *)
       tyseq (apply (type_vplace_slice_uniq_share_absorb_instr _ _ _ va (PUniq α PHole) Kf0 u64t α β
-          (VariableLength vi)); [done|done|by eexists|solve_typing..|exact M_bsize_pos]).
+          (VariableLength vi)); [done|done|by eexists|solve_typing..]).
       (* the element j focused, &*a[j].0, unfocused *)
       tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (MS α β) vj);
           [done|done|done|left; by eexists|done|solve_typing]).
@@ -254,7 +248,7 @@ Section slice_uniq_share_ex.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ va ML (PUniq α PHole)
           (+[(&uniq{β} u64t)%T; u64t] : typel Ml)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_uniq_unfold_instr _ _ _ va (PUniq α PHole) Kf0 u64t β);
-          [done|done|by eexists|solve_typing|solve_typing|exact M_bsize_pos]).
+          [done|done|by eexists|solve_typing|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ va (PUniq α PHole) PHole (MU β) vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
@@ -267,7 +261,7 @@ Section slice_uniq_share_ex.
       cbn [pctx_plug].
       (* the other elements absorbed: the referents of their borrows shared at γ *)
       tyseq (apply (type_vplace_slice_uniq_share_absorb_instr _ _ _ va (PUniq α PHole) Kf0 u64t γ β
-          (VariableLength vi)); [done|done|by eexists|solve_typing..|exact M_bsize_pos]).
+          (VariableLength vi)); [done|done|by eexists|solve_typing..]).
       (* the element j focused, &*a[j].0, unfocused *)
       tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (MS γ β) vj);
           [done|done|done|left; by eexists|done|solve_typing]).

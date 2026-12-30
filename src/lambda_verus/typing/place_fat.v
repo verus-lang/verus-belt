@@ -1556,7 +1556,7 @@ Section place_fat.
       + destruct (lty_ofty_case lt0) as [[ty0 ->]|Hn];
           [by apply (type_share_vplace_uend_blk _ _ _ K _ ty0 β α κ); [done|..]|].
         apply (type_share_vplace_noshr_shrblk_fcpd _ _ _ K lt0 β α);
-          [done|done|by eapply pctx_uend_ptail|by rewrite /pctx_cfat Hu|done|done].
+          [done|done|by eapply pctx_uend_ptail|by rewrite /pctx_uvfat Hu|done|done].
       + by rewrite Hs in Hsz.
     - inversion Hl' as [ty0 Out Alvα| |b lt0 β Inclβ Hsh0|lt0 _ _ Hsz _ _]; subst.
       + apply (type_share_vplace_fat_instr _ _ _ K α ty); [done..|].
@@ -1565,7 +1565,7 @@ Section place_fat.
           [by apply (type_share_vplace_fat_blk _ _ _ K _ ty0 β α); [done|..]|].
         apply (type_share_vplace_noshr_shrblk_fcpd _ _ _ K lt0 β α);
           [done|done|by apply pctx_ltail_ptail|
-           by rewrite /pctx_cfat (pctx_ltail_uend K) // pctx_ltail_vfat|done|done].
+           by rewrite /pctx_uvfat (pctx_ltail_uend K) // pctx_ltail_vfat|done|done].
       + by rewrite Hs in Hsz.
   Qed.
 

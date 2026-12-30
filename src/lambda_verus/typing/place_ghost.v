@@ -19,18 +19,15 @@ Set Default Proof Using "Type".
 
 Implicit Type 𝔄 𝔅: syn_type.
 
-(** The largest value of [usize]. A slice of elements of a nonzero size has at most [max_usize]
-    elements ([max_usize_len]: its bytes are at a valid range), so a rule with a cost per element
-    of a slice pays it with the packages of [skips (c * max_usize)] for a static cost [c] per
-    element. [max_usize] is not computed by tactics ([PTR_SIZE] is sealed). *)
+(** The largest value of [usize]. A slice has at most [max_usize] elements
+    ([max_usize_slice_len]: its length is the metadata of a pointer, a [usize]), so a rule with a
+    cost per element of a slice pays it with the packages of [skips (c * max_usize)] for a static
+    cost [c] per element. [max_usize] is not computed by tactics ([PTR_SIZE] is sealed). *)
 Definition max_usize : nat := Z.to_nat (int_modulus usize - 1).
 Global Arguments max_usize : simpl never.
 
-Lemma max_usize_len l n sz : (0 < sz)%nat → ptr_valid_range l (n * sz) → (n ≤ max_usize)%nat.
-Proof.
-  rewrite /ptr_valid_range /max_usize. intros Hs [H0 H1].
-  have : (n ≤ n * sz)%nat by nia. lia.
-Qed.
+Lemma max_usize_slice_len {A} (ys: list A) : pm_valid (PMLen (length ys)) → (length ys ≤ max_usize)%nat.
+Proof. rewrite /pm_valid /int_in_range /max_usize /=. lia. Qed.
 
 Section ghost.
   Context `{!typeG Σ}.

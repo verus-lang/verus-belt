@@ -1013,7 +1013,7 @@ Section cpd_acc.
 
   (** The flag of the hole of [vroot_bacc_cpd_fat]: the whole referent of the innermost unique
       borrow is at a fat position; otherwise the hole of [vroot_bacc_gen]. *)
-  Definition pctx_cfat {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
+  Definition pctx_uvfat {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
     if pctx_uend K is Some _ then true else pctx_vfat K.
 
   (** The closer of [vroot_bacc_cpd_fat]: as [pctx_vbcloser_gen], with a new compound hole
@@ -1039,7 +1039,7 @@ Section cpd_acc.
       vroot_own (pctx_plug K lt') (pctx_vrfn K x ζm r') D' tid v ∗ G.
 
   (** The access to a compound hole that is not a whole part of a slice place ([pctx_hnsl]), at
-      a fat position or not ([pctx_cfat]), at its byte tree [tπh] (at the whole referent of a
+      a fat position or not ([pctx_uvfat]), at its byte tree [tπh] (at the whole referent of a
       unique borrow, the tree of its body; there the referent is aligned and its metadata is
       valid, [cpd_meta]), at the backend [bkh] of the hole ([[]] at the whole referent of a
       unique borrow), the pointer cells at their bytes. *)
@@ -1055,11 +1055,11 @@ Section cpd_acc.
       ⌜dh + pctx_dlev K ≤ D ∧ gh ≤ D ∧ pctx_in K x⌝ ∗
       ⌜pctx_uend K = None ∨
         thin_ptr_aligned (pctx_vloc K (lty_size lt) x) (syn_align 𝔅) ∧ pm_valid (prfn_pmeta r)⌝ ∗
-      hole_bk false (pctx_cfat K) bkh ∗
-      ltype_obownb bkh false false (pctx_cfat K) (pctx_hinv K false) lt (pctx_cmode K x) (lty_pat lt) r tπh dh gh tid
+      hole_bk false (pctx_uvfat K) bkh ∗
+      ltype_obownb bkh false false (pctx_uvfat K) (pctx_hinv K false) lt (pctx_cmode K x) (lty_pat lt) r tπh dh gh tid
         (pctx_vloc K (lty_size lt) x) ∗
       pctx_vbptrs K (lty_size lt) x bss ∗ pctx_uincl K lt ∗
-      pctx_vbccloser (pctx_cfat K) K lt r x ζm tπh bkh bss D tid v E G G'.
+      pctx_vbccloser (pctx_uvfat K) K lt r x ζm tπh bkh bss D tid v E G G'.
   Proof.
     iIntros (Hc Hh Hwf HE HG Hpm Hlsh) "#LFT #PROPH #UNIQ #Gk G [£a £1] Own".
     have Hdl: 1 ≤ pctx_dlev K by apply pctx_vroot_dlev.
@@ -1067,7 +1067,7 @@ Section cpd_acc.
     have ?: ↑Nllft ∪ ↑prophN ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|done]. }
     iMod (vroot_bacc_gen K lt with "LFT PROPH UNIQ Gk G £a Own")
       as (G' dh gh tπh bkh bss) "(% & G' & #G'G & -> & %Hdh & %Hagr & #Bk & H & P & #UI & Cl)"; [done..|solve_lshape|].
-    rewrite /pctx_vbccloser /pctx_cmode /pctx_cfat. iEval (rewrite /pctx_vbcloser_gen) in "Cl".
+    rewrite /pctx_vbccloser /pctx_cmode /pctx_uvfat. iEval (rewrite /pctx_vbcloser_gen) in "Cl".
     destruct (pctx_uend K) as [κ|] eqn:Hu; last first.
     { (* [Owned] mode: the hole of [vroot_bacc_gen]. *)
       iEval (rewrite (pctx_kind_owned K 0 x Hu) /hole_bown) in "H".
