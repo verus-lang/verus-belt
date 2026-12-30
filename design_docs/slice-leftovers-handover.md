@@ -164,3 +164,17 @@ The analogue of 3a for reborrows (item 4, last point). Clean `make -j16 vos && m
   `*r` written, `r` resolved, at `†γ` the column unblock in `Owned` mode, the borrows folded, `b`
   given up; RustHorn's specification on the slice in the box. Manifest `@check` of both rules;
   setup `!assumptions … set_ref_box_col_type`, the module in `!require-only`.
+
+### R2.2 The compound unblock of a shared column at the slice-typed hole in a box (done, example only)
+
+The item "the `Owned`-mode compound unblock of a shared column at a slice-typed hole (`Box<[T]>`)"
+needs no new rule below a unique borrow: `unblock_tctx_vplace_slice_comp` (`pctx_ulfts K ≠ []`,
+`pctx_hnsl K`) applies at `K = PUniq α (POwn 0 PHole)`. examples/slice_share_box_col.v (new):
+`get_set_inbox` (`fn get_set_inbox(b: &mut Box<[(u64, u64)]>, i: usize, j: usize) -> u64 { let y =
+{ let x = &b[i].0; *x }; b[j].0 = y; y }`): the share-absorb in `Owned` mode
+(`type_vplace_slice_share_absorb_instr` at `pctx_ltail`), at the end of the local lifetime the
+compound unblock (`scunblk_slice`), `b[j].0` written, `b` given up; RustHorn's specification. setup
+`!assumptions … get_set_inbox_type`, the module in `!require-only`. Clean `make -j16 vos && make
+-j16 vok`. Not checked (recorded): the same for a box that is not below a unique borrow
+(`pctx_ulfts K = []`, a `Box<[T]>` value), whose compound unblock goes through the owned-place
+rules.
