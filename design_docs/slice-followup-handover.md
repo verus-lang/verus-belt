@@ -86,46 +86,75 @@ Clean `make -j16 vos && make -j16 vok`.
   `Owned`-mode compound unblock at a slice-typed hole (`Box<[T]>`) and an example of a split of a
   slice with a shared column (stage-5 leftovers, unchanged).
 
-## Stage C: the column form of `&mut` elements (stage 8, item 1) (not started)
+## Stage C: the column form of `&mut` elements (stage 8, item 1) (begun)
 
-Normal unique-borrow nodes in columns (no plain nodes). Findings and plan (2026-12-29, from the
-code; nothing implemented yet):
-- **Column unfold** `SliceLty (pctx_plug Ke (OfTy (&uniq{κ'} ty))) → SliceLty (pctx_plug Ke
-  (UniqLty (OfTy ty) κ'))`, `Ke` struct fields (`pctx_fields`), first at the whole referent of a
-  unique borrow (`Uniq` mode, m1's `a: &mut [(&mut u64, u64)]`), then in `Owned` mode at the
-  pointee of a box. Per element as `vplace_conv_uniq_unfold_own` (place_puniq.v): the facts
-  `ty_vvalid`/`vptr_ok` of the referent from the leaf's ghost ownership (in `Uniq` mode the
-  elements are at `Owned 0`: no laters; in `Owned m` mode one batch `£m` for all elements,
-  `big_sepL_laterN`), the node's receipts `⧗(2 + m)` from one package per element (`⧗(2 + D)` with
-  `m ≤ D`: `c' = max_usize` packages of `vplace_conv_genmWIPX`, `pkg_split_list`,
-  `max_usize_len` with `0 < syn_bsize 𝔄`, true as the element holds a pointer), then
-  `uniq_ofty_unfold_bown` at the leaf below `Ke` (an `obown_plug_fields_upd` variant with
-  resources).
-- **Reservations:** the new refinement of every element's node needs its prophecy variable
-  `uniq_prvar y_j ξ_j` reserved (`prfn_rsv_uniq_leaf`), so `ζl'` is the list of all of them, with
-  the tokens of every element's body borrow at once: a list version of
-  `proph_idx_bor_gen_tok_acc` (util/proph_bor.v), by induction with
-  `fractional.frac_split_guard_in_half` (one half of the guard per element, recombined by the
-  closing). In `Uniq` mode the enclosing borrow is rebodied by `cpd_rebody_gen` (as in
-  `vplace_conv_slice_share_absorb_uniq`), whose `Close` takes the reservation list and its tokens
-  (`q:+[ζl']`).
-- **Column fold** (back to `OfTy (&uniq …)`): as `uniq_ofty_fold_bown` per element, the receipts
-  dropped; the value changes per element (E4: `∀ ms, length ms = length xs → post (zip_with …)`).
-- **Absorb of a real lender (E3 (a))**: after `&mut *a[i].0` (the focused copy's node normal, its
-  referent `UniqBlocked u64 κ`), each sibling's borrow is opened and its body rebodied at the
-  pinned pattern `PatUniq (PatUniqBlocked κ)` at its current value (`PlaceIn`), not reserved, in
-  `Uniq κ'` mode below the node; the laters of the openings cost credits per element: one package
-  per element (`skips max_usize`).
-- **Column unblock at `†κ`**: each sibling's borrow rebodied at `PatLeaf` (packages per element as
-  above); element `i`'s referent takes the lender's final value.
-- Examples m1 (`let x = &mut *a[i].0; a[j].1 += 1; *x += 1;`), m2 (shares through the elements'
-  `&mut`), k.
+### Done (clean `make -j16 vos && make -j16 vok`)
+
+- slice_uniq_col.v (new): the column unfold and fold of the unique borrows at a position `Ke`
+  (struct fields, `pctx_fields Ke`) of every element, at the whole referent of a unique borrow
+  (`is_Some (pctx_uend K)`), with normal unique-borrow nodes (receipts `⧗2` each).
+  - `tok_open E C P Z` (internal): an access to a token `C` under any timeless guard of `P`;
+    `tok_open_list`: the tokens of a list of accesses at once (the guard split in halves, one per
+    access, `frac_split_guard_in_half`); the list version of `proph_idx_bor_gen_tok_acc` of the
+    plan.
+  - `uniq_ofty_unfold_open` / `elem_uniq_unfold_open` / `slice_uniq_unfold_open`: each element's
+    leaf `OfTy (&uniq{κ'} ty)` at `Owned 0` gives the token of its prophecy variable
+    (`elem_uprvar Ke x`) and, when it is given back, the node (`uniq_ofty_unfold_bown`) with the
+    receipts `⧗2` of one package.
+  - `vplace_conv_slice_uniq_unfold` (`vplace_conv_genmWIPX` with `c' = max_usize` packages,
+    `max_usize_len` with `0 < syn_bsize 𝔄`, `pkg_split_list`): the enclosing borrow rebodied by
+    `cpd_rebody_gen` and reserved on `ζl' = elem_uprvar Ke <$> ys` (`prfn_rsv_slice_uniq_unfold`),
+    whose tokens go out to the framework (the borrows further out) and come back to the closer of
+    `cpd_rebody_gen`, whose view shift gives them back to the elements' bodies.
+  - **New rule** (new item) `type_vplace_slice_uniq_unfold_instr`: instruction `skips max_usize
+    (Seq Skip Skip)`, premises `pctx_fields Ke`, `pat_blk_lfts (lty_pat (pctx_plug Ke (OfTy
+    (&uniq{κ'} ty)))) = []`, `is_Some (pctx_uend K)`, `κ'` and `pctx_lft K` alive, `0 < syn_bsize
+    𝔄`; value unchanged.
+  - The fold: `uniq_ofty_fold_bown_same` (the leaf at the tree of the node), `elem_uniq_fold`,
+    `slice_uniq_fold`, `vplace_conv_slice_uniq_fold` (`vplace_conv` with the value relation
+    `Forall2 (fold_rel Ke)`, the reservation kept; no per-element cost: the receipts of the nodes
+    are dropped); **new rule** (new item) `type_vplace_slice_uniq_fold_instr` (`Seq Skip Skip`,
+    spec `∀ ys', Forall2 (fold_rel Ke) (pctx_get K x.1) ys' → post -[(pctx_set K x.1 ys', x.2)]`);
+    **new printed definition** `fold_rel` (the depths and the index of the value of the borrow at
+    `Ke` changed, E4).
+- examples/slice_uniq_column.v (new): `incr_col` (`*a[i].0 += 1; *a[i].0` for `a: &mut [(&mut
+  u64, u64)]` in the column form: the column `.0` unfolded at once, the element `i` focused, its
+  referent written through the node, unfocused, the column folded back, `a` given up; RustHorn's
+  specification as for `incr_ref`).
+
+### Not done; findings and plan for the rest of stage C
+
+- **The absorb of a real lender (m1: `let x = &mut *a[i].0; a[j].1 += 1; *x += 1;`).** After the
+  reborrow, element `i` is `(UniqLty (UniqBlocked u64 κ) β, OfTy u64)` with an entry in `ζm`; the
+  uniform column needs the siblings at the same place type, whose refinement at a path without an
+  entry is `PlaceIn` (D3 (a), `blk_rfn`). In `Uniq` mode a `UniqBlocked` leaf is
+  `uniq_blocked_uniq` (ltype.v), which is `False` at `PlaceIn`: so the absorb needs the `Uniq`-mode
+  phantom, an interpretation change of `uniq_blocked_uniq` at `PlaceIn` (internal; the
+  interpretation is printed only as `@decl`). Two options, both internal:
+  (i) the plan's: `cpd_own κ ξi ty (PatUniqBlocked α) (leaf_cnode ty) (inl lr)` for both cases (the
+  sibling's body rebodied at the pinned pattern at its current value, not reserved; one opening per
+  sibling, paid by packages);
+  (ii) `⧖(S d `max` g) ∗ ofty_uniq κ ξi ty (PlaceIn x) d g tid l` (the unchanged body; no opening
+  at the absorb or the unblock, no per-element cost).
+  Sites that dismiss `PlaceIn` today and need the case (found): `uniq_blocked_uniq_unblock`
+  (ltype.v), `leaf_uniq_mobs` (bown_obs.v), `giveup_vplace_uniq_ctask` (place_res_rslv.v),
+  `tctx_drop_vplace_uniq` (place_resolve.v), `share_view_uniq_leaf_gen` (place_res_view.v),
+  `unblock_tctx_vplace_uniq` (place_puniq.v; its spec `vplace_blk_fin` is the current value at
+  `PlaceIn`, so the case is provable). With (i), `cpd_own_mobs` and `cpd_leaf_preresolve` (whose
+  side condition holds at `PlaceIn`) cover three of them uniformly, and the view site can take the
+  `ShrBlocked` branch's form; (ii) needs the `OfTy` arguments at each site. Then: the absorb rule
+  below `PUniq β` (a position `pctx_app Kf (PUniq β PHole)`, not a `pctx_cpos`), the column unblock
+  (element `i` as `unblock_tctx_vplace_uniq` at the element, the siblings back to `PatLeaf`), m1,
+  m2, k.
+- The `Owned`-mode column unfold (`Box<[(&mut T, U)]>`; one credit batch for the facts outside
+  the laters, `big_sepL_laterN`) is not done.
 
 ## Next
 
-Stage C, then the other items of the follow-up list (stage 9 column forms u1, r6,
-`slty_excl`, `lty_excl` of `SumAnyLty`; the stage-4/5/6/7/2 leftovers), with bounded skips wherever
-a per-element cost was the blocker.
+Stage C, the rest (above: the `Uniq`-mode phantom of `uniq_blocked_uniq`, the absorb below
+`PUniq`, the column unblock, m1, m2, k; the `Owned`-mode column unfold), then the other items of
+the follow-up list (stage 9 column forms u1, r6, `slty_excl`, `lty_excl` of `SumAnyLty`; the
+stage-4/5/6/7/2 leftovers), with bounded skips wherever a per-element cost was the blocker.
 
 ## Printed changes against `origin/main` (85e71c28) so far
 
@@ -135,5 +164,8 @@ a per-element cost was the blocker.
 | `type_vplace_slice_share_absorb_gen_instr`, `type_vplace_slice_share_absorb_sumany_gen_instr` | new rules (no `Copy`, `skips max_usize`, premise `0 < syn_bsize 𝔄`) | new items |
 | `max_usize` | new printed definition | new item |
 | `share_box_type` (examples/slice_share.v) | new example | new item |
+| `type_vplace_slice_uniq_unfold_instr`, `type_vplace_slice_uniq_fold_instr` | new rules (the column unfold with `skips max_usize`, premise `0 < syn_bsize 𝔄`; the column fold with `fold_rel`) | new items |
+| `fold_rel` | new printed definition | new item |
+| `incr_col_type` (examples/slice_uniq_column.v) | new example | new item |
 
 No existing printed statement changed otherwise (the `Copy` share-absorb rules keep their text).
