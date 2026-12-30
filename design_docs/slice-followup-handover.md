@@ -301,13 +301,68 @@ Clean `make -j16 vos && make -j16 vok`.
 - Prophecy-dependent referents (`syn_pindep 𝔇 = false`, e.g. `&mut [(&mut &mut T, U)]`): the
   phantom at a default variable (D3 (b) form) is not done; such programs use the focus form.
 
-## Next
+## Stage 9 column forms: analysis (2026-12-30, not implemented)
 
-Stage C, the rest (above: prophecy-dependent referents, only if cheap), then
-the other items of the follow-up
-list (stage 9 column forms u1, r6, `slty_excl`, `lty_excl` of `SumAnyLty`; the stage-4/5/6/7/2
-leftovers; the zero-sized-element gap), with bounded skips wherever a per-element cost is the
-blocker; then the closing.
+Looked at before the closing; each item is larger than one round, so the branch was closed on the
+state of stage C. What the implementation needs:
+- **Exact-mask column unfold** (`SliceLty (pctx_plug Ke (OfTy (union_ty UL tyl)))` to `SliceLty
+  (pctx_plug Ke (UnionLty UL tyl (uleaves tyl vm)))`, obligation `Forall (λ y, upat_p (pctx_get Ke
+  y).2 = vm) xs`): an element conversion as `elem_convU` (slice_box_place.v), with a condition on
+  the value of each element (for `lty_vin`, `rfn_conv` via `lty_rfn_union_uofty`, and the
+  conversion). The conversion of each element is `union_uofty_unfold_b`, which allocates the
+  counting storage of the node: it needs `↑bkN ⊆ E` and `bk_wf bk`. Neither is given to the
+  callbacks today: the `Owned` case of `vhole_convh` and the callback of
+  `uniq_hole_conv_slice_rfn` quantify over every mask. Plan: give the callback of
+  `uniq_hole_conv_slice_rfn` the premise `lazyE ⊆ E` (three callers: place_proj_cases.v twice,
+  slice_box_place.v; the `Uniq` case is at `bk = []`), and a variant of `vhole_convh` /
+  `vplace_conv_gen_hole_rfnh` whose `Owned` callback gets `lazyE ⊆ E` and `bk_wf bk` (both
+  available in `vplace_conv_gen`: `HE`, `#Wf`). About 250 lines, no example gains by itself.
+- **Column fold:** `union_uofty_fold_b` gives the leaf at a new tree `λ _, bt_leaf fbs` (the tree of
+  a union node is not a leaf, `union_tpin`), but the element-conversion framework keeps the tree.
+  Needs a tree-changing element conversion (same bytes and no marks per element, the slice tree
+  rebuilt from the new element trees, `hole_keep_bytes`), in both the `Uniq` case (new contents in
+  `cpd_rebody`) and the `Owned` case.
+- **Field-focused unfold:** changes every element's value (`union_keep_only f`); needs a
+  value-changing column conversion (as `vplace_conv_genmF`, with a relation), and `syn_nocell` of
+  the invalidated fields as `vplace_conv_union_drop`.
+- **u1 (absorb through a union field):** `pctx_cpos` has no `PUnionF` step; the phantom
+  `UniqBlocked` leaf in field `x` of each sibling needs the exclusive exchange of the sibling's
+  storage (its counter and tokens of the bytes of `x` for the points-to, `bkslots`): new lemmas in
+  the union-counting layer, then the absorb conversion at such positions.
+- **r6** is a rejection example (`&a[j].0.y` while `a[i].0.x` is borrowed): no rule; a comment in
+  the u1 example once u1 exists.
+- **`slty_excl`:** `lty_excl (AsSliceLty n ty (SliceLty lt))` is `[]` today (the `SliceLty` case);
+  M§4.4 makes it the exclusive bytes of the `n` elements. A change of the printed `lty_excl`
+  (design-approved, M§4.4); it matters only for the slice place of an array below a union field
+  with blocked elements. `lty_excl (SumAnyLty _ _)`: only if enum fields inside union fields of
+  elements are needed (stage 0, point 17).
+
+## Next (follow-up, after the merge of this branch)
+
+1. Stage 9 column forms as analyzed above (unfold, fold, field-focused unfold, u1, r6,
+   `slty_excl`, `lty_excl` of `SumAnyLty`).
+2. Stage C rests: prophecy-dependent referents (`syn_pindep 𝔇 = false`, the D3 (b) phantom at a
+   default variable); the `Owned`-mode unblock of a shared column (`Box<[(&mut T, U)]>`).
+3. The zero-sized-element gap (keep `pm_valid` at the inner pointer steps of `pctx_bptrs` and pass
+   it to the conversions, so that the per-element rules lose `0 < syn_bsize 𝔄`).
+4. The stage-4/5/6/7/2 leftovers of `design_docs/slice-unfold-handover.md` ("Follow-up", items
+   3–7), with bounded skips wherever a per-element cost is the blocker.
+
+## Closing (2026-12-30)
+
+`make clean`, then `make -j16 vos`, `make -j16 vok` and `make -j16`: no errors, no "Solve
+Obligations tactic returned error"; no `Admitted`/`admit` in the sources. `make interface-axioms`:
+`functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (362
+checked theorems). `tools/interface/closure_check.py`: 0 missing. setup.txt: the modules
+`examples.slice_uniq_column_own` and `examples.slice_uniq_share_col` added to `!require-only`
+(their `!assumptions` lines were not found before).
+
+Item-by-item diff of `design_docs/interface.md` against `origin/main` (85e71c28): 13 new items, 1
+removed (`ltype_obowncb`), 6 changed: `ltype_obownb` (approved, below), `pctx_cfat` (no source
+change: two definitions have this name, and the report now shows the one of slice_unblock_own.v,
+which its manifest description names; it showed the one of place_read.v), `memcpy`,
+`borrow_uniq`, `assume`, `array_repeat` (source line numbers only: `subst_skips` and
+`is_closed_skips` in lang.v). Nothing needs approval.
 
 ## Printed changes against `origin/main` (85e71c28) so far
 
@@ -332,5 +387,9 @@ blocker; then the closing.
 | `incr_box_col_type` (examples/slice_uniq_column_own.v) | new example | new item |
 | `unblock_tctx_vplace_slice_ushr` | new rule (the column unblock of `UniqLty (ShrBlocked (OfTy ty) α) β` columns) | new item |
 | `sum_into_col_type` (examples/slice_uniq_share_col.v) | new example | new item |
+
+| `ltype_obowncb` | removed (the declaration of the dormant flag) | approved (same decision) |
+| `pctx_cfat` | the report shows the definition of slice_unblock_own.v (named by its manifest description) instead of the same-named one of place_read.v; no source change | report correction |
+| `memcpy`, `borrow_uniq`, `assume`, `array_repeat` | source line numbers only | no change |
 
 No existing printed statement changed otherwise (the `Copy` share-absorb rules keep their text).
