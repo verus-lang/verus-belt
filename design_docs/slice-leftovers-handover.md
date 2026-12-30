@@ -40,17 +40,51 @@ the slice, a `usize`:
   bullets.
 - Clean `make -j16 vos && make -k -j16 vok`.
 
+## 3a. Shared columns through `UniqLty` in `Owned` mode (`Box<[(&mut T, U)]>`) (done)
+
+slice_uniq_share.v:
+- `uniq_node_share` generalized to a backend `bk` and a mode `m` (`£(m + (1 + d))`: the laters
+  of the body stripped first); `slice_uniq_share_bconv` to a mode `m` (credits `£(m + (1 + d))`
+  per element); the `Uniq` callers at `0`.
+- `vplace_conv_slice_uniq_share_absorb_own` (`vplace_conv_genmWIPX` at `pctx_ltail K`, bk `[]`,
+  one package per element for `£(m + (1 + dh))`, the byte tree kept: `hole_cond_same`),
+  `ghost_vplace_slice_uniq_share_absorb_own`; **new rule** (new item)
+  `type_vplace_slice_uniq_share_absorb_own_instr` (premises as the `Uniq` rule with `pctx_hnsl K`
+  and `pctx_ltail K = true` for `is_Some (pctx_uend K)`; instruction `skips max_usize (Seq Skip
+  Skip)`).
+- **Choice (recorded):** the column unblock in `Owned m` mode strips the `m` laters of the bodies
+  of all the elements' borrows at once: `lgopen m E P Z := ∃ A, ▷^m A ∗ (A -∗ gopen E P Z)`
+  (internal; `lgopen_mono`, `lgopen_intro`, `lgopen_sep`, `lgopen_run` with `£m` and `£1`), so the
+  rule stays an `unblock_tctx` rule (no `Skip`s): the credits `£(pctx_vacc_cred K D) ∗ £(mh + 1)`
+  come from the one receipt of the shared column's batch.
+- `uniq_node_shr_unblock_open`, `elem_uniq_shr_unblock_open`, `elems_uniq_shr_unblock_open`,
+  `slice_uniq_shr_unblock_bown` generalized to `bk m` with `lgopen`, at the same byte tree (the
+  node keeps the tree of its pointer); `obown_plug_fields_lgopen` (an opening at a struct-field
+  position, same tree and depths); the `Uniq` rule `unblock_tctx_vplace_slice_ushr` uses them at
+  `[] 0` (`£0`).
+- **New rule** (new item) `unblock_tctx_vplace_slice_ushr_own`: after `α`, `SliceLty (pctx_plug Kf
+  (UniqLty (ShrBlocked (OfTy ty) α) β))` to `SliceLty (pctx_plug Kf (UniqLty (OfTy ty) β))` at
+  `pctx_box_tail K = true`; premises `pctx_fields Kf`, `pctx_hnsl K`, `pctx_lft K` and `β` alive,
+  `Sized 𝔄` (Rust requires it for slice elements); spec `x' = x` (the access `vroot_xbacc_gen`,
+  closed with `ob = None` at the same tree).
+- examples/slice_uniq_share_col_own.v (new): `sum_box_col` (`'γ: { let x = &*b[i].0; let y =
+  &*b[j].0; s = *x + *y; } b[k].1 = s; s` for `b: &mut Box<[(&mut u64, u64)]>`; RustHorn's
+  specification on the slice in the box). Manifest `@check` of both rules; setup `!assumptions …
+  sum_box_col_type`, the module in `!require-only`.
+
 ## Printed changes against `origin/main` (0a654e83) so far
 
 | items | change | class |
 |---|---|---|
 | `type_vplace_slice_share_absorb_gen_instr`, `type_vplace_slice_share_absorb_sumany_gen_instr`, `type_vplace_slice_uniq_unfold_instr`, `type_vplace_slice_uniq_unfold_own_instr`, `type_vplace_slice_uniq_absorb_instr`, `type_vplace_slice_uniq_share_absorb_instr` | premise `0 < syn_bsize 𝔄` removed | pure weakening |
 | `max_usize` | comment only (the bound from the metadata) | no change of meaning |
+| `type_vplace_slice_uniq_share_absorb_own_instr`, `unblock_tctx_vplace_slice_ushr_own` | new rules (the shared column through `UniqLty` in `Owned` mode) | new items |
+| `sum_box_col_type` (examples/slice_uniq_share_col_own.v) | new example | new item |
 
 ## Next
 
-3. Stage-C rests: the `Owned`-mode share-absorb and unblock of a shared column through `UniqLty`
-   (`Box<[(&mut T, U)]>`, in progress, see below); prophecy-dependent `&mut` referents.
+3. Stage-C rest: prophecy-dependent `&mut` referents (`syn_pindep 𝔇 = false`, the D3 (b)
+   phantom at a default variable); such programs use the focus form.
 4. The stage-4/5/6/7/2 leftovers of `design_docs/slice-unfold-handover.md` ("Follow-up", items
    3–7).
 5. Stage 9 column forms (`design_docs/slice-followup-handover.md`, "Stage 9 column forms:
