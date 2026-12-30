@@ -248,25 +248,40 @@ Clean `make -j16 vos && make -j16 vok`.
   (`lty_sleaf_shrblk_ofty`), unfocus, both read, `a` given up while the column is shared
   (`tctx_drop_vplace_uniq`); RustHorn's specification).
 
+### Done (round 5, clean `make -j16 vos && make -j16 vok`): the `Owned`-mode column unfold
+
+- **Choice (recorded):** two packages per element, `skips (max_usize * 2)` (written `max_usize *
+  2`, so that `cbn` does not unfold the product): in `Owned m` mode the token of each element's
+  variable is under the `▷^m` of the ghost ownership of its leaf, so each element needs `£m` (one
+  package, `pkg_credits`) besides the receipts `⧗(2 + m)` of its node (the other package). The
+  tokens still go out to the framework (the borrows further out reserve them).
+- slice_uniq_col.v: `uniq_ofty_unfold_open`, `elem_uniq_unfold_open`, `slice_uniq_unfold_open`,
+  `slice_uniq_close`, `elem_uniq_fold`, `slice_uniq_fold` generalized to a backend `bk` and a mode
+  `m` (the `Uniq`-mode callers at `[] 0`, with `£0` from `lc_zero`); `prfn_bmask_pctx_fields`,
+  `imap_Forall2_eq`, `prfn_bmask_elem_uniq`, `prfn_bmask_slice_uniq` (the masks of the leaves and
+  nodes are empty, for `hole_cond_same_bytes`); `vplace_conv_slice_uniq_unfold_own`
+  (`vplace_conv_genmWIPX` at `pctx_ltail K`, `c' = max_usize * 2`), `vplace_conv_slice_uniq_fold_own`.
+  **New rules** (new items) `type_vplace_slice_uniq_unfold_own_instr` (premises as the `Uniq` rule
+  with `pctx_hnsl K`, `pctx_ltail K = true` for `is_Some (pctx_uend K)`; instruction `skips
+  (max_usize * 2) (Seq Skip Skip)`) and `type_vplace_slice_uniq_fold_own_instr` (`Seq Skip Skip`,
+  the spec of the `Uniq` fold).
+- examples/slice_uniq_column_own.v (new): `incr_box_col` (`*b[i].0 += 1; *b[i].0` for `b: &mut
+  Box<[(&mut u64, u64)]>`; RustHorn's specification on the slice in the box). Manifest `@check` of
+  both rules; setup `!assumptions … incr_box_col_type`.
+
 ### Not done (stage C), plan
 
 - The unblock of a column `UniqLty (ShrBlocked (OfTy ty) α) β` at a local `α` (m2 with the shares
   ending before `a` is used again): not needed by `share_two_col` (it gives `a` up); plan: as
   `unblock_tctx_vplace_slice_ucol` with `gopen` per element, the body `shr_blocked_uniq` back to
   `ofty_uniq` at the same value (the inheritance of the share), no new value.
-- The `Owned`-mode column unfold (`Box<[(&mut T, U)]>`): not started. Plan: as
-  `vplace_conv_slice_uniq_unfold`, but with no enclosing borrow to rebody: each element's leaf
-  `OfTy (&uniq{κ'} ty)` at `Owned 0` becomes its node by `uniq_ofty_unfold_bown` directly (the
-  token of the element's variable stays with the node, no reservation), the receipts `⧗2` of
-  each node from one of the `max_usize` packages; the fold as `vplace_conv_slice_uniq_fold`
-  (`Owned` case of `hole_bown`).
 - Prophecy-dependent referents (`syn_pindep 𝔇 = false`, e.g. `&mut [(&mut &mut T, U)]`): the
   phantom at a default variable (D3 (b) form) is not done; such programs use the focus form.
 
 ## Next
 
-Stage C, the rest (above: the `Owned`-mode column unfold; the unblock of a shared column through
-`UniqLty`; prophecy-dependent referents), then
+Stage C, the rest (above: the unblock of a shared column through `UniqLty`; prophecy-dependent
+referents), then
 the other items of the follow-up
 list (stage 9 column forms u1, r6, `slty_excl`, `lty_excl` of `SumAnyLty`; the stage-4/5/6/7/2
 leftovers; the zero-sized-element gap), with bounded skips wherever a per-element cost is the
@@ -291,5 +306,7 @@ blocker; then the closing.
 | `incr_both_col_type`, `reset_whole_col_type` (examples/slice_uniq_column.v) | new examples (m1, k) | new items |
 | `type_vplace_slice_uniq_share_absorb_instr` | new rule (the share-absorb through the unique borrows of a column, `skips max_usize`) | new item |
 | `share_two_col_type` (examples/slice_uniq_share_col.v) | new example (m2) | new item |
+| `type_vplace_slice_uniq_unfold_own_instr`, `type_vplace_slice_uniq_fold_own_instr` | new rules (the column unfold and fold in `Owned` mode, `skips (max_usize * 2)`) | new items |
+| `incr_box_col_type` (examples/slice_uniq_column_own.v) | new example | new item |
 
 No existing printed statement changed otherwise (the `Copy` share-absorb rules keep their text).
