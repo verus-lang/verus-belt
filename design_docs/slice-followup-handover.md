@@ -86,7 +86,7 @@ Clean `make -j16 vos && make -j16 vok`.
   `Owned`-mode compound unblock at a slice-typed hole (`Box<[T]>`) and an example of a split of a
   slice with a shared column (stage-5 leftovers, unchanged).
 
-## Stage C: the column form of `&mut` elements (stage 8, item 1) (begun; the unblock done)
+## Stage C: the column form of `&mut` elements (stage 8, item 1) (m1, m2, k done)
 
 ### Done (round 1, clean `make -j16 vos && make -j16 vok`)
 
@@ -208,25 +208,65 @@ Clean `make -j16 vos && make -j16 vok`.
   `v`, the final value of `a[i].0` unchanged; the final value of `a` that of the result). Manifest
   `@check unblock_tctx_vplace_slice_ucol`, `@print elem_set_ucur`; setup `!assumptions …
   set_ref_col_type`.
-- With the unblock, m1 in its full form (`let x = &mut *a[i].0; a[j].1 += 1; *x += 1;` with `x`
-  ending) and k (`…; let s = &mut a[i].0; **s += 1;`: after the unblock the column is folded and
-  `a[i].0` focused and borrowed whole by the existing rules) need no further rule; only
-  `set_ref_col` is written out.
+
+### Done (round 4)
+
+- examples/slice_uniq_column.v: `incr_both_col` (m1 in full: `'γ: { let x = &mut *a[i].0; a[k].1
+  += 1; *x += 1; } a`: column unfold of `.0`, focus `i`, reborrow at a local `γ`, absorb, `_blk`
+  focus of `k`, write of `a[k].1`, unfocus, `*x` incremented, `x` resolved, at `†γ` the column
+  unblock, the borrows `.0` and the elements folded, `a` returned) and `reset_whole_col` (k: `'γ:
+  { let r = &mut *a[i].0; *r = v; } 'δ: { let s = &mut a[i].0; **s += 1; } a`: after the column
+  unblock and the fold of `.0`, the elements are folded and unfolded again (the place type of the
+  element is then syntactically `M0`), `a[i].0` focused and borrowed whole at `δ`, the D3 (b)
+  absorb (`type_vplace_slice_absorb_dep_instr`), `*s` unfolded, `**s` written, `*s` folded, `s`
+  resolved, at `†δ` the column unblock (`unblock_tctx_vplace_slice_col`); a copy of `i` for the
+  second focus, `copy_val_tctx_incl`); RustHorn's specifications. No new rule (as expected).
+  Notes for writing such examples: a transformer that mentions a local lifetime needs `simpl;
+  reflexivity` instead of the `reflexivity` of `tylet`/`tyseq` (the evar was created before the
+  lifetime); the focus rules consume the index value.
+- slice_uniq_share.v (new): m2, the share-absorb through `UniqLty`.
+  - `uniq_node_share`: the node `UniqLty (OfTy ty) β` in `Owned 0` mode at a current value, to
+    `UniqLty (ShrBlocked (OfTy ty) α) β`: the body of the borrow shared at `α`
+    (`uniq_body_lift_share`, the existing lemma of the nested share at the whole referent), the
+    shared view dropped; it takes `⧖(d max g)` and `£(1 + d)`.
+  - `slice_uniq_share_bconv`, `lty_rfn_ushare` (the refinement does not change:
+    `lty_rfn_share_absorb` at `pctx_app Kf (PUniq β PHole)`), `lty_num_receipts_ushare`,
+    `vplace_conv_slice_uniq_share_absorb` (`vplace_conv_genmWIPX` with `c' = max_usize` packages,
+    one package per element for `£(1 + dh)`, `⧖(dh max gh)` from `⧖D`; `κx := α`, `Pp := α ⊑ β ∗
+    α ⊑ ty_lft ty`), `ghost_vplace_slice_uniq_share_absorb`.
+  - **New rule** (new item) `type_vplace_slice_uniq_share_absorb_instr`: `SliceAtLty (pctx_plug Kf
+    (UniqLty (OfTy ty) β)) px (pctx_plug Kf (UniqLty (ShrBlocked (OfTy ty) α) β))` to `SliceLty
+    (pctx_plug Kf (UniqLty (ShrBlocked (OfTy ty) α) β))`, instruction `skips max_usize (Seq Skip
+    Skip)`, spec `λ post '-[a], post -[a]`; premises `pctx_fields Kf`, `lty_colok false lt = true`,
+    `is_Some (pctx_uend K)`, `elctx_sat E L (ty_outlives_E ty α)`, `pctx_lft K` and `α` alive,
+    `lctx_lft_incl E L α β`, `0 < syn_bsize 𝔄`, `Sized 𝔄` (Rust requires it for slice elements).
+    No `syn_pindep` premise: a share does not reserve a variable.
+- examples/slice_uniq_share_col.v (new): `share_two_col` (m2: `let x = &*a[i].0; let y =
+  &*a[j].0; *x + *y` for `a: &mut [(&mut u64, u64)]`: column unfold of `.0`, focus `i`, the share
+  of `*a[i].0` by the generic rule (`type_share_place_instr`, `lty_sleaf_ofty`), the share-absorb
+  through the borrows, `_blk` focus of `j`, the share of the shared-blocked `*a[j].0`
+  (`lty_sleaf_shrblk_ofty`), unfocus, both read, `a` given up while the column is shared
+  (`tctx_drop_vplace_uniq`); RustHorn's specification).
 
 ### Not done (stage C), plan
 
-- m2 (`let x = &*a[i].0; let y = &*a[j].0;`): a share-absorb through `UniqLty` (d8 §4.2: each
-  sibling's referent a shared-blocked whole referent, `shr_blocked_uniq` at `PlaceIn`, made by
-  opening its borrow, in parallel). Not started: a new phantom kind (`PatShrBlocked` inside the
-  siblings' borrows) with its share view; the per-element cost (the opening of each borrow, the
-  share of each referent) can be paid by `skips max_usize` packages in an instruction rule.
-- The `Owned`-mode column unfold (`Box<[(&mut T, U)]>`): not started.
+- The unblock of a column `UniqLty (ShrBlocked (OfTy ty) α) β` at a local `α` (m2 with the shares
+  ending before `a` is used again): not needed by `share_two_col` (it gives `a` up); plan: as
+  `unblock_tctx_vplace_slice_ucol` with `gopen` per element, the body `shr_blocked_uniq` back to
+  `ofty_uniq` at the same value (the inheritance of the share), no new value.
+- The `Owned`-mode column unfold (`Box<[(&mut T, U)]>`): not started. Plan: as
+  `vplace_conv_slice_uniq_unfold`, but with no enclosing borrow to rebody: each element's leaf
+  `OfTy (&uniq{κ'} ty)` at `Owned 0` becomes its node by `uniq_ofty_unfold_bown` directly (the
+  token of the element's variable stays with the node, no reservation), the receipts `⧗2` of
+  each node from one of the `max_usize` packages; the fold as `vplace_conv_slice_uniq_fold`
+  (`Owned` case of `hole_bown`).
 - Prophecy-dependent referents (`syn_pindep 𝔇 = false`, e.g. `&mut [(&mut &mut T, U)]`): the
   phantom at a default variable (D3 (b) form) is not done; such programs use the focus form.
 
 ## Next
 
-Stage C, the rest (above: m2; the `Owned`-mode column unfold; prophecy-dependent referents), then
+Stage C, the rest (above: the `Owned`-mode column unfold; the unblock of a shared column through
+`UniqLty`; prophecy-dependent referents), then
 the other items of the follow-up
 list (stage 9 column forms u1, r6, `slty_excl`, `lty_excl` of `SumAnyLty`; the stage-4/5/6/7/2
 leftovers; the zero-sized-element gap), with bounded skips wherever a per-element cost is the
@@ -248,5 +288,8 @@ blocker; then the closing.
 | `unblock_tctx_vplace_slice_ucol` | new rule (the column unblock of `UniqLty (UniqBlocked ty α) β` columns) | new item |
 | `elem_set_ucur` | new printed definition | new item |
 | `set_ref_col_type` (examples/slice_uniq_column.v) | new example | new item |
+| `incr_both_col_type`, `reset_whole_col_type` (examples/slice_uniq_column.v) | new examples (m1, k) | new items |
+| `type_vplace_slice_uniq_share_absorb_instr` | new rule (the share-absorb through the unique borrows of a column, `skips max_usize`) | new item |
+| `share_two_col_type` (examples/slice_uniq_share_col.v) | new example (m2) | new item |
 
 No existing printed statement changed otherwise (the `Copy` share-absorb rules keep their text).
