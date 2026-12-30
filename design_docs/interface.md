@@ -777,7 +777,7 @@ Fixpoint skips (k : nat) (e : expr) : expr :=
   match k with O => e | S k => Seq Skip (skips k e) end.
 ```
 
-**`max_usize`** — the largest `usize`: a slice of elements of a nonzero size has at most `max_usize` elements, so a rule with a cost per element of a slice pays it with `skips (c * max_usize)` *(typing/place_ghost.v:26)*
+**`max_usize`** — the largest `usize`: a slice has at most `max_usize` elements (its length is the metadata of a pointer, a `usize`), so a rule with a cost per element of a slice pays it with `skips (c * max_usize)` *(typing/place_ghost.v:26)*
 ```coq
 Definition max_usize : nat := Z.to_nat (int_modulus usize - 1).
 ```
@@ -10136,7 +10136,7 @@ Fixpoint pctx_hinv {𝔅 𝔄} (K: pctx 𝔅 𝔄) (iv: bool) : bool :=
   end.
 ```
 
-**`pctx_uniq_bor_ok`** — the leaves `type_borrow_place_instr` borrows: sized, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (`pctx_ltail`) *(typing/place_puniq.v:2023)*
+**`pctx_uniq_bor_ok`** — the leaves `type_borrow_place_instr` borrows: sized, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (`pctx_ltail`) *(typing/place_puniq.v:2069)*
 ```coq
 Definition pctx_uniq_bor_ok {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   (syn_sized 𝔅 || (if pctx_uend K is Some _ then true else false) ||
@@ -10393,7 +10393,7 @@ Lemma type_share_place_comp_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!Pct
       post -[(pctx_vloc K (lty_size lt) x.1, y); x] mask π).
 ```
 
-**`type_borrow_place_instr`** — create `&uniq` to a place (blocks it): a sized leaf, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&mut *b`, and the tails below it; `pctx_uniq_bor_ok`); program `&ᵘ (pctx_vptr K p)` *(typing/place_puniq.v:2123)*
+**`type_borrow_place_instr`** — create `&uniq` to a place (blocks it): a sized leaf, an unsized whole referent of a unique borrow, or a leaf with a length on a tail path below the last pointer step (the whole pointee of a box, root or nested, `&mut *b`, and the tails below it; `pctx_uniq_bor_ok`); program `&ᵘ (pctx_vptr K p)` *(typing/place_puniq.v:2169)*
 ```coq
 Lemma type_borrow_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
     α (ty: type 𝔅) :
@@ -10579,7 +10579,7 @@ Lemma pctx_movable_equiv {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) (ty: typ
 
 A two-phase borrow ([design_docs/two-phase-p-design.md]) is a reservation, the pointer to the place as a raw pointer (the place is unchanged, in any state), and an activation, the mutable borrow of `type_borrow_place_instr` at the reserved pointer, whose specification requires the pointer to be the pointer to the place at activation.
 
-**`type_reserve_place_instr`** — the reservation: the pointer to the hole of `K` (at the positions of `type_borrow_place_instr`, with the same program) as a raw pointer of the metadata kind of the hole, at the address and the metadata of the hole; the place is unchanged, whatever its state at the hole (not a slice node) *(typing/place_raw.v:76)*
+**`type_reserve_place_instr`** — the reservation: the pointer to the hole of `K` (at the positions of `type_borrow_place_instr`, with the same program) as a raw pointer of the metadata kind of the hole, at the address and the metadata of the hole; the place is unchanged, whatever its state at the hole (not a slice node) *(typing/place_raw.v:52)*
 ```coq
 Lemma type_reserve_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
     (lt: lty 𝔅) :
@@ -10594,7 +10594,7 @@ Lemma type_reserve_place_instr {𝔅 𝔄} E L I p (K: pctx 𝔅 𝔄) `{!PctxNo
       post -[(pctx_vloc K (syn_bsize 𝔅) x.1, syn_pmeta (pctx_get K x.1)); x] mask π).
 ```
 
-**`type_activate_place_instr`** — the activation: `type_borrow_place_instr` with the pointer taken from the reservation `w`; the specification requires `w` to be the pointer to the hole at the value of the place *(typing/place_raw.v:145)*
+**`type_activate_place_instr`** — the activation: `type_borrow_place_instr` with the pointer taken from the reservation `w`; the specification requires `w` to be the pointer to the hole at the value of the place *(typing/place_raw.v:121)*
 ```coq
 Lemma type_activate_place_instr {𝔅 𝔄} E L I p w (K: pctx 𝔅 𝔄) `{!PctxNoShr K} `{!PctxVRoot K}
     α (ty: type 𝔅) :
@@ -10612,7 +10612,7 @@ Lemma type_activate_place_instr {𝔅 𝔄} E L I p w (K: pctx 𝔅 𝔄) `{!Pct
         post -[m1; (x.1, (pctx_vpath K, uniq_bor_ξi m1) :: x.2)] mask π).
 ```
 
-**`tctx_shr_to_rptr`** — a shared reference is a raw pointer to its referent (a reservation of a projection inside a shared-blocked leaf: a shared reborrow of the projection, `type_share_proj_instr`, cast to a raw pointer) *(typing/place_raw.v:188)*
+**`tctx_shr_to_rptr`** — a shared reference is a raw pointer to its referent (a reservation of a projection inside a shared-blocked leaf: a shared reborrow of the projection, `type_share_proj_instr`, cast to a raw pointer) *(typing/place_raw.v:164)*
 ```coq
 Lemma tctx_shr_to_rptr {𝔄} p κ (ty: type 𝔄) E L :
   tctx_incl E L
@@ -12883,7 +12883,7 @@ Lemma type_vplace_slice_fold_own_at_instr {𝔇 𝔅 𝔄} `{!Sized 𝔅} E L I 
     (λ post '-[x], post -[x]).
 ```
 
-**`type_vplace_slice_uniq_unfold_instr`** — the unique borrows at a position `Ke` of every element unfolded at once (`pctx_fields Ke`): `SliceLty (pctx_plug Ke (OfTy (&uniq{κ'} ty)))` to `SliceLty (pctx_plug Ke (UniqLty (OfTy ty) κ'))`, value unchanged, at the whole referent of a unique borrow (`is_Some (pctx_uend K)`), `κ'` alive; the receipts of the nodes paid by `skips max_usize`, one package per element (the elements not zero-sized, `0 < syn_bsize 𝔄`) *(typing/slice_uniq_col.v:374)*
+**`type_vplace_slice_uniq_unfold_instr`** — the unique borrows at a position `Ke` of every element unfolded at once (`pctx_fields Ke`): `SliceLty (pctx_plug Ke (OfTy (&uniq{κ'} ty)))` to `SliceLty (pctx_plug Ke (UniqLty (OfTy ty) κ'))`, value unchanged, at the whole referent of a unique borrow (`is_Some (pctx_uend K)`), `κ'` alive; the receipts of the nodes paid by `skips max_usize`, one package per element *(typing/slice_uniq_col.v:371)*
 ```coq
 Lemma type_vplace_slice_uniq_unfold_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
     `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇) κ' :
@@ -12892,7 +12892,6 @@ Lemma type_vplace_slice_uniq_unfold_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} E L I 
   is_Some (pctx_uend K) →
   lctx_lft_alive E L (pctx_lft K) →
   lctx_lft_alive E L κ' →
-  0 < syn_bsize 𝔄 →
   typed_instr E L I
     +[p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OfTy (&uniq{κ'} ty))))]
     (skips max_usize (Seq Skip Skip))
@@ -12900,7 +12899,7 @@ Lemma type_vplace_slice_uniq_unfold_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} E L I 
     (λ post '-[a], post -[a]).
 ```
 
-**`type_vplace_slice_uniq_fold_instr`** — the unique borrows folded back at once: the depths and the index of the value of each element's borrow change (`fold_rel`) *(typing/slice_uniq_col.v:640)*
+**`type_vplace_slice_uniq_fold_instr`** — the unique borrows folded back at once: the depths and the index of the value of each element's borrow change (`fold_rel`) *(typing/slice_uniq_col.v:636)*
 ```coq
 Lemma type_vplace_slice_uniq_fold_instr {𝔄 𝔅 𝔇} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
     `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇) κ' :
@@ -12916,7 +12915,7 @@ Lemma type_vplace_slice_uniq_fold_instr {𝔄 𝔅 𝔇} E L I p (K: pctx (slice
       post -[(pctx_set K x.1 ys', x.2)] mask π).
 ```
 
-**`type_vplace_slice_uniq_unfold_own_instr`** — the same unfold at a slice-typed hole in `Owned` mode (`pctx_ltail K = true`: the pointee of a box, e.g. `&mut Box<[(&mut T, U)]>`); two packages per element paid by `skips (max_usize * 2)` (the receipts of the nodes and the credits for the laters of the ghost ownership of the leaves; the elements not zero-sized) *(typing/slice_uniq_col.v:817)*
+**`type_vplace_slice_uniq_unfold_own_instr`** — the same unfold at a slice-typed hole in `Owned` mode (`pctx_ltail K = true`: the pointee of a box, e.g. `&mut Box<[(&mut T, U)]>`); two packages per element paid by `skips (max_usize * 2)` (the receipts of the nodes and the credits for the laters of the ghost ownership of the leaves) *(typing/slice_uniq_col.v:811)*
 ```coq
 Lemma type_vplace_slice_uniq_unfold_own_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
     `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇) κ' :
@@ -12926,7 +12925,6 @@ Lemma type_vplace_slice_uniq_unfold_own_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} E 
   pctx_ltail K = true →
   lctx_lft_alive E L (pctx_lft K) →
   lctx_lft_alive E L κ' →
-  0 < syn_bsize 𝔄 →
   typed_instr E L I
     +[p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OfTy (&uniq{κ'} ty))))]
     (skips (max_usize * 2) (Seq Skip Skip))
@@ -12934,7 +12932,7 @@ Lemma type_vplace_slice_uniq_unfold_own_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} E 
     (λ post '-[a], post -[a]).
 ```
 
-**`type_vplace_slice_uniq_fold_own_instr`** — the fold back in `Owned` mode (`pctx_ltail K = true`) *(typing/slice_uniq_col.v:897)*
+**`type_vplace_slice_uniq_fold_own_instr`** — the fold back in `Owned` mode (`pctx_ltail K = true`) *(typing/slice_uniq_col.v:890)*
 ```coq
 Lemma type_vplace_slice_uniq_fold_own_instr {𝔄 𝔅 𝔇} E L I p (K: pctx (sliceₛ 𝔄) 𝔅)
     `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇) κ' :
@@ -12951,13 +12949,13 @@ Lemma type_vplace_slice_uniq_fold_own_instr {𝔄 𝔅 𝔇} E L I p (K: pctx (s
       post -[(pctx_set K x.1 ys', x.2)] mask π).
 ```
 
-**`fold_rel`** — the value of an element after the fold of its unique borrow at `Ke`: the depths and the index of the value of the borrow changed *(typing/slice_uniq_col.v:433)*
+**`fold_rel`** — the value of an element after the fold of its unique borrow at `Ke`: the depths and the index of the value of the borrow changed *(typing/slice_uniq_col.v:429)*
 ```coq
 Definition fold_rel {𝔅 𝔄} (Ke: pctx (uniq_borₛ 𝔅) 𝔄) (y y': ~~𝔄) : Prop :=
   ∃ d g idx, y' = pctx_set Ke y (uniq_bor_set_meta (pctx_get Ke y) d g idx).
 ```
 
-**`type_vplace_slice_uniq_absorb_instr`** — the absorb of a reborrow of the whole referent of the unique borrow at the position `Kf` of the focused element (`pctx_fields Kf`): `SliceAtLty (pctx_plug Kf (UniqLty (OfTy ty) β)) px (pctx_plug Kf (UniqLty (UniqBlocked ty α) β))` to `SliceLty (pctx_plug Kf (UniqLty (UniqBlocked ty α) β))`; the body of the borrow of every other element gets the phantom of the reborrow (a blocked whole referent at its current value); the blocking map loses its entries at that position in the other elements; at the whole referent of a unique borrow, `β` alive, `α ⊑ β`, a prophecy-independent referent type; one package per element paid by `skips max_usize` (the elements not zero-sized) *(typing/slice_uniq_absorb.v:358)*
+**`type_vplace_slice_uniq_absorb_instr`** — the absorb of a reborrow of the whole referent of the unique borrow at the position `Kf` of the focused element (`pctx_fields Kf`): `SliceAtLty (pctx_plug Kf (UniqLty (OfTy ty) β)) px (pctx_plug Kf (UniqLty (UniqBlocked ty α) β))` to `SliceLty (pctx_plug Kf (UniqLty (UniqBlocked ty α) β))`; the body of the borrow of every other element gets the phantom of the reborrow (a blocked whole referent at its current value); the blocking map loses its entries at that position in the other elements; at the whole referent of a unique borrow, `β` alive, `α ⊑ β`, a prophecy-independent referent type; one package per element paid by `skips max_usize` *(typing/slice_uniq_absorb.v:358)*
 ```coq
 Lemma type_vplace_slice_uniq_absorb_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} E L I p
     (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Kf: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇)
@@ -12971,7 +12969,6 @@ Lemma type_vplace_slice_uniq_absorb_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} E L I 
   lctx_lft_alive E L (pctx_lft K) →
   lctx_lft_alive E L β →
   lctx_lft_incl E L α β →
-  0 < syn_bsize 𝔄 →
   typed_instr E L I
     +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')]
     (skips max_usize (Seq Skip Skip))
@@ -13004,7 +13001,7 @@ Lemma unblock_tctx_vplace_slice_ucol {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄
       f π xl xl').
 ```
 
-**`type_vplace_slice_uniq_share_absorb_instr`** — the share-absorb through the unique borrow at the position `Kf` of the focused element (`pctx_fields Kf`), whose whole referent is shared at `α`: `SliceAtLty (pctx_plug Kf (UniqLty (OfTy ty) β)) px (pctx_plug Kf (UniqLty (ShrBlocked (OfTy ty) α) β))` to `SliceLty (pctx_plug Kf (UniqLty (ShrBlocked (OfTy ty) α) β))`; the referent of the borrow of every other element is shared at `α` too (at its current value; the value of the place does not change); at the whole referent of a unique borrow, `α` alive, `α ⊑ β`, `ty` outlives `α`; one package per element paid by `skips max_usize` (the elements not zero-sized) *(typing/slice_uniq_share.v:230)*
+**`type_vplace_slice_uniq_share_absorb_instr`** — the share-absorb through the unique borrow at the position `Kf` of the focused element (`pctx_fields Kf`), whose whole referent is shared at `α`: `SliceAtLty (pctx_plug Kf (UniqLty (OfTy ty) β)) px (pctx_plug Kf (UniqLty (ShrBlocked (OfTy ty) α) β))` to `SliceLty (pctx_plug Kf (UniqLty (ShrBlocked (OfTy ty) α) β))`; the referent of the borrow of every other element is shared at `α` too (at its current value; the value of the place does not change); at the whole referent of a unique borrow, `α` alive, `α ⊑ β`, `ty` outlives `α`; one package per element paid by `skips max_usize` *(typing/slice_uniq_share.v:234)*
 ```coq
 Lemma type_vplace_slice_uniq_share_absorb_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} E L I p
     (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Kf: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇)
@@ -13018,7 +13015,6 @@ Lemma type_vplace_slice_uniq_share_absorb_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} 
   lctx_lft_alive E L (pctx_lft K) →
   lctx_lft_alive E L α →
   lctx_lft_incl E L α β →
-  0 < syn_bsize 𝔄 →
   typed_instr E L I
     +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')]
     (skips max_usize (Seq Skip Skip))
@@ -13026,7 +13022,7 @@ Lemma type_vplace_slice_uniq_share_absorb_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} 
     (λ post '-[a], post -[a]).
 ```
 
-**`unblock_tctx_vplace_slice_ushr`** — when `α` ends, the column `SliceLty (pctx_plug Kf (UniqLty (ShrBlocked (OfTy ty) α) β))` (`pctx_fields Kf`; made by `type_vplace_slice_uniq_share_absorb_instr`) is unblocked at once to `SliceLty (pctx_plug Kf (UniqLty (OfTy ty) β))` at the same value: the referent of every element's borrow given back by the inheritance of its share; at the whole referent of a unique borrow, `pctx_lft K` and `β` alive *(typing/slice_uniq_share.v:455)*
+**`unblock_tctx_vplace_slice_ushr`** — when `α` ends, the column `SliceLty (pctx_plug Kf (UniqLty (ShrBlocked (OfTy ty) α) β))` (`pctx_fields Kf`; made by `type_vplace_slice_uniq_share_absorb_instr`) is unblocked at once to `SliceLty (pctx_plug Kf (UniqLty (OfTy ty) β))` at the same value: the referent of every element's borrow given back by the inheritance of its share; at the whole referent of a unique borrow, `pctx_lft K` and `β` alive *(typing/slice_uniq_share.v:613)*
 ```coq
 Lemma unblock_tctx_vplace_slice_ushr {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄} p
     (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Kf: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇) α
@@ -13035,6 +13031,46 @@ Lemma unblock_tctx_vplace_slice_ushr {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄
   pctx_fields Kf →
   pctx_hnsl K →
   is_Some (pctx_uend K) →
+  lctx_lft_alive E L (pctx_lft K) →
+  lctx_lft_alive E L β →
+  unblock_tctx E L α T T' f →
+  unblock_tctx E L α
+    (p ◁ₗ pctx_plug K (SliceLty (pctx_plug Kf (UniqLty (ShrBlocked (OfTy ty) α) β))) +:: T)
+    (p ◁ₗ pctx_plug K (SliceLty (pctx_plug Kf (UniqLty (OfTy ty) β))) +:: T')
+    (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
+```
+
+**`type_vplace_slice_uniq_share_absorb_own_instr`** — the share-absorb of `type_vplace_slice_uniq_share_absorb_instr` in `Owned` mode at the end of the allocation (`pctx_ltail K = true`: the slice in a box, e.g. `&mut Box<[(&mut T, U)]>`); one package per element paid by `skips max_usize` (the later credits of each share and the laters of the mode) *(typing/slice_uniq_share.v:333)*
+```coq
+Lemma type_vplace_slice_uniq_share_absorb_own_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} E L I p
+    (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Kf: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇)
+    α β px :
+  let lt := pctx_plug Kf (UniqLty (OfTy ty) β) in
+  let lt' := pctx_plug Kf (UniqLty (ShrBlocked (OfTy ty) α) β) in
+  pctx_fields Kf →
+  lty_colok false lt = true →
+  pctx_hnsl K →
+  pctx_ltail K = true →
+  elctx_sat E L (ty_outlives_E ty α) →
+  lctx_lft_alive E L (pctx_lft K) →
+  lctx_lft_alive E L α →
+  lctx_lft_incl E L α β →
+  typed_instr E L I
+    +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')]
+    (skips max_usize (Seq Skip Skip))
+    (const +[p ◁ₗ pctx_plug K (SliceLty lt')])
+    (λ post '-[a], post -[a]).
+```
+
+**`unblock_tctx_vplace_slice_ushr_own`** — the column unblock of `unblock_tctx_vplace_slice_ushr` in `Owned` mode at the whole pointee of a box (also the tail of a struct there or a split part: `pctx_box_tail K = true`), at the same value; the laters of the mode stripped at once *(typing/slice_uniq_share.v:710)*
+```coq
+Lemma unblock_tctx_vplace_slice_ushr_own {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄} p
+    (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Kf: pctx (uniq_borₛ 𝔇) 𝔄) (ty: type 𝔇) α
+    β
+    (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
+  pctx_fields Kf →
+  pctx_hnsl K →
+  pctx_box_tail K = true →
   lctx_lft_alive E L (pctx_lft K) →
   lctx_lft_alive E L β →
   unblock_tctx E L α T T' f →
@@ -13302,7 +13338,6 @@ Lemma type_vplace_slice_share_absorb_sumany_gen_instr {𝔄 𝔅 𝔇 𝔅l} `{!
   elctx_sat E L (ty_outlives_E ty κ) →
   lctx_lft_alive E L (pctx_lft K) →
   lctx_lft_alive E L κ →
-  0 < syn_bsize 𝔄 →
   typed_instr E L I
     +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')]
     (skips max_usize (Seq Skip Skip))
@@ -13414,7 +13449,7 @@ Lemma type_vplace_slice_share_absorb_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Si
     (λ post '-[a], post -[a]).
 ```
 
-**`type_vplace_slice_share_absorb_gen_instr`** — the share-absorb of a leaf of any type (as `type_vplace_slice_share_absorb_instr` without `Copy`): the leaf of each other element shared with the credits of one package, minted by `skips max_usize` (a slice of elements of a nonzero size, `0 < syn_bsize 𝔄`, has at most `max_usize` elements) *(typing/slice_share_place.v:569)*
+**`type_vplace_slice_share_absorb_gen_instr`** — the share-absorb of a leaf of any type (as `type_vplace_slice_share_absorb_instr` without `Copy`): the leaf of each other element shared with the credits of one package, minted by `skips max_usize` (a slice has at most `max_usize` elements) *(typing/slice_share_place.v:569)*
 ```coq
 Lemma type_vplace_slice_share_absorb_gen_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L I p
     (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ px :
@@ -13427,7 +13462,6 @@ Lemma type_vplace_slice_share_absorb_gen_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} `
   elctx_sat E L (ty_outlives_E ty κ) →
   lctx_lft_alive E L (pctx_lft K) →
   lctx_lft_alive E L κ →
-  0 < syn_bsize 𝔄 →
   typed_instr E L I
     +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')]
     (skips max_usize (Seq Skip Skip))
@@ -17256,7 +17290,7 @@ Notation tctx_interp tid :=
 ## Status
 
 - Generated by `tools/interface/gen_interface.py` from `tools/interface/setup.txt` and `tools/interface/manifest.txt`; regenerate with `make interface` after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the `Context` of the enclosing section (`Σ`, `typeG Σ`, …) is not shown; locations come from Coq's `Locate`, the axioms from `Print Assumptions`. Locations are relative to `src/lambda_verus/`. This version has no links; `design_docs/interface.html` is the same report with the names linked to their entries.
-- Generated: 2026-12-30; branch `slice-followup`, HEAD `012c4b04 slice-followup stage C: the column unblock of shared referents of unique borrows inside slice elements (unblock_tctx_vplace_slice_ushr: after α, UniqLty (ShrBlocked (OfTy ty) α) β columns back to UniqLty (OfTy ty) β at the same value, the borrows of all the elements opened at once (gopen), one later credit for all); cpd_own_unblock_fold_open; example sum_into_col (2026-12-30)`.
-- VerusBelt sources (`src/lambda_verus`): 345 files (137 examples), 212997 lines, 8427 lemmas/theorems, 0 `Admitted`.
-- This report: 1588 items in 5 sections.
-- Axioms (`Print Assumptions` of the 362 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2026-12-30; branch `slice-leftovers`, HEAD `57462705 slice-leftovers: example get_set_box (the compound unblock of a shared column of non-Copy leaves at a local lifetime, no new rule) (2026-12-30)`.
+- VerusBelt sources (`src/lambda_verus`): 346 files (138 examples), 213640 lines, 8443 lemmas/theorems, 0 `Admitted`.
+- This report: 1590 items in 5 sections.
+- Axioms (`Print Assumptions` of the 364 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
