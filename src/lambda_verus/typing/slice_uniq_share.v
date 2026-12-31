@@ -434,40 +434,6 @@ Section slice_uniq_share.
     iPureIntro. split; [done|]. split; [by rewrite Hpm prfn_pmeta_inl|]. by rewrite Hpm Hm0.
   Qed.
 
-  (** [lgopen m E P Z]: an opening ([gopen]) available once [m] laters are stripped (the body of
-      a node in [Owned m] mode). Openings are combined, so that [£m] strips the laters of all of
-      them. *)
-  Definition lgopen (m: nat) (E: coPset) (P: iProp Σ) (Z: iProp Σ → iProp Σ) : iProp Σ :=
-    ∃ A: iProp Σ, ▷^m A ∗ (A -∗ gopen E P Z).
-
-  Lemma lgopen_mono m E P (Z Z': iProp Σ → iProp Σ) :
-    (∀ G0, Z G0 ={E}=∗ Z' G0) -∗ lgopen m E P Z -∗ lgopen m E P Z'.
-  Proof.
-    iIntros "W (%A & A & O)". iExists A. iFrame "A". iIntros "A".
-    iApply (gopen_mono with "W"). by iApply "O".
-  Qed.
-
-  Lemma lgopen_intro m E P (Z: iProp Σ → iProp Σ) : gopen E P Z -∗ lgopen m E P Z.
-  Proof. iIntros "O". iExists True%I. iSplit; [by iApply bi.laterN_intro|]. by iIntros "_". Qed.
-
-  Lemma lgopen_sep m E P (Z1 Z2: iProp Σ → iProp Σ) :
-    ↑NllftG ⊆ E →
-    lgopen m E P Z1 -∗ lgopen m E P Z2 -∗
-    lgopen m E P (λ G0, ∃ G1 G2, Z1 G1 ∗ Z2 G2 ∗ (G1 -∗ G2 ={E}=∗ G0))%I.
-  Proof.
-    iIntros (HE) "(%A1 & A1 & O1) (%A2 & A2 & O2)". iExists (A1 ∗ A2)%I.
-    iSplitL "A1 A2"; [iNext; iFrame|]. iIntros "[A1 A2]".
-    iApply (gopen_sep with "(O1 A1) (O2 A2)"). done.
-  Qed.
-
-  Lemma lgopen_run m E E' P Z G :
-    Timeless G → E ⊆ E' →
-    (G &&{↑NllftG}&&> P) -∗ G -∗ £m -∗ £1 -∗ lgopen m E P Z ={E'}=∗ Z G.
-  Proof.
-    iIntros (? HE) "#Gd G £m £ (%A & A & O)". iMod (lc_fupd_elim_laterN with "£m A") as "A".
-    iApply (gopen_run with "Gd G £ (O A)"); done.
-  Qed.
-
   (** The node of [UniqLty (ShrBlocked (OfTy ty) α) β] in [Owned m] mode once [α] has ended, at
       the same byte tree. *)
   Lemma uniq_node_shr_unblock_open {iv: bool} bk m {𝔄} (ty: type 𝔄) α β (v: ~~(uniq_borₛ 𝔄)) ζm q

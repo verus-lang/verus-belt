@@ -125,3 +125,136 @@ description of `max_usize` (its definition unchanged). Nothing needs approval.
    analogue of 3a for reborrows, `Box<[(&mut T, U)]>` with `'γ: { let r = &mut *b[i].0; … }`).
 5. Stage 9 column forms (`design_docs/slice-followup-handover.md`, "Stage 9 column forms:
    analysis").
+
+## Round 2 (branch `slice-leftovers-2`, from `origin/main` b31fd389)
+
+User direction (2026-12-30): finish all the remaining items, including stage 9, prioritizing those
+that unblock a concrete Rust program (the example first); per-element costs by bounded skips.
+
+### R2.1 The reborrow column in `Owned` mode (`Box<[(&mut T, U)]>`) (done)
+
+The analogue of 3a for reborrows (item 4, last point). Clean `make -j16 vos && make -j16 vok`.
+- slice_uniq_absorb.v: `uniq_node_phantom` and `slice_uniq_absorb_bconv` generalized to a backend
+  `bk` and a mode `m` (`£(m + 1)` per element: the laters of the body, then the later credit of the
+  rebody); the `Uniq` caller at `0`. `vplace_conv_slice_uniq_absorb_own` (`vplace_conv_genmWIPX` at
+  `pctx_ltail K`, `c' = max_usize` packages, the byte tree kept: `hole_cond_same`),
+  `ghost_vplace_slice_uniq_absorb_own`; **new rule** (new item)
+  `type_vplace_slice_uniq_absorb_own_instr` (premises as the `Uniq` rule with `pctx_hnsl K` and
+  `pctx_ltail K = true` for `is_Some (pctx_uend K)`; instruction `skips max_usize (Seq Skip Skip)`).
+- slice_uniq_unblock.v: `lgopen` and its laws moved here from slice_uniq_share.v (no change);
+  `uniq_node_unblock_open`, `obown_plug_fields_gopen`, `elem_uniq_unblock_open`,
+  `elems_uniq_unblock_open`, `slice_uniq_unblock_bown` generalized to `bk m` with `lgopen`, and they
+  now keep the byte tree (the node keeps the tree of its pointer; the `∃ tπ'` of their conclusions
+  is the old tree); the `Uniq` rule uses them at `[] 0` (`£0`). New internal lemmas
+  `pctx_ne_nmm_dlev` (`pctx_ne K e mm + pctx_nmm K e mm = e + mm + pctx_dlev K`),
+  `pctx_dlev_vne_vnmm` (`pctx_dlev K ≤ pctx_vne K + pctx_vnmm K + 1`), `prfn_bmask_slice_ucol` (the
+  masks of the elements do not change: those of unique-borrow nodes are empty).
+- **New rule** (new item) `unblock_tctx_vplace_slice_ucol_own`: the column unblock of
+  `unblock_tctx_vplace_slice_ucol` at `pctx_box_tail K = true`, same spec; premises `pctx_fields
+  Kf`, `pctx_hnsl K`, `pctx_lft K ⊓ ty_lft ty` and `β` alive, `Sized 𝔄` (Rust requires it for slice
+  elements).
+- **Choice (recorded):** receipts of the `Owned` unblock. The column batch `S (pctx_vne K +
+  pctx_vnmm K + 1)` pays: one receipt for the credits (access, `£mh` for the laters of the mode, the
+  later of the openings, the later of the equalizers), one for the credits of the share of the new
+  values (and one level of depth), and `pctx_vne K + pctx_vnmm K` for the new depth of the root
+  (the referents may be deeper after the reborrow; `pctx_dlev_vne_vnmm`). No `Skip`s.
+- examples/slice_uniq_reborrow_col_own.v (new): `set_ref_box_col` (`fn set_ref_box_col<'a, 'b>(b:
+  &'a mut Box<[(&'b mut u64, u64)]>, i: usize, v: u64) { 'γ: { let r = &mut *b[i].0; *r = v; } }`):
+  the borrows unfolded, `b[i]` focused, `*b[i].0` reborrowed at `γ`, the absorb in `Owned` mode,
+  `*r` written, `r` resolved, at `†γ` the column unblock in `Owned` mode, the borrows folded, `b`
+  given up; RustHorn's specification on the slice in the box. Manifest `@check` of both rules;
+  setup `!assumptions … set_ref_box_col_type`, the module in `!require-only`.
+
+### R2.2 The compound unblock of a shared column at the slice-typed hole in a box (done, example only)
+
+The item "the `Owned`-mode compound unblock of a shared column at a slice-typed hole (`Box<[T]>`)"
+needs no new rule below a unique borrow: `unblock_tctx_vplace_slice_comp` (`pctx_ulfts K ≠ []`,
+`pctx_hnsl K`) applies at `K = PUniq α (POwn 0 PHole)`. examples/slice_share_box_col.v (new):
+`get_set_inbox` (`fn get_set_inbox(b: &mut Box<[(u64, u64)]>, i: usize, j: usize) -> u64 { let y =
+{ let x = &b[i].0; *x }; b[j].0 = y; y }`): the share-absorb in `Owned` mode
+(`type_vplace_slice_share_absorb_instr` at `pctx_ltail`), at the end of the local lifetime the
+compound unblock (`scunblk_slice`), `b[j].0` written, `b` given up; RustHorn's specification. setup
+`!assumptions … get_set_inbox_type`, the module in `!require-only`. Clean `make -j16 vos && make
+-j16 vok`. Not checked (recorded): the same for a box that is not below a unique borrow
+(`pctx_ulfts K = []`, a `Box<[T]>` value), whose compound unblock goes through the owned-place
+rules.
+
+### R2.3 A split of a slice with a shared column (done, example only)
+
+examples/slice_split_shared.v (new): `sum_last` (`fn sum_last<'a>(a: &'a mut [(u64, u64)], i: usize)
+-> u64 { let x = &a[i].0; let [.., (_, y)] = *a else { unreachable!() }; ( *x ).wrapping_add(y) }`;
+Rust accepts the pattern while `a[i].0` is shared): the share-absorb, the split at `EndLength 1`
+with the shared column (`type_vplace_slice_split_blk_end_instr`, `skips 1`: `lty_ncol` of the
+shared column is `shr_num_receipts 1 = 1`), the last part as an array and back
+(`type_vplace_slice_subslice_to_array_blk_instr`, `type_vplace_slice_array_to_subslice_blk_instr`),
+the join, `a` given up, `*x` read; RustHorn's specification. No new rule. setup `!assumptions …
+sum_last_type`, the module in `!require-only`. Clean `make -j16 vos && make -j16 vok`.
+
+### R2.4 The column unblock at the slice place of an array in a box, in `Owned` mode (`Box<[T; n]>`) (done)
+
+Clean `make -j16 vos && make -j16 vok` (the rule file also as `.vo`).
+- slice_unblock_arr_own.v (new): **new printed definition** `vplace_acol_finb` (as `vplace_col_finb`,
+  for the elements `array_to_list (pctx_get K x.1)` at the paths `fcode j ++ fcode 0 ++ pctx_vpath
+  K`, the bytes recorded for the array `pctx_bget K (n * syn_bsize 𝔄)`); internal
+  `prfn_bmask_asslice` (the mask of the refinement of `AsSliceLty n aty (SliceLty X)` is that of the
+  slice refinement of its elements, `prfn_bmask_array`), `ltype_bown_nonleaf_any`.
+- **New rule** (new item) `unblock_tctx_vplace_asslice_col_own`: after `κ`, `AsSliceLty n aty
+  (SliceLty (pctx_plug Ke (UniqBlocked ty κ)))` to `AsSliceLty n aty (SliceLty (pctx_plug Ke (OfTy
+  ty)))` at `pctx_box_tail K = true`; premises `pctx_fields Ke`, `pctx_hnsl K`, `pctx_lft K ⊓ ty_lft
+  ty` alive, `Sized 𝔄`, `Sized 𝔇` (as `unblock_tctx_vplace_slice_col_own`); spec: the elements of
+  the array at `zip_with (pctx_set Ke) (array_to_list (pctx_get K x.1)) xs` (`parray_set`), the
+  bytes recorded in the box at `vplace_acol_finb K Ke x π`, each `xs !! j` at the denotation of the
+  refinement of the blocked leaf. The proof is that of `unblock_tctx_vplace_slice_col_own` on the
+  node of the slice place of the array (`ltype_obown_asslice_sshape`: the same tree, with the
+  padding of the array layout), the masks converted by `prfn_bmask_asslice`.
+- examples/slice_unblock_arr_box.v (new): `set_fst_boxarr` (`fn set_fst_boxarr<'a>(b: &'a mut
+  Box<[(u64, u64); 4]>, i: usize, v: u64) { 'β: { let r = &mut b[i].0; *r = v; } }`): the array
+  unfolded, the absorb in `Owned` mode (`type_vplace_asslice_absorb_instr` at `pctx_ltail`), at
+  `†β` the new unblock, the array folded, `b` given up; RustHorn's specification on the array in the
+  box. Manifest `@check unblock_tctx_vplace_asslice_col_own`, `@print vplace_acol_finb`; setup
+  `!assumptions … set_fst_boxarr_type`, the module in `!require-only`.
+
+### Closing of round 2 (2026-12-31)
+
+Closed on the state above (context budget). `make clean`, then `make -j16 vos`, `make -j16 vok`
+and `make -j16`: no errors, no "Solve Obligations tactic returned error"; no `Admitted`/`admit` in
+the sources. `make interface-axioms`: `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (368 checked theorems); every `!assumptions` module is in `!require-only`. `tools/interface/closure_check.py`: 0 missing.
+The regenerated interface is committed.
+
+Item-by-item diff of `design_docs/interface.md` against `origin/main` (b31fd389): 4 new items (`type_vplace_slice_uniq_absorb_own_instr`, `unblock_tctx_vplace_slice_ucol_own`, `unblock_tctx_vplace_asslice_col_own`, `vplace_acol_finb`), 0 removed, 0 changed (statements; source locations of items in the edited files may move). The four examples are new `!assumptions` entries. Nothing needs approval.
+
+#### Printed changes against `origin/main` (b31fd389), final classification
+
+| items | change | class |
+|---|---|---|
+| `type_vplace_slice_uniq_absorb_own_instr`, `unblock_tctx_vplace_slice_ucol_own` | new rules (the reborrow column in `Owned` mode) | new items |
+| `unblock_tctx_vplace_asslice_col_own` | new rule (the column unblock at the slice place of an array in a box, `Owned` mode) | new item |
+| `vplace_acol_finb` | new printed definition | new item |
+| `set_ref_box_col_type`, `get_set_inbox_type`, `sum_last_type`, `set_fst_boxarr_type` | new examples | new items |
+
+No existing printed statement changed.
+
+#### Remaining items (not done on `slice-leftovers-2`)
+
+1. Stage-C rest: prophecy-dependent `&mut` referents in the column form (`syn_pindep 𝔇 = false`,
+   e.g. `&mut [(&mut &mut T, U)]`: the D3 (b) phantom at a default variable); such programs use the
+   focus form.
+2. The D3 (b) freeze (a column of prophecy-dependent leaves; plan in
+   `design_docs/slice-unfold-handover.md`, "Freeze of a column of prophecy-dependent leaves",
+   500–800 lines); such joins use P3 signatures.
+3. Arrays that are struct fields (`&mut s.a[i].0`; the backend fact `pctx_xseen K = false → bk =
+   []`, plan in `design_docs/slice-unfold-handover.md`, 400–700 lines).
+4. `Owned` unblocks still open: the column unblock at a split part in `Owned` mode below a unique
+   borrow without a box (avoidable by joining first); the `Owned` form of
+   `unblock_tctx_vplace_slice_col_sumany` (`Box<[(Option<…>, …)]>`: in the region of the element the
+   bytes of the enum change, so it needs the byte machinery of `slice_unblock_own.v`
+   (`vplace_col_finb`, `col_unblock_bytes`) at a `SumAnyLty` column; below a box in the payload the
+   bytes do not change, as `unblock_tctx_vplace_slice_col_cpos_own`); the compound unblock of a
+   shared column in a box value that is not below a unique borrow (`pctx_ulfts K = []`; not
+   checked, see R2.2).
+5. The tail/`AsSliceLty` forms of the `pctx_cpos` unblock (if a program needs them).
+6. The split-part version of the element-wise rules (optional).
+7. Stage 9 column forms (`design_docs/slice-followup-handover.md`, "Stage 9 column forms:
+   analysis"): the exact-mask and field-focused column unfolds of unions, the column fold, u1 (the
+   absorb through a union field, with the counting-storage exchange), r6, `slty_excl` (M§4.4),
+   `lty_excl` of `SumAnyLty`.
