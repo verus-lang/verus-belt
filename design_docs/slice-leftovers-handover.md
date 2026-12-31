@@ -213,3 +213,48 @@ Clean `make -j16 vos && make -j16 vok` (the rule file also as `.vo`).
   `†β` the new unblock, the array folded, `b` given up; RustHorn's specification on the array in the
   box. Manifest `@check unblock_tctx_vplace_asslice_col_own`, `@print vplace_acol_finb`; setup
   `!assumptions … set_fst_boxarr_type`, the module in `!require-only`.
+
+### Closing of round 2 (2026-12-31)
+
+Closed on the state above (context budget). `make clean`, then `make -j16 vos`, `make -j16 vok`
+and `make -j16`: no errors, no "Solve Obligations tactic returned error"; no `Admitted`/`admit` in
+the sources. `make interface-axioms`: `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (368 checked theorems); every `!assumptions` module is in `!require-only`. `tools/interface/closure_check.py`: 0 missing.
+The regenerated interface is committed.
+
+Item-by-item diff of `design_docs/interface.md` against `origin/main` (b31fd389): 4 new items (`type_vplace_slice_uniq_absorb_own_instr`, `unblock_tctx_vplace_slice_ucol_own`, `unblock_tctx_vplace_asslice_col_own`, `vplace_acol_finb`), 0 removed, 0 changed (statements; source locations of items in the edited files may move). The four examples are new `!assumptions` entries. Nothing needs approval.
+
+#### Printed changes against `origin/main` (b31fd389), final classification
+
+| items | change | class |
+|---|---|---|
+| `type_vplace_slice_uniq_absorb_own_instr`, `unblock_tctx_vplace_slice_ucol_own` | new rules (the reborrow column in `Owned` mode) | new items |
+| `unblock_tctx_vplace_asslice_col_own` | new rule (the column unblock at the slice place of an array in a box, `Owned` mode) | new item |
+| `vplace_acol_finb` | new printed definition | new item |
+| `set_ref_box_col_type`, `get_set_inbox_type`, `sum_last_type`, `set_fst_boxarr_type` | new examples | new items |
+
+No existing printed statement changed.
+
+#### Remaining items (not done on `slice-leftovers-2`)
+
+1. Stage-C rest: prophecy-dependent `&mut` referents in the column form (`syn_pindep 𝔇 = false`,
+   e.g. `&mut [(&mut &mut T, U)]`: the D3 (b) phantom at a default variable); such programs use the
+   focus form.
+2. The D3 (b) freeze (a column of prophecy-dependent leaves; plan in
+   `design_docs/slice-unfold-handover.md`, "Freeze of a column of prophecy-dependent leaves",
+   500–800 lines); such joins use P3 signatures.
+3. Arrays that are struct fields (`&mut s.a[i].0`; the backend fact `pctx_xseen K = false → bk =
+   []`, plan in `design_docs/slice-unfold-handover.md`, 400–700 lines).
+4. `Owned` unblocks still open: the column unblock at a split part in `Owned` mode below a unique
+   borrow without a box (avoidable by joining first); the `Owned` form of
+   `unblock_tctx_vplace_slice_col_sumany` (`Box<[(Option<…>, …)]>`: in the region of the element the
+   bytes of the enum change, so it needs the byte machinery of `slice_unblock_own.v`
+   (`vplace_col_finb`, `col_unblock_bytes`) at a `SumAnyLty` column; below a box in the payload the
+   bytes do not change, as `unblock_tctx_vplace_slice_col_cpos_own`); the compound unblock of a
+   shared column in a box value that is not below a unique borrow (`pctx_ulfts K = []`; not
+   checked, see R2.2).
+5. The tail/`AsSliceLty` forms of the `pctx_cpos` unblock (if a program needs them).
+6. The split-part version of the element-wise rules (optional).
+7. Stage 9 column forms (`design_docs/slice-followup-handover.md`, "Stage 9 column forms:
+   analysis"): the exact-mask and field-focused column unfolds of unions, the column fold, u1 (the
+   absorb through a union field, with the counting-storage exchange), r6, `slty_excl` (M§4.4),
+   `lty_excl` of `SumAnyLty`.
