@@ -258,3 +258,55 @@ No existing printed statement changed.
    analysis"): the exact-mask and field-focused column unfolds of unions, the column fold, u1 (the
    absorb through a union field, with the counting-storage exchange), r6, `slty_excl` (M§4.4),
    `lty_excl` of `SumAnyLty`.
+
+## Round 3 (branch `slice-leftovers-3`, from `origin/main` 0a9437c5)
+
+User direction (2026-12-30): finish all the remaining items of round 2, including stage 9, before
+the next queue item; the Rust example first for each; per-element costs by bounded skips.
+
+### R3.1 Boxes in the elements of the slice place of an array (`&mut [(Box<u64>, u64); n]`) (done)
+
+The `AsSliceLty` form of the `pctx_cpos` unblock (item 5, first half), and the column box
+unfold/fold that it needs at the slice place of an array. Clean `make -j16 vos && make -j16 vok`.
+- slice_box_arr.v (new): `vhole_convh_asslice_rfn` (`vhole_conv_asslice_rfn` in the form of
+  `vhole_convh`: the `Owned` case at the mode of the hole), `ghost_vplace_asslice_elem_convU`,
+  `type_vplace_asslice_elem_convU_instr` (internal; as the slice-typed `elem_convU` rules).
+- **New rules** (new items) `type_vplace_asslice_unfold_own_at_instr` (premises as
+  `type_vplace_slice_unfold_own_at_instr` without `pctx_hnsl`: `pctx_uend K = None → pctx_hmode K 0
+  = 1`) and `type_vplace_asslice_fold_own_at_instr` (by `type_vplace_asslice_elem_conv_instr`).
+- **New rule** (new item) `unblock_tctx_vplace_asslice_col_cpos`: the proof of
+  `unblock_tctx_vplace_asslice_col` with the cpos parts of `unblock_tctx_vplace_slice_col_cpos`
+  (`slice_col_unblock_bown_cpos` with the valid range of the array, `slice_ofty_gho_split_cpos`,
+  `share_guarded_list_c`, `pctx_cpos_wset`); spec: the array at `parray_set n (pctx_get K x.1)
+  (zip_with (λ y z, pctx_wset Ke y z.1 z.2) (array_to_list (pctx_get K x.1)) zs)`, each `zs !! j`
+  at the denotation of the refinement of its blocked leaf at `pctx_path Ke (fcode j ++ fcode 0 ++
+  pctx_vpath K)`.
+- examples/slice_box_arr.v (new): `set_box_arr` (`fn set_box_arr<'a>(a: &'a mut [(Box<u64>, u64);
+  4], i: usize, v: u64) -> &'a mut [(Box<u64>, u64); 4] { 'β: { let r = &mut *a[i].0; *r = v; } a
+  }`); RustHorn's specification on `array_to_list`. Manifest `@check` of both new rules; setup
+  `!assumptions … set_box_arr_type`, the module in `!require-only`.
+
+### R3.2 Boxes in the elements of the unsized tail of a referent (`&mut T`, `struct T { len: usize, data: [(Box<u64>, u64)] }`) (done)
+
+The tail form of the `pctx_cpos` unblock (item 5, second half). Clean `make -j16 vos && make -j16
+vok`.
+- **Printed change (pure weakening)**: `type_vplace_slice_unfold_own_at_instr`: the premise
+  `pctx_uend K = None → pctx_hmode K 0 = 1` becomes `pctx_uend K = None → pctx_hmode K 0 = 1 ∨
+  (pctx_hmode K 0 = 0 ∧ pctx_vfat K = true)`: at a fat position (the unsized tail of the referent
+  of a unique borrow) the backend of the hole is `[]` (`pctx_vfat K → bk = []`, given by the
+  accesses), so the boxes of the elements can be unfolded in `Owned 0` mode. Internally
+  `vhole_convh` (slice_box_place.v) gives its `Owned` callback `pctx_vfat K → bk = []`
+  (`vplace_conv_gen_hole_rfnh` passes it), and `ghost_vplace_slice_elem_convU` /
+  `type_vplace_slice_elem_convU_instr` take `(pctx_uend K = None → ∀ bk, (pctx_vfat K → bk = []) →
+  P (pctx_hmode K 0) bk)`. The three examples of slice_box.v at the pointee of a box (`Kb α`)
+  discharge the weakened premise by `by intros; left`.
+- **New rule** (new item) `unblock_tctx_vplace_slice_col_tail_cpos` (slice_box_arr.v): the proof of
+  `unblock_tctx_vplace_slice_col_tail` with the cpos parts; spec as `unblock_tctx_vplace_slice_col_tail`
+  with `pctx_wset Ke y z.1 z.2`.
+- examples/slice_box_arr.v: `set_tail_box` (`fn set_tail_box<'a>(b: &'a mut T, i: usize, v: u64)
+  -> &'a mut T { 'β: { let r = &mut *b.data[i].0; *r = v; } b }`): the tail as a slice place, the
+  elements and the boxes of the column unfolded (the weakened premise at `Krd α`), the absorb in
+  `Owned` mode below the box (`type_vplace_slice_absorb_instr` at `pctx_ltail`), the new unblock;
+  RustHorn's specification. Manifest `@check unblock_tctx_vplace_slice_col_tail_cpos`, the
+  description of `type_vplace_slice_unfold_own_at_instr` updated; setup `!assumptions …
+  set_tail_box_type`.
