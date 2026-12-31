@@ -45,6 +45,28 @@ Section slice_union_absorb.
     induction Ke; simpl; try done; intros H; try (apply andb_True in H as [_ H]); by apply IHKe.
   Qed.
 
+  Lemma pctx_ucpos_nend {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_ucpos Ke → pctx_nend Ke.
+  Proof.
+    induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l0 EL tyl0 i0 w0 K IH|𝔅 𝔄' κ K IH|
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w0 K IH|𝔅 𝔄s na Hn ty0 K IH|
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 px w0 K IH];
+      simpl; try done.
+    all: intros H; try (apply andb_True in H as [Hu H]; destruct u; [done|]; split; [simpl; by intros []|]);
+      by apply IH.
+  Qed.
+
+  Lemma pctx_ucpos_swf {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_ucpos Ke → PctxSwf Ke.
+  Proof.
+    intros HK. split.
+    - induction Ke; simpl in HK |- *; try done; try (apply andb_True in HK as [_ HK]); by apply IHKe.
+    - induction Ke as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l0 EL tyl0 i0 w0 K IH|𝔅 𝔄' κ K IH|
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w0 K IH|𝔅 𝔄s na Hn ty0 K IH|
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 px w0 K IH];
+        simpl in HK |- *; try done.
+      all: first [apply andb_True in HK as [Hu HK]; destruct u; [done|]; split; [done|]; by apply IH
+                 |split; [by apply pctx_ucpos_nend|by apply IH]].
+  Qed.
+
   Lemma pctx_ucpos_hfat {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) : pctx_ucpos Ke → pctx_hfat Ke false = false.
   Proof.
     induction Ke; simpl; try done; intros H; try (apply andb_True in H as [_ H]);
@@ -202,7 +224,7 @@ Section slice_union_absorb.
       At the whole referent of a unique borrow of a slice (in [Uniq] mode, the elements at the
       backend [[]]). *)
   Lemma ghost_vplace_slice_absorb_union {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L p
-      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) `{!PctxSwf Ke}
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄)
       `{!PctxUExcl Ke} (ty: type 𝔇) κ px :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty κ) in
@@ -212,7 +234,7 @@ Section slice_union_absorb.
     vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[] 2
       (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path Ke []) (pctx_vpath K) (Some (px_len px 0)) a.2)]).
   Proof.
-    intros lt lt' HK Hi Hc' Hh [κu Hκu] Alv.
+    intros lt lt' HK Hi Hc' Hh [κu Hκu] Alv. have ? := pctx_ucpos_swf Ke HK.
     set rc := pctx_path Ke []. set k := px_len px 0.
     eapply vplace_ghost_tr; [|eapply (vplace_ghost_seq E L p _ (pctx_plug K (SliceAtLty lt px lt')) _
       +[] +[] +[] 0 2);
@@ -244,7 +266,7 @@ Section slice_union_absorb.
   Qed.
 
   Lemma type_vplace_slice_absorb_union_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L I p
-      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) `{!PctxSwf Ke}
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄)
       `{!PctxUExcl Ke} (ty: type 𝔇) κ px :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty κ) in
