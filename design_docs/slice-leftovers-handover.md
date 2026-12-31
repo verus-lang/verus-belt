@@ -550,3 +550,42 @@ slice_union_unblock.v (new). Clean `make -j16 vos && make -j16 vok`.
   `pctx_lft` of the focus needs `cbn; solve_typing`. Manifest `@check
   unblock_tctx_vplace_slice_col_union`; setup `!assumptions … incr_x_type`, the module in
   `!require-only`.
+
+### Closing of round 5 (2026-12-31)
+
+Closed on the state above (context budget). `make clean`, then `make -j16 vos`, `make -j16 vok`
+and `make -j16`: no errors, no "Solve Obligations tactic returned error"; no `Admitted`/`admit` in
+the sources. `make interface-axioms`: `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`,
+`Classical_Prop.classic` (373 checked theorems); every `!assumptions` module is in `!require-only`.
+`tools/interface/closure_check.py`: 0 missing. The regenerated interface is committed.
+
+#### Printed changes against `origin/main` (d1e1bc34), final classification
+
+| items | change | class |
+|---|---|---|
+| `unblock_tctx_vplace_slice_col_union` | new rule (the column unblock through union fields, at the referent of a unique borrow) | new item |
+| `incr_x_type` (examples/slice_union_unblock.v) | new example (u1 at a local lifetime) | new item |
+
+No existing printed statement changed: the item-by-item diff of `design_docs/interface.md` against
+`origin/main` has the new items only (and the generated header lines).
+
+### Remaining items (not done on `slice-leftovers-5`)
+
+1. Stage 9, the rest: the `Owned` forms of the union absorb and unblock (`Box<[(U, u32)]>`: the
+   elements at a backend `bk` that need not be `[]`; the exchange `pctx_obgownb_xexch`/`_xret` at
+   that backend, and in the unblock the bytes recorded in the box as in
+   `unblock_tctx_vplace_slice_col_own`); the field-focused column unfold (`union_keep_only f`, a
+   value-changing column conversion, `syn_nocell` of the invalidated fields); shared fields
+   through union columns (`&a[i].0.x`: the share-absorb at a `pctx_ucpos` position, the shared
+   leaf at the backend of the union field); `slty_excl` (M§4.4, a change of the printed
+   `lty_excl`, design-approved) and `lty_excl` of `SumAnyLty` (only for slices below union fields
+   / enums inside union fields of elements).
+2. Stage-C rest: prophecy-dependent `&mut` referents in the column form (`syn_pindep 𝔇 = false`,
+   e.g. `&mut [(&mut &mut T, U)]`: the D3 (b) phantom at a default variable); such programs use the
+   focus form.
+3. The D3 (b) freeze (plan in `design_docs/slice-unfold-handover.md`); such joins use P3 signatures.
+4. Arrays that are struct fields (`&mut s.a[i].0`; plan in `design_docs/slice-unfold-handover.md`).
+5. `Owned` unblocks still open: the column unblock at a split part below a unique borrow without a
+   box (assessed in round 3); the `Owned` form of `unblock_tctx_vplace_slice_col_sumany`; the
+   `Owned` cpos unblock at the slice place of an array in a box, if a program needs it.
+6. The split-part version of the element-wise rules (optional).
