@@ -617,3 +617,27 @@ Clean `make -j16 vos && make -j16 vok`.
   in the box mention the recorded bytes, `pctx_bset` with `pctx_hole_offset` of union layouts):
   reduce by `cbn` at the needed constants and drop the bytes (`f_equal Datatypes.snd`) first.
   setup `!assumptions … get_x_incr_box_type`, the module in `!require-only`.
+
+### R6.2 The column unblock through boxes at the slice place of an array in a box, in `Owned` mode (`Box<[(Box<u64>, u64); n]>`) (done)
+
+Item 5, last point (the `Owned` cpos unblock at the slice place of an array in a box); a Rust
+program needs it. Clean `make -j16 vos && make -j16 vok`.
+- slice_box_arr_own.v (new): **new rule** (new item) `unblock_tctx_vplace_asslice_col_cpos_own`:
+  after `κ`, `AsSliceLty n aty (SliceLty (pctx_plug Ke (UniqBlocked ty κ)))` to `AsSliceLty n aty
+  (SliceLty (pctx_plug Ke (OfTy ty)))` at `pctx_ltail K = true`; premises `pctx_cpos Ke`,
+  `pctx_in_region Ke = false` (the position goes through a box, so the bytes of the elements do not
+  change), `pctx_lft K ⊓ ty_lft ty` alive; spec as `unblock_tctx_vplace_asslice_col_cpos` (the
+  array at `parray_set n (pctx_get K x.1) (zip_with (λ y z, pctx_wset Ke y z.1 z.2) …)`). The
+  proof is that of `unblock_tctx_vplace_slice_col_cpos_own` on the node of the slice place of the
+  array (`ltype_obown_asslice_sshape`, the masks by `prfn_bmask_asslice`). `pctx_hnsl K` is derived
+  (`pctx_hnsl_nslice`).
+- examples/slice_box_arr_own.v (new): `set_box_boxarr` (`fn set_box_boxarr<'a>(b: &'a mut
+  Box<[(Box<u64>, u64); 4]>, i: usize, v: u64) { 'β: { let r = &mut *b[i].0; *r = v; } }`): the
+  box and the array unfolded, the boxes of the column unfolded
+  (`type_vplace_asslice_unfold_own_at_instr` at `Kb α nb`), the absorb below the box in `Owned` mode
+  (`type_vplace_asslice_absorb_instr` at `pctx_ltail`), `*r` written, `r` resolved, at `†β` the new
+  unblock, everything folded back, `b` given up. RustHorn's specification on the values as Rust
+  sees them (the final array is the denotation of an array whose values are the current ones with
+  the pointee of the box of the element `i` at `v`: the bytes recorded in the boxes are not
+  specified). Manifest `@check`; setup `!assumptions … set_box_boxarr_type`, the module in
+  `!require-only`.
