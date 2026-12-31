@@ -349,7 +349,8 @@ Section slice_uniq_place.
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
     lty_sshape X → lty_sshape X' → lty_fold X' = lty_fold X →
     (∀ xl xs ζm q, Q xl → P xs ζm q xl → rfn_conv (lty_rfn X xs ζm q) (lty_rfn X' xs (F xs q ζm) q)) →
-    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, P ys ζm q xl → ⧖(S d `max` g) -∗
+    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, lazyE ⊆ E → ptr_valid_range l (syn_vbsize (𝔄:=sliceₛ 𝔄) ys) →
+      P ys ζm q xl → ⧖(S d `max` g) -∗
       ltype_obown false false false false X 0 (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys (F ys q ζm) q) tπ d g tid l) →
     uniq_hole_convmFI κ X X' F Q P R.
@@ -379,7 +380,7 @@ Section slice_uniq_place.
     iMod (guarded_upd_run with "Hty H2 Upd") as "(H2 & #⧖' & %tπ0 & _ & N)"; [set_solver|].
     (* The contents with the outer tokens of their opened nodes, at [o = false]. *)
     rewrite utok_false. iCombine "N U" as "N". iEval (rewrite -ltype_obown_split) in "N".
-    iMod (Hc xl HQ E ζm x q0 tπ0 d g tid l HP with "⧖' N") as "[%HR N]".
+    iMod (Hc xl HQ E ζm x q0 tπ0 d g tid l HE Hvl HP with "⧖' N") as "[%HR N]".
     (* The new contents, at the same byte tree, related to the new refinement. *)
     iDestruct (ltype_obown_split with "N") as "[N U]".
     iAssert (⟨π, sem_pmeta (prfn_den (lty_rfn X' x (F x q0 ζm) q0) π) =
@@ -418,7 +419,8 @@ Section slice_uniq_place.
     uniq_hole_convmF κ X X' F Q P R.
   Proof.
     intros HX HX' Hf Hp Hr Hc. apply uniq_hole_convmFI_sub; [done|].
-    exact (uniq_hole_conv_slice_rfnmFI κ X X' F Q P R HX HX' Hf Hr Hc).
+    exact (uniq_hole_conv_slice_rfnmFI κ X X' F Q P R HX HX' Hf Hr
+      (λ xl HQ E ζm ys q tπ d g tid l _ _ HP, Hc xl HQ E ζm ys q tπ d g tid l HP)).
   Qed.
 
   Lemma uniq_hole_conv_slice_rfnm {𝔄 ℭl} `{!Sized 𝔄} κ (X X': lty (sliceₛ 𝔄))

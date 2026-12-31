@@ -881,7 +881,7 @@ Section slice_enum_place.
       + intros κ' Hu. apply uniq_hole_conv_slice_rfnmFI; [done|done| | |].
         * cbn [lty_fold]. f_equal. apply lty_fold_plug_eq'. by apply lty_fold_sumany_col.
         * intros xl xs ζm q _ Hn. apply rfn_conv_eq. by rewrite lty_rfn_freeze_sumany.
-        * iIntros (xl _ E' ζm ys q tπ d g tid l Hn) "#⧖ H !>". iSplit; [done|].
+        * iIntros (xl _ E' ζm ys q tπ d g tid l _ _ Hn) "#⧖ H !>". iSplit; [done|].
           by iApply (slice_freeze_sumany_bconv EL Ke lts j Kc ty κ 0 with "⧖ H").
       + intros Hu.
         have Hv : pctx_vfat K = true.
