@@ -10701,6 +10701,19 @@ Lemma unblock_tctx_vplace_slice_comp {𝔅 𝔄 𝔄l 𝔄l'} p α (K: pctx (sli
     (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
 ```
 
+**`unblock_tctx_oplace_slice_comp`** — the same on an owned path (`PctxOwnedPath K`, e.g. a `Box<[T]>` value, no unique borrow above), at a slice-typed hole (`pctx_hnsl K`): the slice nodes unblocked by `slty_cunblk` are given back; no receipt is needed *(typing/slice_share_own.v:18)*
+```coq
+Lemma unblock_tctx_oplace_slice_comp {𝔅 𝔄 𝔄l 𝔄l'} p n α (K: pctx (sliceₛ 𝔅) 𝔄) `{!PctxOwnedPath K}
+    (lt lt': lty (sliceₛ 𝔅)) (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
+  slty_cunblk α _ lt lt' →
+  pctx_hnsl K →
+  unblock_tctx E L α T T' f →
+  unblock_tctx E L α
+    (p ◁ₗown{n} pctx_plug K lt +:: T)
+    (p ◁ₗown{n} pctx_plug K lt' +:: T')
+    (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
+```
+
 **`unblock_tctx_oplace_drop`** — when `α` ends, a drop-blocked leaf `DropBlocked ty α` of a place rooted at an owned location becomes `Moved ty`, at the same value (its cells dropped); the unions of the path have no valid sibling of the hole's field (`PctxUExcl K`, as `unblock_tctx_oplace`) *(typing/place_own.v:955)*
 ```coq
 Lemma unblock_tctx_oplace_drop {𝔅 𝔄 𝔄l 𝔄l'} p n α (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} `{!PctxUExcl K}
@@ -12851,7 +12864,7 @@ Lemma type_vplace_slice_unfold_struct_at_instr {𝔄l 𝔅 𝔄} `{!TCForall Siz
     (λ post '-[x], post -[x]).
 ```
 
-**`type_vplace_slice_unfold_own_at_instr`** — the boxes at a position `Ke` of every element unfolded at once (`pctx_fields Ke`): `SliceLty (pctx_plug Ke (OfTy (own_ty n ty)))` to `SliceLty (pctx_plug Ke (OwnPtrLty n (OfTy ty)))`, value unchanged, at the whole referent of a unique borrow or at the pointee of a box there (`pctx_uend K = None → pctx_hmode K 0 = 1`: the boxes of the elements at `Owned 0` or `Owned 1`); also `tctx_unfold_oplace_slice_own_at` (in `Owned` mode at the pointee of the root box, `pctx_mode K 1 = 1`) *(typing/slice_box_place.v:373)*
+**`type_vplace_slice_unfold_own_at_instr`** — the boxes at a position `Ke` of every element unfolded at once (`pctx_fields Ke`): `SliceLty (pctx_plug Ke (OfTy (own_ty n ty)))` to `SliceLty (pctx_plug Ke (OwnPtrLty n (OfTy ty)))`, value unchanged, at the whole referent of a unique borrow, at the pointee of a box there, or at the unsized tail of the referent (`pctx_uend K = None → pctx_hmode K 0 = 1 ∨ (pctx_hmode K 0 = 0 ∧ pctx_vfat K = true)`: the boxes of the elements at `Owned 0` or `Owned 1`, at `Owned 0` only at a fat position); also `tctx_unfold_oplace_slice_own_at` (in `Owned` mode at the pointee of the root box, `pctx_mode K 1 = 1`) *(typing/slice_box_place.v:374)*
 ```coq
 Lemma type_vplace_slice_unfold_own_at_instr {𝔇 𝔅 𝔄} `{!Sized 𝔅} E L I p n (Ke: pctx (boxₛ 𝔇) 𝔅)
     (K: pctx (sliceₛ 𝔅) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔇) :
@@ -12859,7 +12872,7 @@ Lemma type_vplace_slice_unfold_own_at_instr {𝔇 𝔅 𝔄} `{!Sized 𝔅} E L 
   pctx_fields Ke →
   pat_blk_lfts (lty_pat (pctx_plug Ke (OfTy (own_ty n ty)))) = [] →
   pctx_hnsl K →
-  (pctx_uend K = None → pctx_hmode K 0 = 1%nat) →
+  (pctx_uend K = None → pctx_hmode K 0 = 1%nat ∨ (pctx_hmode K 0 = 0%nat ∧ pctx_vfat K = true)) →
   lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I
     +[p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OfTy (own_ty n ty))))]
@@ -12868,7 +12881,7 @@ Lemma type_vplace_slice_unfold_own_at_instr {𝔇 𝔅 𝔄} `{!Sized 𝔅} E L 
     (λ post '-[x], post -[x]).
 ```
 
-**`type_vplace_slice_fold_own_at_instr`** — the boxes folded back, at a slice-typed hole of any context that is not a part of a slice place; also `tctx_fold_oplace_slice_own_at` *(typing/slice_box_place.v:388)*
+**`type_vplace_slice_fold_own_at_instr`** — the boxes folded back, at a slice-typed hole of any context that is not a part of a slice place; also `tctx_fold_oplace_slice_own_at` *(typing/slice_box_place.v:390)*
 ```coq
 Lemma type_vplace_slice_fold_own_at_instr {𝔇 𝔅 𝔄} `{!Sized 𝔅} E L I p n (Ke: pctx (boxₛ 𝔇) 𝔅)
     (K: pctx (sliceₛ 𝔅) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔇) :
@@ -12880,6 +12893,22 @@ Lemma type_vplace_slice_fold_own_at_instr {𝔇 𝔅 𝔄} `{!Sized 𝔅} E L I 
     +[p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OwnPtrLty n (OfTy ty))))]
     (Seq Skip Skip)
     (const +[p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OfTy (own_ty n ty))))])
+    (λ post '-[x], post -[x]).
+```
+
+**`type_vplace_asslice_unfold_own_at_instr`** — the column box unfold at the slice place `AsSliceLty n aty _` of an array (`pctx_fields Ke`; at the whole referent of a unique borrow, or `pctx_hmode K 0 = 1`); also `type_vplace_asslice_fold_own_at_instr` (back) *(typing/slice_box_arr.v:105)*
+```coq
+Lemma type_vplace_asslice_unfold_own_at_instr {𝔇 𝔅 𝔄} E L I p n `{!ArrayLen n} (aty: type 𝔅) m
+    (Ke: pctx (boxₛ 𝔇) 𝔅) (K: pctx (arrayₛ n 𝔅) 𝔄) `{!PctxNoRes K} `{!PctxVRoot K} (ty: type 𝔇) :
+  syn_sized 𝔇 ∨ syn_kind 𝔇 ≠ MKThin →
+  pctx_fields Ke →
+  pat_blk_lfts (lty_pat (pctx_plug Ke (OfTy (own_ty m ty)))) = [] →
+  (pctx_uend K = None → pctx_hmode K 0 = 1%nat) →
+  lctx_lft_alive E L (pctx_lft K) →
+  typed_instr E L I
+    +[p ◁ₗ pctx_plug K (AsSliceLty n aty (SliceLty (pctx_plug Ke (OfTy (own_ty m ty)))))]
+    (Seq Skip Skip)
+    (const +[p ◁ₗ pctx_plug K (AsSliceLty n aty (SliceLty (pctx_plug Ke (OwnPtrLty m (OfTy ty)))))])
     (λ post '-[x], post -[x]).
 ```
 
@@ -13671,6 +13700,30 @@ Lemma unblock_tctx_vplace_slice_col_cpos_own {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Si
       f π xl xl').
 ```
 
+**`unblock_tctx_vplace_slice_col_tail_cpos`** — the column unblock through boxes (`pctx_cpos Ke`) at the unsized tail of the referent of a unique borrow (`pctx_fat Kt true`; e.g. `*b.data[i].0` for `b: &mut T`, `struct T { len: usize, data: [(Box<u64>, u64)] }`), as `unblock_tctx_vplace_slice_col_tail`, every element `y` becoming `pctx_wset Ke y z.1 z.2` *(typing/slice_box_arr.v:313)*
+```coq
+Lemma unblock_tctx_vplace_slice_col_tail_cpos {𝔄 𝔉 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄} `{!Sized 𝔇} p
+    (K: pctx 𝔉 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Kt: pctx (sliceₛ 𝔄) 𝔉) (Ke: pctx 𝔇 𝔄)
+    (ty: type 𝔇) κ (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
+  pctx_cpos Ke →
+  pctx_fat Kt true = true →
+  pctx_hnsl K →
+  is_Some (pctx_uend K) →
+  lctx_lft_alive E L (pctx_lft K ⊓ ty_lft ty) →
+  unblock_tctx E L κ T T' f →
+  unblock_tctx E L κ
+    (p ◁ₗ pctx_plug K (pctx_plug Kt (SliceLty (pctx_plug Ke (UniqBlocked ty κ)))) +:: T)
+    (p ◁ₗ pctx_plug K (pctx_plug Kt (SliceLty (pctx_plug Ke (OfTy ty)))) +:: T')
+    (λ π '(x -:: xl), λ '(x' -:: xl'), x'.2 = x.2 ∧
+      (∃ zs: list (~~𝔇 * list fbyte), length zs = length (pctx_get Kt (pctx_get K x.1)) ∧
+        x'.1 = pctx_set K x.1 (pctx_set Kt (pctx_get K x.1)
+          (zip_with (λ y z, pctx_wset Ke y z.1 z.2) (pctx_get Kt (pctx_get K x.1)) zs)) ∧
+        ∀ j y z, pctx_get Kt (pctx_get K x.1) !! j = Some y → zs !! j = Some z →
+          vπ z.1 π = place_rfn_den (blk_rfn (pctx_get Ke y) x.2
+            (pctx_path Ke (fcode j ++ pctx_path Kt (pctx_vpath K)))) π) ∧
+      f π xl xl').
+```
+
 **`unblock_tctx_vplace_asslice_col`** — the same column unblock at the slice place `AsSliceLty n aty _` of an array that is the whole referent of a unique borrow (`&mut [T; n]`, `is_Some (pctx_uend K)`): the new value of the array is `parray_set n` of the unblocked elements, the element paths are below `fcode 0` of the array *(typing/slice_unblock_place.v:533)*
 ```coq
 Lemma unblock_tctx_vplace_asslice_col {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄} `{!Sized 𝔇} p n `{!ArrayLen n}
@@ -13689,6 +13742,28 @@ Lemma unblock_tctx_vplace_asslice_col {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized �
           (zip_with (pctx_set Ke) (array_to_list (pctx_get K x.1)) xs)) ∧
         ∀ j y z, array_to_list (pctx_get K x.1) !! j = Some y → xs !! j = Some z →
           vπ z π = place_rfn_den (blk_rfn (pctx_get Ke y) x.2
+            (pctx_path Ke (fcode j ++ fcode 0 ++ pctx_vpath K))) π) ∧
+      f π xl xl').
+```
+
+**`unblock_tctx_vplace_asslice_col_cpos`** — the column unblock through boxes (`pctx_cpos Ke`) at the slice place of an array that is the whole referent of a unique borrow (`*a[i].0` for `a: &mut [(Box<u64>, u64); n]`): the new value of the array is `parray_set n` of the elements `pctx_wset Ke y z.1 z.2`, the element paths below `fcode 0` of the array *(typing/slice_box_arr.v:140)*
+```coq
+Lemma unblock_tctx_vplace_asslice_col_cpos {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄} `{!Sized 𝔇} p n `{!ArrayLen n}
+    (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (aty: type 𝔄) (Ke: pctx 𝔇 𝔄)
+    (ty: type 𝔇) κ (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
+  pctx_cpos Ke →
+  is_Some (pctx_uend K) →
+  lctx_lft_alive E L (pctx_lft K ⊓ ty_lft ty) →
+  unblock_tctx E L κ T T' f →
+  unblock_tctx E L κ
+    (p ◁ₗ pctx_plug K (AsSliceLty n aty (SliceLty (pctx_plug Ke (UniqBlocked ty κ)))) +:: T)
+    (p ◁ₗ pctx_plug K (AsSliceLty n aty (SliceLty (pctx_plug Ke (OfTy ty)))) +:: T')
+    (λ π '(x -:: xl), λ '(x' -:: xl'), x'.2 = x.2 ∧
+      (∃ zs: list (~~𝔇 * list fbyte), length zs = n ∧
+        x'.1 = pctx_set K x.1 (parray_set n (pctx_get K x.1)
+          (zip_with (λ y z, pctx_wset Ke y z.1 z.2) (array_to_list (pctx_get K x.1)) zs)) ∧
+        ∀ j y z, array_to_list (pctx_get K x.1) !! j = Some y → zs !! j = Some z →
+          vπ z.1 π = place_rfn_den (blk_rfn (pctx_get Ke y) x.2
             (pctx_path Ke (fcode j ++ fcode 0 ++ pctx_vpath K))) π) ∧
       f π xl xl').
 ```
@@ -17374,7 +17449,7 @@ Notation tctx_interp tid :=
 ## Status
 
 - Generated by `tools/interface/gen_interface.py` from `tools/interface/setup.txt` and `tools/interface/manifest.txt`; regenerate with `make interface` after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the `Context` of the enclosing section (`Σ`, `typeG Σ`, …) is not shown; locations come from Coq's `Locate`, the axioms from `Print Assumptions`. Locations are relative to `src/lambda_verus/`. This version has no links; `design_docs/interface.html` is the same report with the names linked to their entries.
-- Generated: 2026-12-31; branch `slice-leftovers-2`, HEAD `b5b4762f slice-leftovers-2: the column unblock at the slice place of an array in a box in Owned mode (unblock_tctx_vplace_asslice_col_own, vplace_acol_finb); example set_fst_boxarr (2026-12-31)`.
-- VerusBelt sources (`src/lambda_verus`): 351 files (142 examples), 214934 lines, 8465 lemmas/theorems, 0 `Admitted`.
-- This report: 1594 items in 5 sections.
-- Axioms (`Print Assumptions` of the 368 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2026-12-31; branch `slice-leftovers-3`, HEAD `a8463e0b slice-leftovers-3: compound unblock of a shared slice column on an owned path (Box<[T]> value); example get_set_boxval (2026-12-31)`.
+- VerusBelt sources (`src/lambda_verus`): 355 files (144 examples), 216006 lines, 8481 lemmas/theorems, 0 `Admitted`.
+- This report: 1598 items in 5 sections.
+- Axioms (`Print Assumptions` of the 371 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.

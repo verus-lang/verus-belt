@@ -331,3 +331,65 @@ vok`.
   bounds, the returned slice is `b` with `.0` of the element `j` at `b[i].0`. Manifest `@check
   unblock_tctx_oplace_slice_comp`; setup `!assumptions … get_set_boxval_type`, the module in
   `!require-only`.
+
+### Item 4, first point (the column unblock at a split part below a unique borrow without a box): assessed, not done
+
+Joining first covers the programs whose two parts have the same element place type at the end of
+the lifetime (the `_blk` joins accept blocked columns, `type_vplace_slice_join_blk_path_instr`;
+then the column unblock at the whole referent). It does not cover a split whose parts carry
+different blocked columns when the first lifetime ends (e.g. `.0` of an element of the left part
+blocked at `β`, `.1` of an element of the right part blocked at a longer `γ`: the parts cannot be
+joined while `γ` lives, and `β` ends first). Such programs need the column unblock at the split
+part itself, in `Owned 0` mode below the unique borrow (the hole is not the whole referent, so
+`unblock_tctx_vplace_slice_col` does not apply, and `unblock_tctx_vplace_slice_col_own` needs the
+bytes recorded in a box, `pctx_box_tail K`). Plan: as `unblock_tctx_vplace_slice_col_own`, with the
+bytes written into the referent of the unique borrow through `vroot_bacc_cpd_fat` (the referent
+is a cpd node: its value is updated, no bytes are recorded above the part), i.e. the `Uniq` access
+of `unblock_tctx_vplace_slice_col_tail` with the concat steps of `Ks` opened and closed around
+`slice_col_unblock_bown` (`ltype_obown_gplug_open`/`_close` at a `pctx_concats` context, as the
+split rules do). Not a permanent exclusion: recorded as a remaining item.
+
+### Closing of round 3 (2026-12-31)
+
+Closed on the state above (context budget). `make clean`, then `make -j16 vos`, `make -j16 vok`
+and `make -j16`: no errors, no "Solve Obligations tactic returned error"; no `Admitted`/`admit` in
+the sources. `make interface-axioms`: `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (371 checked theorems); every `!assumptions` module is in `!require-only`. `tools/interface/closure_check.py`: 0 missing.
+The regenerated interface is committed.
+
+#### Printed changes against `origin/main` (0a9437c5), final classification
+
+| items | change | class |
+|---|---|---|
+| `type_vplace_slice_unfold_own_at_instr` | premise `pctx_uend K = None → pctx_hmode K 0 = 1` weakened to `pctx_uend K = None → pctx_hmode K 0 = 1 ∨ (pctx_hmode K 0 = 0 ∧ pctx_vfat K = true)`; manifest description updated | pure weakening |
+| `type_vplace_asslice_unfold_own_at_instr` (with `type_vplace_asslice_fold_own_at_instr` in its text) | new rules (the column box unfold/fold at the slice place of an array) | new items |
+| `unblock_tctx_vplace_asslice_col_cpos` | new rule (the column unblock through boxes at the slice place of an array, `&mut [T; n]`) | new item |
+| `unblock_tctx_vplace_slice_col_tail_cpos` | new rule (the column unblock through boxes at the unsized tail of a referent) | new item |
+| `unblock_tctx_oplace_slice_comp` | new rule (the compound unblock of a slice node on an owned path) | new item |
+| `set_box_arr_type`, `set_tail_box_type` (examples/slice_box_arr.v), `get_set_boxval_type` (examples/slice_share_own.v) | new examples | new items |
+
+Item-by-item diff of `design_docs/interface.md` against `origin/main` (0a9437c5): 4 new items (`type_vplace_asslice_unfold_own_at_instr`, `unblock_tctx_vplace_asslice_col_cpos`, `unblock_tctx_vplace_slice_col_tail_cpos`, `unblock_tctx_oplace_slice_comp`), 0 removed, 1 changed (`type_vplace_slice_unfold_own_at_instr`, the pure weakening above); source locations of items in edited files may move. The three examples are new `!assumptions` entries. Nothing needs approval.
+
+#### Remaining items (not done on `slice-leftovers-3`)
+
+1. Stage-C rest: prophecy-dependent `&mut` referents in the column form (`syn_pindep 𝔇 = false`,
+   e.g. `&mut [(&mut &mut T, U)]`: the D3 (b) phantom at a default variable); such programs use the
+   focus form.
+2. The D3 (b) freeze (a column of prophecy-dependent leaves; plan in
+   `design_docs/slice-unfold-handover.md`, "Freeze of a column of prophecy-dependent leaves",
+   500–800 lines); such joins use P3 signatures.
+3. Arrays that are struct fields (`&mut s.a[i].0`; the backend fact `pctx_xseen K = false → bk =
+   []`, plan in `design_docs/slice-unfold-handover.md`, 400–700 lines). Note: R3.2 passes the
+   weaker fact `pctx_vfat K → bk = []` to the `Owned` callback of `vhole_convh`; the plan extends
+   it to `pctx_xseen K = false`.
+4. `Owned` unblocks still open: the column unblock at a split part below a unique borrow without a
+   box (assessed above: needed when the parts cannot be joined first); the `Owned` form of
+   `unblock_tctx_vplace_slice_col_sumany` (`Box<[(Option<…>, …)]>`; the byte machinery of
+   `slice_unblock_own.v` at a `SumAnyLty` column); the `Owned` forms of the cpos unblock at the
+   slice place of an array in a box (`Box<[(Box<u64>, u64); n]>`, a combination of
+   `unblock_tctx_vplace_asslice_col_own` and `unblock_tctx_vplace_slice_col_cpos_own`), if a
+   program needs it.
+5. The split-part version of the element-wise rules (optional).
+6. Stage 9 column forms (`design_docs/slice-followup-handover.md`, "Stage 9 column forms:
+   analysis"): the exact-mask and field-focused column unfolds of unions, the column fold, u1 (the
+   absorb through a union field, with the counting-storage exchange), r6, `slty_excl` (M§4.4),
+   `lty_excl` of `SumAnyLty`.

@@ -7434,6 +7434,16 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K lt +:: T)
     (p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K lt' +:: T')
     (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').</code></pre>
+<p class="item" id="def-unblock_tctx_oplace_slice_comp"><strong><code>unblock_tctx_oplace_slice_comp</code></strong> — the same on an owned path (<code><a href="#def-PctxOwnedPath">PctxOwnedPath</a> K</code>, e.g. a <code>Box&lt;[T]&gt;</code> value, no unique borrow above), at a slice-typed hole (<code><a href="#def-pctx_hnsl">pctx_hnsl</a> K</code>): the slice nodes unblocked by <code>slty_cunblk</code> are given back; no receipt is needed <span class="loc">typing/slice_share_own.v:18</span></p>
+<pre><code>Lemma unblock_tctx_oplace_slice_comp {𝔅 𝔄 𝔄l 𝔄l'} p n α (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔅) 𝔄) `{!<a href="#def-PctxOwnedPath">PctxOwnedPath</a> K}
+    (lt lt': <a href="#def-lty">lty</a> (<a href="#def-syn_type">sliceₛ</a> 𝔅)) (T: <a href="#def-tctx">tctx</a> 𝔄l) (T': <a href="#def-tctx">tctx</a> 𝔄l') E L f :
+  slty_cunblk α _ lt lt' →
+  <a href="#def-pctx_hnsl">pctx_hnsl</a> K →
+  <a href="#def-unblock_tctx">unblock_tctx</a> E L α T T' f →
+  <a href="#def-unblock_tctx">unblock_tctx</a> E L α
+    (p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K lt +:: T)
+    (p <a href="#notation-u25c1-u2097own-u7b">◁ₗown{</a>n} <a href="#def-pctx_plug">pctx_plug</a> K lt' +:: T')
+    (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').</code></pre>
 <p class="item" id="def-unblock_tctx_oplace_drop"><strong><code>unblock_tctx_oplace_drop</code></strong> — when <code>α</code> ends, a drop-blocked leaf <code><a href="#def-lty">DropBlocked</a> ty α</code> of a place rooted at an owned location becomes <code><a href="#def-lty">Moved</a> ty</code>, at the same value (its cells dropped); the unions of the path have no valid sibling of the hole's field (<code><a href="#def-PctxUExcl">PctxUExcl</a> K</code>, as <code>unblock_tctx_oplace</code>) <span class="loc">typing/place_own.v:955</span></p>
 <pre><code>Lemma unblock_tctx_oplace_drop {𝔅 𝔄 𝔄l 𝔄l'} p n α (K: <a href="#def-pctx">pctx</a> 𝔅 𝔄) `{!<a href="#def-PctxOwnedPath">PctxOwnedPath</a> K} `{!<a href="#def-PctxUExcl">PctxUExcl</a> K}
     (ty: <a href="#def-type">type</a> 𝔅) (T: <a href="#def-tctx">tctx</a> 𝔄l) (T': <a href="#def-tctx">tctx</a> 𝔄l') E L f :
@@ -9055,21 +9065,21 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (const
       +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-StructLty">StructLty</a> Lay (<a href="#def-hmap">hmap</a> (λ _ ty, <a href="#def-lty">OfTy</a> ty) tyl))))])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_vplace_slice_unfold_own_at_instr"><strong><code>type_vplace_slice_unfold_own_at_instr</code></strong> — the boxes at a position <code>Ke</code> of every element unfolded at once (<code><a href="#def-pctx_fields">pctx_fields</a> Ke</code>): <code><a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OfTy</a> (<a href="#def-own_ty">own_ty</a> n ty)))</code> to <code><a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OwnPtrLty</a> n (<a href="#def-lty">OfTy</a> ty)))</code>, value unchanged, at the whole referent of a unique borrow or at the pointee of a box there (<code><a href="#def-pctx_uend">pctx_uend</a> K = None → <a href="#def-pctx_hmode">pctx_hmode</a> K 0 = 1</code>: the boxes of the elements at <code><a href="#def-bor_kind">Owned</a> 0</code> or <code><a href="#def-bor_kind">Owned</a> 1</code>); also <code>tctx_unfold_oplace_slice_own_at</code> (in <code><a href="#def-bor_kind">Owned</a></code> mode at the pointee of the root box, <code><a href="#def-pctx_mode">pctx_mode</a> K 1 = 1</code>) <span class="loc">typing/slice_box_place.v:373</span></p>
+<p class="item" id="def-type_vplace_slice_unfold_own_at_instr"><strong><code>type_vplace_slice_unfold_own_at_instr</code></strong> — the boxes at a position <code>Ke</code> of every element unfolded at once (<code><a href="#def-pctx_fields">pctx_fields</a> Ke</code>): <code><a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OfTy</a> (<a href="#def-own_ty">own_ty</a> n ty)))</code> to <code><a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OwnPtrLty</a> n (<a href="#def-lty">OfTy</a> ty)))</code>, value unchanged, at the whole referent of a unique borrow, at the pointee of a box there, or at the unsized tail of the referent (<code><a href="#def-pctx_uend">pctx_uend</a> K = None → <a href="#def-pctx_hmode">pctx_hmode</a> K 0 = 1 ∨ (<a href="#def-pctx_hmode">pctx_hmode</a> K 0 = 0 ∧ <a href="#def-pctx_vfat">pctx_vfat</a> K = true)</code>: the boxes of the elements at <code><a href="#def-bor_kind">Owned</a> 0</code> or <code><a href="#def-bor_kind">Owned</a> 1</code>, at <code><a href="#def-bor_kind">Owned</a> 0</code> only at a fat position); also <code>tctx_unfold_oplace_slice_own_at</code> (in <code><a href="#def-bor_kind">Owned</a></code> mode at the pointee of the root box, <code><a href="#def-pctx_mode">pctx_mode</a> K 1 = 1</code>) <span class="loc">typing/slice_box_place.v:374</span></p>
 <pre><code>Lemma type_vplace_slice_unfold_own_at_instr {𝔇 𝔅 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔅} E L I p n (Ke: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">boxₛ</a> 𝔇) 𝔅)
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔅) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (ty: <a href="#def-type">type</a> 𝔇) :
   <a href="#def-syn_sized">syn_sized</a> 𝔇 ∨ <a href="#def-syn_kind">syn_kind</a> 𝔇 ≠ <a href="#def-meta_kind">MKThin</a> →
   <a href="#def-pctx_fields">pctx_fields</a> Ke →
   <a href="#def-pat_blk_lfts">pat_blk_lfts</a> (<a href="#def-lty_pat">lty_pat</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OfTy</a> (<a href="#def-own_ty">own_ty</a> n ty)))) = [] →
   <a href="#def-pctx_hnsl">pctx_hnsl</a> K →
-  (<a href="#def-pctx_uend">pctx_uend</a> K = None → <a href="#def-pctx_hmode">pctx_hmode</a> K 0 = 1%nat) →
+  (<a href="#def-pctx_uend">pctx_uend</a> K = None → <a href="#def-pctx_hmode">pctx_hmode</a> K 0 = 1%nat ∨ (<a href="#def-pctx_hmode">pctx_hmode</a> K 0 = 0%nat ∧ <a href="#def-pctx_vfat">pctx_vfat</a> K = true)) →
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
   <a href="#def-typed_instr">typed_instr</a> E L I
     +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OfTy</a> (<a href="#def-own_ty">own_ty</a> n ty))))]
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OwnPtrLty</a> n (<a href="#def-lty">OfTy</a> ty))))])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_vplace_slice_fold_own_at_instr"><strong><code>type_vplace_slice_fold_own_at_instr</code></strong> — the boxes folded back, at a slice-typed hole of any context that is not a part of a slice place; also <code>tctx_fold_oplace_slice_own_at</code> <span class="loc">typing/slice_box_place.v:388</span></p>
+<p class="item" id="def-type_vplace_slice_fold_own_at_instr"><strong><code>type_vplace_slice_fold_own_at_instr</code></strong> — the boxes folded back, at a slice-typed hole of any context that is not a part of a slice place; also <code>tctx_fold_oplace_slice_own_at</code> <span class="loc">typing/slice_box_place.v:390</span></p>
 <pre><code>Lemma type_vplace_slice_fold_own_at_instr {𝔇 𝔅 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔅} E L I p n (Ke: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">boxₛ</a> 𝔇) 𝔅)
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔅) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (ty: <a href="#def-type">type</a> 𝔇) :
   <a href="#def-pctx_fields">pctx_fields</a> Ke →
@@ -9080,6 +9090,19 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OwnPtrLty</a> n (<a href="#def-lty">OfTy</a> ty))))]
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OfTy</a> (<a href="#def-own_ty">own_ty</a> n ty))))])
+    (λ post '-[x], post -[x]).</code></pre>
+<p class="item" id="def-type_vplace_asslice_unfold_own_at_instr"><strong><code>type_vplace_asslice_unfold_own_at_instr</code></strong> — the column box unfold at the slice place <code><a href="#def-lty">AsSliceLty</a> n aty _</code> of an array (<code><a href="#def-pctx_fields">pctx_fields</a> Ke</code>; at the whole referent of a unique borrow, or <code><a href="#def-pctx_hmode">pctx_hmode</a> K 0 = 1</code>); also <code>type_vplace_asslice_fold_own_at_instr</code> (back) <span class="loc">typing/slice_box_arr.v:105</span></p>
+<pre><code>Lemma type_vplace_asslice_unfold_own_at_instr {𝔇 𝔅 𝔄} E L I p n `{!<a href="#def-ArrayLen">ArrayLen</a> n} (aty: <a href="#def-type">type</a> 𝔅) m
+    (Ke: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">boxₛ</a> 𝔇) 𝔅) (K: <a href="#def-pctx">pctx</a> (<a href="#def-array-u209b">arrayₛ</a> n 𝔅) 𝔄) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (ty: <a href="#def-type">type</a> 𝔇) :
+  <a href="#def-syn_sized">syn_sized</a> 𝔇 ∨ <a href="#def-syn_kind">syn_kind</a> 𝔇 ≠ <a href="#def-meta_kind">MKThin</a> →
+  <a href="#def-pctx_fields">pctx_fields</a> Ke →
+  <a href="#def-pat_blk_lfts">pat_blk_lfts</a> (<a href="#def-lty_pat">lty_pat</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OfTy</a> (<a href="#def-own_ty">own_ty</a> m ty)))) = [] →
+  (<a href="#def-pctx_uend">pctx_uend</a> K = None → <a href="#def-pctx_hmode">pctx_hmode</a> K 0 = 1%nat) →
+  <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
+  <a href="#def-typed_instr">typed_instr</a> E L I
+    +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">AsSliceLty</a> n aty (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OfTy</a> (<a href="#def-own_ty">own_ty</a> m ty)))))]
+    (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
+    (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">AsSliceLty</a> n aty (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OwnPtrLty</a> m (<a href="#def-lty">OfTy</a> ty)))))])
     (λ post '-[x], post -[x]).</code></pre>
 <p class="item" id="def-type_vplace_slice_uniq_unfold_instr"><strong><code>type_vplace_slice_uniq_unfold_instr</code></strong> — the unique borrows at a position <code>Ke</code> of every element unfolded at once (<code><a href="#def-pctx_fields">pctx_fields</a> Ke</code>): <code><a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OfTy</a> (&amp;uniq{κ'} ty)))</code> to <code><a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">UniqLty</a> (<a href="#def-lty">OfTy</a> ty) κ'))</code>, value unchanged, at the whole referent of a unique borrow (<code>is_Some (<a href="#def-pctx_uend">pctx_uend</a> K)</code>), <code>κ'</code> alive; the receipts of the nodes paid by <code><a href="#def-skips">skips</a> <a href="#def-max_usize">max_usize</a></code>, one package per element <span class="loc">typing/slice_uniq_col.v:371</span></p>
 <pre><code>Lemma type_vplace_slice_uniq_unfold_instr {𝔄 𝔅 𝔇} `{!<a href="#def-Sized">Sized</a> 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) 𝔅)
@@ -9749,6 +9772,27 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
           <a href="#def-v-u3c0">vπ</a> z.1 π = <a href="#def-place_rfn_den">place_rfn_den</a>
             (<a href="#def-blk_rfn">blk_rfn</a> (<a href="#def-pctx_get">pctx_get</a> Ke y) x.2 (<a href="#def-pctx_path">pctx_path</a> Ke (<a href="#def-fcode">fcode</a> j ++ <a href="#def-pctx_vpath">pctx_vpath</a> K))) π) ∧
       f π xl xl').</code></pre>
+<p class="item" id="def-unblock_tctx_vplace_slice_col_tail_cpos"><strong><code>unblock_tctx_vplace_slice_col_tail_cpos</code></strong> — the column unblock through boxes (<code><a href="#def-pctx_cpos">pctx_cpos</a> Ke</code>) at the unsized tail of the referent of a unique borrow (<code><a href="#def-pctx_fat">pctx_fat</a> Kt true</code>; e.g. <code>*b.data[i].0</code> for <code>b: &amp;mut T</code>, <code>struct T { len: <a href="#def-usize">usize</a>, data: [(Box&lt;u64&gt;, u64)] }</code>), as <code><a href="#def-unblock_tctx_vplace_slice_col_tail">unblock_tctx_vplace_slice_col_tail</a></code>, every element <code>y</code> becoming <code><a href="#def-pctx_wset">pctx_wset</a> Ke y z.1 z.2</code> <span class="loc">typing/slice_box_arr.v:313</span></p>
+<pre><code>Lemma unblock_tctx_vplace_slice_col_tail_cpos {𝔄 𝔉 𝔅 𝔇 𝔄l 𝔄l'} `{!<a href="#def-Sized">Sized</a> 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔇} p
+    (K: <a href="#def-pctx">pctx</a> 𝔉 𝔅) `{!<a href="#def-PctxNoShr">PctxNoShr</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (Kt: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) 𝔉) (Ke: <a href="#def-pctx">pctx</a> 𝔇 𝔄)
+    (ty: <a href="#def-type">type</a> 𝔇) κ (T: <a href="#def-tctx">tctx</a> 𝔄l) (T': <a href="#def-tctx">tctx</a> 𝔄l') E L f :
+  <a href="#def-pctx_cpos">pctx_cpos</a> Ke →
+  <a href="#def-pctx_fat">pctx_fat</a> Kt true = true →
+  <a href="#def-pctx_hnsl">pctx_hnsl</a> K →
+  is_Some (<a href="#def-pctx_uend">pctx_uend</a> K) →
+  <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K ⊓ <a href="#def-ty_lft">ty_lft</a> ty) →
+  <a href="#def-unblock_tctx">unblock_tctx</a> E L κ T T' f →
+  <a href="#def-unblock_tctx">unblock_tctx</a> E L κ
+    (p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-pctx_plug">pctx_plug</a> Kt (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">UniqBlocked</a> ty κ)))) +:: T)
+    (p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-pctx_plug">pctx_plug</a> Kt (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OfTy</a> ty)))) +:: T')
+    (λ π '(x -:: xl), λ '(x' -:: xl'), x'.2 = x.2 ∧
+      (∃ zs: list (~~𝔇 * list <a href="#def-fbyte">fbyte</a>), length zs = length (<a href="#def-pctx_get">pctx_get</a> Kt (<a href="#def-pctx_get">pctx_get</a> K x.1)) ∧
+        x'.1 = <a href="#def-pctx_set">pctx_set</a> K x.1 (<a href="#def-pctx_set">pctx_set</a> Kt (<a href="#def-pctx_get">pctx_get</a> K x.1)
+          (zip_with (λ y z, <a href="#def-pctx_wset">pctx_wset</a> Ke y z.1 z.2) (<a href="#def-pctx_get">pctx_get</a> Kt (<a href="#def-pctx_get">pctx_get</a> K x.1)) zs)) ∧
+        ∀ j y z, <a href="#def-pctx_get">pctx_get</a> Kt (<a href="#def-pctx_get">pctx_get</a> K x.1) !! j = Some y → zs !! j = Some z →
+          <a href="#def-v-u3c0">vπ</a> z.1 π = <a href="#def-place_rfn_den">place_rfn_den</a> (<a href="#def-blk_rfn">blk_rfn</a> (<a href="#def-pctx_get">pctx_get</a> Ke y) x.2
+            (<a href="#def-pctx_path">pctx_path</a> Ke (<a href="#def-fcode">fcode</a> j ++ <a href="#def-pctx_path">pctx_path</a> Kt (<a href="#def-pctx_vpath">pctx_vpath</a> K)))) π) ∧
+      f π xl xl').</code></pre>
 <p class="item" id="def-unblock_tctx_vplace_asslice_col"><strong><code>unblock_tctx_vplace_asslice_col</code></strong> — the same column unblock at the slice place <code><a href="#def-lty">AsSliceLty</a> n aty _</code> of an array that is the whole referent of a unique borrow (<code>&amp;mut [T; n]</code>, <code>is_Some (<a href="#def-pctx_uend">pctx_uend</a> K)</code>): the new value of the array is <code><a href="#def-parray_set">parray_set</a> n</code> of the unblocked elements, the element paths are below <code><a href="#def-fcode">fcode</a> 0</code> of the array <span class="loc">typing/slice_unblock_place.v:533</span></p>
 <pre><code>Lemma unblock_tctx_vplace_asslice_col {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!<a href="#def-Sized">Sized</a> 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔇} p n `{!<a href="#def-ArrayLen">ArrayLen</a> n}
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-array-u209b">arrayₛ</a> n 𝔄) 𝔅) `{!<a href="#def-PctxNoShr">PctxNoShr</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (aty: <a href="#def-type">type</a> 𝔄) (Ke: <a href="#def-pctx">pctx</a> 𝔇 𝔄)
@@ -9766,6 +9810,25 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
           (zip_with (<a href="#def-pctx_set">pctx_set</a> Ke) (<a href="#def-array_to_list">array_to_list</a> (<a href="#def-pctx_get">pctx_get</a> K x.1)) xs)) ∧
         ∀ j y z, <a href="#def-array_to_list">array_to_list</a> (<a href="#def-pctx_get">pctx_get</a> K x.1) !! j = Some y → xs !! j = Some z →
           <a href="#def-v-u3c0">vπ</a> z π = <a href="#def-place_rfn_den">place_rfn_den</a> (<a href="#def-blk_rfn">blk_rfn</a> (<a href="#def-pctx_get">pctx_get</a> Ke y) x.2
+            (<a href="#def-pctx_path">pctx_path</a> Ke (<a href="#def-fcode">fcode</a> j ++ <a href="#def-fcode">fcode</a> 0 ++ <a href="#def-pctx_vpath">pctx_vpath</a> K))) π) ∧
+      f π xl xl').</code></pre>
+<p class="item" id="def-unblock_tctx_vplace_asslice_col_cpos"><strong><code>unblock_tctx_vplace_asslice_col_cpos</code></strong> — the column unblock through boxes (<code><a href="#def-pctx_cpos">pctx_cpos</a> Ke</code>) at the slice place of an array that is the whole referent of a unique borrow (<code>*a[i].0</code> for <code>a: &amp;mut [(Box&lt;u64&gt;, u64); n]</code>): the new value of the array is <code><a href="#def-parray_set">parray_set</a> n</code> of the elements <code><a href="#def-pctx_wset">pctx_wset</a> Ke y z.1 z.2</code>, the element paths below <code><a href="#def-fcode">fcode</a> 0</code> of the array <span class="loc">typing/slice_box_arr.v:140</span></p>
+<pre><code>Lemma unblock_tctx_vplace_asslice_col_cpos {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!<a href="#def-Sized">Sized</a> 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔇} p n `{!<a href="#def-ArrayLen">ArrayLen</a> n}
+    (K: <a href="#def-pctx">pctx</a> (<a href="#def-array-u209b">arrayₛ</a> n 𝔄) 𝔅) `{!<a href="#def-PctxNoShr">PctxNoShr</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (aty: <a href="#def-type">type</a> 𝔄) (Ke: <a href="#def-pctx">pctx</a> 𝔇 𝔄)
+    (ty: <a href="#def-type">type</a> 𝔇) κ (T: <a href="#def-tctx">tctx</a> 𝔄l) (T': <a href="#def-tctx">tctx</a> 𝔄l') E L f :
+  <a href="#def-pctx_cpos">pctx_cpos</a> Ke →
+  is_Some (<a href="#def-pctx_uend">pctx_uend</a> K) →
+  <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K ⊓ <a href="#def-ty_lft">ty_lft</a> ty) →
+  <a href="#def-unblock_tctx">unblock_tctx</a> E L κ T T' f →
+  <a href="#def-unblock_tctx">unblock_tctx</a> E L κ
+    (p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">AsSliceLty</a> n aty (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">UniqBlocked</a> ty κ)))) +:: T)
+    (p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">AsSliceLty</a> n aty (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OfTy</a> ty)))) +:: T')
+    (λ π '(x -:: xl), λ '(x' -:: xl'), x'.2 = x.2 ∧
+      (∃ zs: list (~~𝔇 * list <a href="#def-fbyte">fbyte</a>), length zs = n ∧
+        x'.1 = <a href="#def-pctx_set">pctx_set</a> K x.1 (<a href="#def-parray_set">parray_set</a> n (<a href="#def-pctx_get">pctx_get</a> K x.1)
+          (zip_with (λ y z, <a href="#def-pctx_wset">pctx_wset</a> Ke y z.1 z.2) (<a href="#def-array_to_list">array_to_list</a> (<a href="#def-pctx_get">pctx_get</a> K x.1)) zs)) ∧
+        ∀ j y z, <a href="#def-array_to_list">array_to_list</a> (<a href="#def-pctx_get">pctx_get</a> K x.1) !! j = Some y → zs !! j = Some z →
+          <a href="#def-v-u3c0">vπ</a> z.1 π = <a href="#def-place_rfn_den">place_rfn_den</a> (<a href="#def-blk_rfn">blk_rfn</a> (<a href="#def-pctx_get">pctx_get</a> Ke y) x.2
             (<a href="#def-pctx_path">pctx_path</a> Ke (<a href="#def-fcode">fcode</a> j ++ <a href="#def-fcode">fcode</a> 0 ++ <a href="#def-pctx_vpath">pctx_vpath</a> K))) π) ∧
       f π xl xl').</code></pre>
 <p class="item" id="def-unblock_tctx_vplace_asslice_col_own"><strong><code>unblock_tctx_vplace_asslice_col_own</code></strong> — the column unblock of <code><a href="#def-unblock_tctx_vplace_asslice_col">unblock_tctx_vplace_asslice_col</a></code> in <code><a href="#def-bor_kind">Owned</a></code> mode, at the slice place of an array that is the whole pointee of a box (also the tail of a struct there: <code><a href="#def-pctx_box_tail">pctx_box_tail</a> K = true</code>; e.g. <code>&amp;mut Box&lt;[T; n]&gt;</code>); the bytes recorded for the array in the box get the final bytes of the blocked leaves (<code><a href="#def-vplace_acol_finb">vplace_acol_finb</a></code>) <span class="loc">typing/slice_unblock_arr_own.v:52</span></p>
@@ -12517,10 +12580,10 @@ Notation ListSync := (<a href="#def-TCHForall">TCHForall</a> (λ 𝔄, @<a href=
 <h2 id="status">Status</h2>
 <ul>
 <li>Generated by <code>tools/interface/gen_interface.py</code> from <code>tools/interface/setup.txt</code> and <code>tools/interface/manifest.txt</code>; regenerate with <code>make interface</code> after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the <code>Context</code> of the enclosing section (<code>Σ</code>, <code><a href="#def-typeG">typeG</a> Σ</code>, …) is not shown; locations come from Coq's <code>Locate</code>, the axioms from <code>Print Assumptions</code>. Locations are relative to <code>src/lambda_verus/</code>. Names in statements and code spans link to their entries in this report.</li>
-<li>Generated: 2026-12-31; branch <code>slice-leftovers-2</code>, HEAD <code>b5b4762f slice-leftovers-2: the column unblock at the slice place of an array in a box in Owned mode (unblock_tctx_vplace_asslice_col_own, vplace_acol_finb); example set_fst_boxarr (2026-12-31)</code>.</li>
-<li>VerusBelt sources (<code>src/lambda_verus</code>): 351 files (142 examples), 214934 lines, 8465 lemmas/theorems, 0 <code>Admitted</code>.</li>
-<li>This report: 1594 items in 5 sections.</li>
-<li>Axioms (<code>Print Assumptions</code> of the 368 checked theorems together): <code>functional_extensionality_dep</code>, <code>Eqdep.Eq_rect_eq.eq_rect_eq</code> and <code>Classical_Prop.classic</code>.</li>
+<li>Generated: 2026-12-31; branch <code>slice-leftovers-3</code>, HEAD <code>a8463e0b slice-leftovers-3: compound unblock of a shared slice column on an owned path (Box&lt;[T]&gt; value); example get_set_boxval (2026-12-31)</code>.</li>
+<li>VerusBelt sources (<code>src/lambda_verus</code>): 355 files (144 examples), 216006 lines, 8481 lemmas/theorems, 0 <code>Admitted</code>.</li>
+<li>This report: 1598 items in 5 sections.</li>
+<li>Axioms (<code>Print Assumptions</code> of the 371 checked theorems together): <code>functional_extensionality_dep</code>, <code>Eqdep.Eq_rect_eq.eq_rect_eq</code> and <code>Classical_Prop.classic</code>.</li>
 </ul>
 </body>
 </html>
