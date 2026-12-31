@@ -265,7 +265,7 @@ Section slice_uniq_place.
     pat_blk_lfts (lty_pat X') ⊆ pat_blk_lfts (lty_pat X) →
     (∀ xl xs ζm q, Q xl → P (pctx_get Ks xs) xl →
       rfn_conv (lty_rfn (pctx_plug Ks X) xs ζm q) (lty_rfn (pctx_plug Ks X') xs ζm q)) →
-    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, P ys xl →
+    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, lazyE ⊆ E → P ys xl →
       ltype_obown false false false false X 0 (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
     uniq_hole_conv κ (pctx_plug Ks X) (pctx_plug Ks X') Q (λ xs xl, P (pctx_get Ks xs) xl) R.
@@ -298,7 +298,7 @@ Section slice_uniq_place.
     (* The contents with the outer tokens of their opened nodes, at [o = false]. *)
     rewrite utok_false. iCombine "N U" as "N". iEval (rewrite -ltype_obown_split) in "N".
     iMod (concats_bconv Ks X X' (λ ys, P ys xl) R 0 E ζm HKs HX HX'
-        (λ ys q tπ d g tid l HPy, Hc xl HQ E ζm ys q tπ d g tid l HPy) x q0 tπ0 d g tid l with "N")
+        (λ ys q tπ d g tid l HPy, Hc xl HQ E ζm ys q tπ d g tid l HE HPy) x q0 tπ0 d g tid l with "N")
       as "[%HR N]"; [done|].
     (* The new contents, at the same byte tree, related to the new refinement. *)
     set bπ' := tπ0.
@@ -335,7 +335,8 @@ Section slice_uniq_place.
       ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
     uniq_hole_conv κ (pctx_plug Ks X) (pctx_plug Ks X') Q (λ xs xl, P (pctx_get Ks xs) xl) R.
   Proof.
-    intros HKs HX HX' Hf Hp Hr Hc. apply uniq_hole_conv_slice_rfn; [done..|rewrite Hp; apply list_subseteq_nil| |done].
+    intros HKs HX HX' Hf Hp Hr Hc. apply uniq_hole_conv_slice_rfn; [done..|rewrite Hp; apply list_subseteq_nil| |].
+    2:{ intros xl HQ E ζm ys q tπ d g tid l _. by apply Hc. }
     intros xl xs ζm q HQ HP. apply rfn_conv_eq. by rewrite !lty_rfn_plug (Hr xl _ _ _ HQ HP).
   Qed.
 

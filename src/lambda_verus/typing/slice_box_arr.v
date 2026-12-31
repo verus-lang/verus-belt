@@ -40,11 +40,11 @@ Section slice_box_arr.
   Proof.
     intros HKs HX HX' Hf Hp Hx Hr Hc HP0 HPh. split.
     - intros κ _. apply (uniq_hole_conv_asslice_rfn κ n ty Ks X X'); [done..|].
-      intros xl Hq E ζm ys q tπ d g tid l Hy. by apply (Hc xl Hq [] false E 0).
+      intros xl Hq E ζm ys q tπ d g tid l _ Hy. by apply (Hc xl Hq [] false E 0).
     - intros Hu. split_and!; [done|done|by apply (lty_excl_plug_concats Ks X X')|].
-      intros xl Hq bk E ζm y q tπ d g tid l Hvf Hy.
-      exact (asslice_concats_bconv n ty Ks X X' (λ ys, P ys xl) R (pctx_hmode K 0) E HKs HX HX'
-        (λ ζm' ys q tπ d g tid l HPy, Hc xl Hq bk _ E _ ζm' ys q tπ d g tid l (HPh Hu bk Hvf) HPy) y ζm q tπ d g tid l Hy).
+      iIntros (xl Hq bk E ζm y q tπ d g tid l Hvf _ Hy) "_ H".
+      iApply (asslice_concats_bconv n ty Ks X X' (λ ys, P ys xl) R (pctx_hmode K 0) E HKs HX HX'
+        (λ ζm' ys q tπ d g tid l HPy, Hc xl Hq bk _ E _ ζm' ys q tπ d g tid l (HPh Hu bk Hvf) HPy) y ζm q tπ d g tid l Hy with "H").
   Qed.
 
   (** An element conversion by a ghost update at the slice place of an array, as

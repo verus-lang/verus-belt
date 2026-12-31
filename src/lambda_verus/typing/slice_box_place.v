@@ -213,12 +213,13 @@ Section slice_box_place.
 
   (** As [vhole_conv], with the [Owned] case at the mode of the hole only ([pctx_hmode K 0], the
       mode at which [vplace_conv_gen] opens it), where the backend is [[]] at a fat position
-      ([pctx_vfat K]). *)
+      ([pctx_vfat K]), the mask contains [lazyE] and the backend is well-formed ([bk_wf]). *)
   Definition vhole_convh {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (Q: plist (~~) ℭl → Prop)
       (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
     (∀ κ, pctx_uend K = Some κ → uniq_hole_conv κ lt lt' Q P R) ∧
     (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ lty_excl lt' = lty_excl lt ∧
-      ∀ xl, Q xl → ∀ bk E ζm y q tπ d g tid l, (pctx_vfat K → bk = []) → P y xl →
+      ∀ xl, Q xl → ∀ bk E ζm y q tπ d g tid l, (pctx_vfat K → bk = []) → lazyE ⊆ E → P y xl →
+      bk_wf bk -∗
       ltype_obownb bk false false false (pctx_hinv K false) lt (pctx_hmode K 0) (lty_pat lt)
         (lty_rfn lt y ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obownb bk false false false (pctx_hinv K false) lt' (pctx_hmode K 0) (lty_pat lt')
@@ -234,14 +235,15 @@ Section slice_box_place.
     destruct (Hco eq_refl) as (Hn & Hn' & Hx & Hc).
     change (vplace_conv_genmF K lt lt' (λ y ζm, ζm) Q (λ y ζm xl, P y xl) R). split; [first [done|by intros _|by intros ? _]|].
     iIntros (_ xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE Hdl [Hdh Hgh] Hvf ?)
-      "_ _ _ #TIME _ _ G #⧖ _ ⧗ H".
+      "_ _ _ #TIME #Wf _ G #⧖ _ ⧗ H".
+    have HE' : lazyE ⊆ E by set_solver.
     destruct (Hr xl _ ζm (pctx_vpath K) HQ HP) as (_ & Hden & Hrsv & Hmk).
     have Hk : hole_keep (lty_rfn lt (pctx_get K x) ζm (pctx_vpath K))
       (lty_rfn lt' (pctx_get K x) ζm (pctx_vpath K)) tπh tπh.
     { apply hole_keep_bytes; [done| |apply hole_rpin_same]. intros n π. apply Hmk. }
     rewrite (pctx_kind_owned K) //. cbn [hole_bown hole_ok].
     destruct (pctx_vfat K); rewrite ?(ltype_bown_nonleaf false lt Hn) ?(ltype_bown_nonleaf false lt' Hn');
-    (iMod (Hc xl HQ bkh E ζm (pctx_get K x) (pctx_vpath K) tπh dh gh tid lh Hvf HP with "H") as "[$ H]";
+    (iMod (Hc xl HQ bkh E ζm (pctx_get K x) (pctx_vpath K) tπh dh gh tid lh Hvf HE' HP with "Wf H") as "[$ H]";
      iModIntro; iExists [], 1%Qp, tπh;
      iSplitR; [iApply prfn_sem_den; intros π; by rewrite Hden|];
      iSplit; [iPureIntro; intros ζl; rewrite app_nil_r; apply Hrsv|];
@@ -291,10 +293,10 @@ Section slice_box_place.
       + intros κ _. apply (uniq_hole_conv_slice_rfn κ PHole (SliceLty lte) (SliceLty lte') (λ _, True) (λ _ _, True));
           [done|done|done|by rewrite /= Hf|rewrite (pat_blk_slice_elem lte' Hp'); apply list_subseteq_nil| |].
         * intros. by eapply rfn_conv_slice_elemU.
-        * iIntros (xl _ E' ζm ys q tπ d g tid l _) "H". iMod (slice_elem_convU_obown with "H") as "H"; [done|done|].
+        * iIntros (xl _ E' ζm ys q tπ d g tid l _ _) "H". iMod (slice_elem_convU_obown with "H") as "H"; [done|done|].
           by iFrame.
       + intros Hu. split_and!; [done|done|done|].
-        iIntros (xl _ bk E' ζm ys q tπ d g tid l Hvf _) "H".
+        iIntros (xl _ bk E' ζm ys q tπ d g tid l Hvf _ _) "_ H".
         iMod (slice_elem_convU_obown with "H") as "H"; [done|by apply HPh|]. by iFrame.
     - by iIntros.
   Qed.
