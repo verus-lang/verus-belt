@@ -589,3 +589,31 @@ No existing printed statement changed: the item-by-item diff of `design_docs/int
    box (assessed in round 3); the `Owned` form of `unblock_tctx_vplace_slice_col_sumany`; the
    `Owned` cpos unblock at the slice place of an array in a box, if a program needs it.
 6. The split-part version of the element-wise rules (optional).
+
+## Round 6 (branch `slice-leftovers-6`, from `origin/main` 5634130e)
+
+User direction (2026-12-30): finish all the remaining items, including stage 9 (not `slty_excl`,
+which changes the printed `lty_excl`: the user is being asked); the Rust example first for each;
+per-element costs by bounded skips; smaller items first.
+
+### R6.1 Stage 9: the absorb through union fields in `Owned` mode (`Box<[(U, u32)]>`) (done)
+
+Clean `make -j16 vos && make -j16 vok`.
+- place_proj_cases.v (internal): the `Owned` callbacks of `vhole_convm`, `vhole_convmF`,
+  `vhole_convmFI` also get `lazyE ⊆ E` and `ptr_valid_range l (syn_vbsize y)` (both given by
+  `vplace_conv_genmF`); the callers ignore them (two more intro names).
+- **Printed change (pure weakening)**: `type_vplace_slice_absorb_union_instr`: the premise
+  `is_Some (pctx_uend K)` becomes `is_Some (pctx_uend K) ∨ pctx_ltail K = true`. Along the tail
+  path of the root in `Owned` mode the elements are at the backend `[]` (`pctx_vfat K → bk = []`),
+  so the element step `obown_ucpos_phantom` is the same; the proof of the `Owned` case is that of
+  `ghost_vplace_slice_absorb`. The two examples that used the rule discharge the premise by `left;
+  by eexists`. Manifest description updated.
+- examples/slice_union_absorb_own.v (new): `get_x_incr_box` (`fn get_x_incr_box<'a>(b: &'a mut
+  Box<[(U, u32)]>, i: usize, k: usize) -> &'a mut u32 { let r = unsafe { &mut b[i].0.x }; b[k].1 =
+  b[k].1.wrapping_add(1); r }`): the box unfolded, its pointee as a slice place, the elements and
+  the unions of the column `.0` unfolded, `x` borrowed, the absorb in `Owned` mode, `b[k].1`
+  written, `b` given up, the borrow returned; RustHorn's specification on the slice in the box.
+  Note for such examples: `simpl` on the final goal is very slow (the transformers of the writes
+  in the box mention the recorded bytes, `pctx_bset` with `pctx_hole_offset` of union layouts):
+  reduce by `cbn` at the needed constants and drop the bytes (`f_equal Datatypes.snd`) first.
+  setup `!assumptions … get_x_incr_box_type`, the module in `!require-only`.
