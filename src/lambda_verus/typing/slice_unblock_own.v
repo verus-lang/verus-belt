@@ -566,34 +566,40 @@ Section slice_unblock_own.
   Qed.
 
   (** The new bytes of the slice place with the column [Ke] unblocked: the bytes [F] recorded
-      for the old one, with the bytes [(cs !!! j).2] given back by the inheritances written at the
-      column of every element, overlaid with the new mask. *)
-  Lemma col_unblock_bytes {𝔄 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ ζm q
-      (ys: list (~~𝔄)) (xs: list (~~𝔇)) (cs: list (proph (list fbyte) * list fbyte)) tπs tπs' tπh
-      (F: list fbyte) l π :
-    pctx_fields Ke → ptr_valid_range l (length ys * syn_bsize 𝔄) →
-    length tπs = length ys → length tπs' = length ys → length xs = length ys →
+      for the old one, with the bytes [Fb j] given back by the inheritances written at the
+      column of every element, overlaid with the new mask; the new elements [ys'] have the masks
+      of the old ones with an unblocked leaf. *)
+  Lemma col_unblock_bytes_gen {𝔄 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ ζm q
+      (ys ys': list (~~𝔄)) (Fb: nat → list fbyte) tπs tπs' tπh (F: list fbyte) π :
+    length tπs = length ys → length tπs' = length ys → length ys' = length ys →
     (∀ π, tπh π = elems_tree tπs π) →
     (∀ j tπj, tπs !! j = Some tπj → ∀ π, length (bt_bytes (tπj π)) = syn_bsize 𝔄) →
     (∀ j y tπj tπj', ys !! j = Some y → tπs !! j = Some tπj → tπs' !! j = Some tπj' →
-      length (cs !!! j).2 = syn_bsize 𝔇 ∧ ∀ π,
-      bt_bytes (tπj' π) = list_inserts (pctx_hole_offset Ke y) (cs !!! j).2 (bt_bytes (tπj π)) ∧
+      length (Fb j) = syn_bsize 𝔇 ∧ ∀ π,
+      bt_bytes (tπj' π) = list_inserts (pctx_hole_offset Ke y) (Fb j) (bt_bytes (tπj π)) ∧
       bt_marks (tπj' π) = list_inserts (pctx_hole_offset Ke y) (replicate (syn_bsize 𝔇) None)
         (bt_marks (tπj π))) →
+    (∀ j y, ys !! j = Some y →
+      prfn_bmask (pctx_rfn Ke y ζm (fcode j ++ q) (inl (brfn Ke y ζm q j))) (syn_bsize 𝔄) π =
+        list_inserts (pctx_hole_offset Ke y) (place_rfn_bmask (brfn Ke y ζm q j) (syn_bsize 𝔇) π)
+          (prfn_bmask (pctx_rfn Ke y ζm (fcode j ++ q) (inl (PlaceIn (pctx_get Ke y)))) (syn_bsize 𝔄) π)) →
+    (∀ j y y', ys !! j = Some y → ys' !! j = Some y' →
+      prfn_bmask (pctx_rfn Ke y' ζm (fcode j ++ q) (inl (PlaceIn (pctx_get Ke y')))) (syn_bsize 𝔄) π =
+        list_inserts (pctx_hole_offset Ke y) (replicate (syn_bsize 𝔇) None)
+          (prfn_bmask (pctx_rfn Ke y ζm (fcode j ++ q) (inl (PlaceIn (pctx_get Ke y)))) (syn_bsize 𝔄) π)) →
     bt_bytes (tπh π) = prfn_breg (lty_rfn (SliceLty (pctx_plug Ke (UniqBlocked ty κ))) ys ζm q) F π →
     bmark_ok (bt_marks (tπh π)) F →
-    let fb := concat (imap (λ j y, list_inserts (pctx_hole_offset Ke y) (cs !!! j).2
+    let fb := concat (imap (λ j y, list_inserts (pctx_hole_offset Ke y) (Fb j)
       (list_slice (j * syn_bsize 𝔄) (syn_bsize 𝔄) F)) ys) in
     bt_bytes (elems_tree tπs' π) =
-      prfn_breg (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) (zip_with (pctx_set Ke) ys xs) ζm q) fb π ∧
+      prfn_breg (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) ys' ζm q) fb π ∧
     length fb = length (bt_bytes (tπh π)) ∧ bmark_ok (bt_marks (elems_tree tπs' π)) fb ∧
     ∀ j y tπj, ys !! j = Some y → tπs !! j = Some tπj →
       bt_bytes (tπj π) = bover (prfn_bmask (pctx_rfn Ke y ζm (fcode j ++ q)
         (inl (blk_rfn (pctx_get Ke y) ζm (pctx_path Ke (fcode j ++ q))))) (syn_bsize 𝔄) π)
         (list_slice (j * syn_bsize 𝔄) (syn_bsize 𝔄) F).
   Proof.
-    intros HK Hl Hlt Hlt' Hlx Ht Hlen Hts Hb Hk fb. set sz := syn_bsize 𝔄.
-    have ? := pctx_fields_noshr Ke HK.
+    intros Hlt Hlt' Hlx Ht Hlen Hts HMo HMn Hb Hk fb. set sz := syn_bsize 𝔄.
     have Hn : length (bt_bytes (tπh π)) = length ys * sz.
     { rewrite Ht bt_bytes_elems_tree (length_concat_const sz); [by rewrite length_fmap Hlt|].
       apply Forall_lookup=> j B. rewrite list_lookup_fmap. destruct (tπs !! j) as [tπj|] eqn:Htj; [|done].
@@ -602,18 +608,17 @@ Section slice_unblock_own.
     set f := λ (j: nat) (x: ~~𝔄), lty_rfn (pctx_plug Ke (UniqBlocked ty κ)) x ζm (fcode j ++ q).
     set f' := λ (j: nat) (x: ~~𝔄), lty_rfn (pctx_plug Ke (OfTy ty)) x ζm (fcode j ++ q).
     set Fs := imap (λ j (_: ~~𝔄), list_slice (j * sz) sz F) ys.
-    set Fs' := imap (λ j y, list_inserts (pctx_hole_offset Ke y) (cs !!! j).2 (list_slice (j * sz) sz F)) ys.
+    set Fs' := imap (λ j y, list_inserts (pctx_hole_offset Ke y) (Fb j) (list_slice (j * sz) sz F)) ys.
     set Ms := (λ e, prfn_bmask e sz π) <$> imap f ys.
-    set Ms' := (λ e, prfn_bmask e sz π) <$> imap f' (zip_with (pctx_set Ke) ys xs).
+    set Ms' := (λ e, prfn_bmask e sz π) <$> imap f' ys'.
     set Bs := (λ tπ, bt_bytes (tπ π)) <$> tπs. set Bs' := (λ tπ, bt_bytes (tπ π)) <$> tπs'.
     set Ks := (λ tπ, bt_marks (tπ π)) <$> tπs. set Ks' := (λ tπ, bt_marks (tπ π)) <$> tπs'.
-    have Hlz : length (zip_with (pctx_set Ke) ys xs) = length ys by rewrite length_zip_with Hlx Nat.min_id.
     have HM : prfn_bmask (lty_rfn (SliceLty (pctx_plug Ke (UniqBlocked ty κ))) ys ζm q) (length ys * sz) π =
       concat Ms.
     { cbn [lty_rfn]. rewrite prfn_bmask_slice -{1}(length_imap f ys) smask_concat //. }
-    have HM' : prfn_bmask (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) (zip_with (pctx_set Ke) ys xs) ζm q)
+    have HM' : prfn_bmask (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) ys' ζm q)
       (length ys * sz) π = concat Ms'.
-    { cbn [lty_rfn]. rewrite prfn_bmask_slice -{1}Hlz -{1}(length_imap f' (zip_with (pctx_set Ke) ys xs)).
+    { cbn [lty_rfn]. rewrite prfn_bmask_slice -{1}Hlx -{1}(length_imap f' ys').
       rewrite smask_concat //. }
     have Hfb : concat Fs' = fb by done.
     have Hcat : concat Bs = bover (concat Ms) F.
@@ -621,7 +626,7 @@ Section slice_unblock_own.
       rewrite -Hc0 Hb -HM /prfn_breg HF. done. }
     have Hlen' : ∀ j, j < length ys → length (Fs' !!! j) = sz ∧ length (Fs !!! j) = sz.
     { intros j Hj. have [y Hy] : is_Some (ys !! j) by apply lookup_lt_is_Some_2.
-      have E1 : Fs' !! j = Some (list_inserts (pctx_hole_offset Ke y) (cs !!! j).2 (list_slice (j * sz) sz F)).
+      have E1 : Fs' !! j = Some (list_inserts (pctx_hole_offset Ke y) (Fb j) (list_slice (j * sz) sz F)).
       { by rewrite /Fs' list_lookup_imap Hy. }
       have E2 : Fs !! j = Some (list_slice (j * sz) sz F) by rewrite /Fs list_lookup_imap Hy.
       rewrite (list_lookup_total_correct _ _ _ E1) (list_lookup_total_correct _ _ _ E2).
@@ -644,22 +649,16 @@ Section slice_unblock_own.
       have Hj : j < length ys by eapply lookup_lt_Some.
       have [tπj Htj] : is_Some (tπs !! j) by apply lookup_lt_is_Some_2; lia.
       have [tπj' Htj'] : is_Some (tπs' !! j) by apply lookup_lt_is_Some_2; lia.
-      have [x Hx] : is_Some (xs !! j) by apply lookup_lt_is_Some_2; lia.
+      have [y' Hy'] : is_Some (ys' !! j) by apply lookup_lt_is_Some_2; lia.
       destruct (Hts j y tπj tπj' Hy Htj Htj') as [HL Htr]. destruct (Htr π) as [Htb Htm].
-      have Hlj : ptr_valid_range (l +ₗ (j * sz)%nat) sz.
-      { apply (ptr_valid_range_shift _ _ _ _ Hl). nia. }
       have Hsl : length (list_slice (j * sz) sz F) = sz.
       { apply length_list_slice_le. rewrite HF. nia. }
       have Hfj := lty_rfn_plug Ke (UniqBlocked ty κ) y ζm (fcode j ++ q).
-      have Hfj' := lty_rfn_plug Ke (OfTy ty) (pctx_set Ke y x) ζm (fcode j ++ q).
+      have Hfj' := lty_rfn_plug Ke (OfTy ty) y' ζm (fcode j ++ q).
       cbn [lty_rfn] in Hfj, Hfj'.
-      rewrite pctx_get_set in Hfj'; [|by apply pctx_fields_in]. rewrite pctx_rfn_set in Hfj'; [|by apply pctx_fields_in].
-      destruct (elem_bmask_leaf Ke y ζm (fcode j ++ q) (blk_rfn (pctx_get Ke y) ζm (pctx_path Ke (fcode j ++ q)))
-        _ π HK Hlj) as [Hm Ho].
-      destruct (elem_bmask_leaf Ke y ζm (fcode j ++ q) (PlaceIn x) _ π HK Hlj) as [Hm' _].
       have E3 : Ms !! j = Some (prfn_bmask (f j y) sz π) by rewrite /Ms list_lookup_fmap list_lookup_imap Hy.
-      have E4 : Ms' !! j = Some (prfn_bmask (f' j (pctx_set Ke y x)) sz π).
-      { by rewrite /Ms' list_lookup_fmap list_lookup_imap lookup_zip_with Hy Hx. }
+      have E4 : Ms' !! j = Some (prfn_bmask (f' j y') sz π).
+      { by rewrite /Ms' list_lookup_fmap list_lookup_imap Hy'. }
       have E5 : Bs !! j = Some (bt_bytes (tπj π)) by rewrite /Bs list_lookup_fmap Htj.
       have E6 : Bs' !! j = Some (bt_bytes (tπj' π)) by rewrite /Bs' list_lookup_fmap Htj'.
       have E7 : Ks !! j = Some (bt_marks (tπj π)) by rewrite /Ks list_lookup_fmap Htj.
@@ -667,11 +666,10 @@ Section slice_unblock_own.
       rewrite (list_lookup_total_correct _ _ _ E3) (list_lookup_total_correct _ _ _ E4)
         (list_lookup_total_correct _ _ _ E5) (list_lookup_total_correct _ _ _ E6)
         (list_lookup_total_correct _ _ _ E7) (list_lookup_total_correct _ _ _ E8).
-      have E1 : Fs' !! j = Some (list_inserts (pctx_hole_offset Ke y) (cs !!! j).2 (list_slice (j * sz) sz F)).
+      have E1 : Fs' !! j = Some (list_inserts (pctx_hole_offset Ke y) (Fb j) (list_slice (j * sz) sz F)).
       { by rewrite /Fs' list_lookup_imap Hy. }
       rewrite (list_lookup_total_correct _ _ _ E1).
-      rewrite /f /f' Hfj Hfj' Hm Hm' Htb Htm.
-      rewrite (_ : place_rfn_bmask (PlaceIn x) (syn_bsize 𝔇) π = replicate (syn_bsize 𝔇) None); [|done].
+      rewrite /f /f' Hfj Hfj' (HMo j y Hy) (HMn j y y' Hy Hy') Htb Htm.
       split_and!.
       + by rewrite length_inserts length_prfn_bmask Hsl.
       + by rewrite !length_inserts length_prfn_bmask Hsl.
@@ -706,6 +704,45 @@ Section slice_unblock_own.
         [|by rewrite /Bs list_lookup_fmap Htj|by rewrite /Ms list_lookup_fmap list_lookup_imap Hy].
       have Hfj := lty_rfn_plug Ke (UniqBlocked ty κ) y ζm (fcode j ++ q). cbn [lty_rfn] in Hfj.
       by rewrite /f Hfj.
+  Qed.
+
+  (** The column unblock at the fields of structs: [col_unblock_bytes_gen] with the new elements
+      [zip_with (pctx_set Ke) ys xs] and the bytes [(cs !!! j).2]. *)
+  Lemma col_unblock_bytes {𝔄 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ ζm q
+      (ys: list (~~𝔄)) (xs: list (~~𝔇)) (cs: list (proph (list fbyte) * list fbyte)) tπs tπs' tπh
+      (F: list fbyte) l π :
+    pctx_fields Ke → ptr_valid_range l (length ys * syn_bsize 𝔄) →
+    length tπs = length ys → length tπs' = length ys → length xs = length ys →
+    (∀ π, tπh π = elems_tree tπs π) →
+    (∀ j tπj, tπs !! j = Some tπj → ∀ π, length (bt_bytes (tπj π)) = syn_bsize 𝔄) →
+    (∀ j y tπj tπj', ys !! j = Some y → tπs !! j = Some tπj → tπs' !! j = Some tπj' →
+      length (cs !!! j).2 = syn_bsize 𝔇 ∧ ∀ π,
+      bt_bytes (tπj' π) = list_inserts (pctx_hole_offset Ke y) (cs !!! j).2 (bt_bytes (tπj π)) ∧
+      bt_marks (tπj' π) = list_inserts (pctx_hole_offset Ke y) (replicate (syn_bsize 𝔇) None)
+        (bt_marks (tπj π))) →
+    bt_bytes (tπh π) = prfn_breg (lty_rfn (SliceLty (pctx_plug Ke (UniqBlocked ty κ))) ys ζm q) F π →
+    bmark_ok (bt_marks (tπh π)) F →
+    let fb := concat (imap (λ j y, list_inserts (pctx_hole_offset Ke y) (cs !!! j).2
+      (list_slice (j * syn_bsize 𝔄) (syn_bsize 𝔄) F)) ys) in
+    bt_bytes (elems_tree tπs' π) =
+      prfn_breg (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) (zip_with (pctx_set Ke) ys xs) ζm q) fb π ∧
+    length fb = length (bt_bytes (tπh π)) ∧ bmark_ok (bt_marks (elems_tree tπs' π)) fb ∧
+    ∀ j y tπj, ys !! j = Some y → tπs !! j = Some tπj →
+      bt_bytes (tπj π) = bover (prfn_bmask (pctx_rfn Ke y ζm (fcode j ++ q)
+        (inl (blk_rfn (pctx_get Ke y) ζm (pctx_path Ke (fcode j ++ q))))) (syn_bsize 𝔄) π)
+        (list_slice (j * syn_bsize 𝔄) (syn_bsize 𝔄) F).
+  Proof.
+    intros HK Hl Hlt Hlt' Hlx Ht Hlen Hts Hb Hk fb. have ? := pctx_fields_noshr Ke HK.
+    have Hlz : length (zip_with (pctx_set Ke) ys xs) = length ys by rewrite length_zip_with Hlx Nat.min_id.
+    have Hlj : ∀ j, j < length ys → ptr_valid_range (l +ₗ (j * syn_bsize 𝔄)%nat) (syn_bsize 𝔄).
+    { intros j Hj. apply (ptr_valid_range_shift _ _ _ _ Hl). nia. }
+    refine (col_unblock_bytes_gen Ke ty κ ζm q ys (zip_with (pctx_set Ke) ys xs) (λ j, (cs !!! j).2)
+      tπs tπs' tπh F π Hlt Hlt' Hlz Ht Hlen Hts _ _ Hb Hk).
+    - intros j y Hy. exact (proj1 (elem_bmask_leaf Ke y ζm (fcode j ++ q) _ _ π HK (Hlj j (lookup_lt_Some _ _ _ Hy)))).
+    - intros j y y' Hy Hy'. rewrite lookup_zip_with Hy /= in Hy'.
+      destruct (xs !! j) as [x|] eqn:Hx; [|done]. injection Hy' as <-.
+      rewrite pctx_get_set; [|by apply pctx_fields_in]. rewrite pctx_rfn_set; [|by apply pctx_fields_in].
+      exact (proj1 (elem_bmask_leaf Ke y ζm (fcode j ++ q) (PlaceIn x) _ π HK (Hlj j (lookup_lt_Some _ _ _ Hy)))).
   Qed.
 
   (** ** The rule *)

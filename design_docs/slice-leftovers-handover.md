@@ -705,3 +705,51 @@ and the generated header. Nothing needs approval.
    the region of the element change, so it needs the byte machinery of `slice_unblock_own.v` at a
    `SumAnyLty` column).
 6. The split-part version of the element-wise rules (optional).
+
+## Round 7 (branch `slice-leftovers-7`, from `origin/main` 168b815b)
+
+User direction (2026-12-31): finish all the remaining items; `slty_excl` (M§4.4, a change of the
+printed `lty_excl` at `AsSliceLty`/`ConcatLty`) is approved; the `SumAnyLty` case of `lty_excl` is
+not (left untouched); the Rust example first for each; per-element costs by bounded skips; smaller
+items first.
+
+### R7.1 Stage 9: the column unblock through union fields in `Owned` mode (`Box<[(U, u32)]>`) (done)
+
+slice_union_unblock_own.v (new). Clean `make -j16 vos && make -j16 vok`.
+- slice_unblock_own.v (internal): `col_unblock_bytes_gen`, the byte lemma of the `Owned` column
+  unblock for any column position: the new elements `ys'` and the bytes `Fb j` given back are
+  parameters, with two hypotheses on the masks (the mask of an old element is that of its
+  blocked leaf at the hole offset in the mask with an unblocked leaf; the mask of a new element is
+  the latter with `None` at the hole). `col_unblock_bytes` (the struct-field case) is now its
+  corollary (`elem_bmask_leaf`), with the same statement; its callers are unchanged.
+- `elem_col_unblock_ucpos_own` (one element): the proof of `elem_col_unblock_ucpos` keeping the
+  byte facts of `pctx_obgown_change` (the tree of the element is the old one with `fbs` at
+  `pctx_hole_offset Ke y`; the marks with `None` there, `pctx_rmk_none`), the old bytes `bπ` of
+  the leaf (`pctx_obgown_self`, the pin of a prophetic refinement), and the separation of the
+  masks at the union steps (`pctx_obgownb_umsep`) for the mask lemmas.
+- `elems_col_unblock_ucpos_own`, `slice_col_unblock_own_ucpos` (as the struct-field ones, with
+  `zs: list (~~𝔇 * list fbyte)` and `Forall (pctx_in Ke)`); `elem_bmask_leaf_ucpos` (the mask
+  plug law at a `pctx_ucpos` position, `prfn_bmask_plug` with `pctx_umsep`),
+  `elem_bmask_wset_ucpos` (the mask of `pctx_rfn Ke (pctx_wset Ke y z.1 z.2) …` is that of the old
+  element with an unblocked leaf: `pctx_ucpos_wset`, `pctx_rfn_bset`).
+- **New rule** (new item) `unblock_tctx_vplace_slice_col_union_own`: after `κ`, `SliceLty
+  (pctx_plug Ke (UniqBlocked ty κ))` to `SliceLty (pctx_plug Ke (OfTy ty))` at `pctx_box_tail K =
+  true`; premises `pctx_ucpos Ke`, `PctxUExcl Ke`, `pctx_hnsl K`, `pctx_lft K ⊓ ty_lft ty` alive,
+  `Sized 𝔄`, `Sized 𝔇`; spec: the elements at `zip_with (λ y z, pctx_wset Ke y z.1 z.2)`, the bytes
+  recorded in the box at `vplace_col_finb K Ke x π`, each `zs !! j` at the denotation of the
+  refinement of its blocked leaf. The proof is that of `unblock_tctx_vplace_slice_col_own` with the
+  lemmas above (one receipt for the credits, one for the share, the others for the depth).
+- examples/slice_union_unblock_own.v (new): `incr_x_box` (`fn incr_x_box<'a>(b: &'a mut Box<[(U,
+  u32)]>, i: usize, k: usize) { 'β: { let p = unsafe { &mut b[i].0.x }; b[k].1 =
+  b[k].1.wrapping_add(1); *p = ( *p ).wrapping_add(1); } }`): u1 at a local lifetime in a box;
+  RustHorn's specification on the values as Rust sees them (every element has only `x` valid; the
+  final slice in the box has `x` of the element `i` and `.1` of the element `k` incremented).
+  Notes for such examples: the write at `b[k].1` (whose place type mentions `β`) is closed by
+  `cbn [pctx_bset pctx_set pctx_get pctx_hole_offset pctx_in_region]; reflexivity` (a `simpl`
+  there does not finish: the recorded bytes of the box with union layouts); in the final goal the
+  values of the elements are compared through a small lemma (`vals_wset`, proved by conversion)
+  instead of `simpl` on `pctx_wset`; the element types of the rules
+  (`structₛ EL ([] ++ …)`) differ syntactically from those of the specification, so
+  `destruct (l !! j) eqn:H` is followed by `rewrite ?H`. Manifest `@check
+  unblock_tctx_vplace_slice_col_union_own`; setup `!assumptions … incr_x_box_type`, the module in
+  `!require-only`.
