@@ -310,3 +310,24 @@ vok`.
   RustHorn's specification. Manifest `@check unblock_tctx_vplace_slice_col_tail_cpos`, the
   description of `type_vplace_slice_unfold_own_at_instr` updated; setup `!assumptions …
   set_tail_box_type`.
+
+### R3.3 The compound unblock of a shared column in a box value (`Box<[T]>`, no unique borrow above) (done)
+
+The item "the compound unblock of a shared column in a box value that is not below a unique
+borrow" of round 2 (item 4, last point), checked: it was not typable (`unblock_tctx_vplace_slice_comp`
+needs `pctx_ulfts K ≠ []`, and the owned-path case of `unblock_tctx_vplace_comp` takes
+`lty_cunblk`, which has no case for a slice node at the hole). Clean `make -j16 vos && make -j16
+vok`.
+- slice_share_own.v (new): **new rule** (new item) `unblock_tctx_oplace_slice_comp`: after `α`,
+  `p ◁ₗown{n} pctx_plug K lt` to `p ◁ₗown{n} pctx_plug K lt'` for `slty_cunblk α _ lt lt'` at a
+  slice-typed hole of an owned path (`PctxOwnedPath K`, `pctx_hnsl K`), value unchanged. The proof
+  is that of `unblock_tctx_oplace_comp` (place_share_comp.v) with the `lty_xcunblk` lemmas
+  (`xcunblk_bown`, `_excl`, `_wfg`, `_fold`, `_rfn`, the slice part of `cunblk_nrc_gen`); the path
+  is well-formed by `pctx_swf_of_wf` with `pctx_hnsl K`. No receipt is needed on an owned path.
+- examples/slice_share_own.v (new): `get_set_boxval` (`fn get_set_boxval(mut b: Box<[(u64, u64)]>,
+  i: usize, j: usize) -> Box<[(u64, u64)]> { let y = { let x = &b[i].0; *x }; b[j].0 = y; b }`):
+  the box as the owned place of its elements, the share-absorb at `pctx_ltail` at a local lifetime,
+  at its end the new unblock, `b[j].0` written, the box returned; specification: both indices in
+  bounds, the returned slice is `b` with `.0` of the element `j` at `b[i].0`. Manifest `@check
+  unblock_tctx_oplace_slice_comp`; setup `!assumptions … get_set_boxval_type`, the module in
+  `!require-only`.
