@@ -505,3 +505,87 @@ No existing printed statement changed: the item-by-item diff of `design_docs/int
 `origin/main` has 4 new items and the new example entry; the other differences are source line
 numbers of items of place_proj_cases.v. The union absorb rule takes no `PctxSwf` premise
 (`pctx_ucpos_swf` derives it).
+
+## Round 5 (branch `slice-leftovers-5`, from `origin/main` d1e1bc34)
+
+User direction (2026-12-30): finish all the remaining items, including stage 9, before the next
+queue item; the Rust example first for each; per-element costs by bounded skips.
+
+### R5.1 Stage 9: the column unblock through union fields, and u1 at a local lifetime (done)
+
+slice_union_unblock.v (new). Clean `make -j16 vos && make -j16 vok`.
+- `elem_col_unblock_ucpos` (one element, `pctx_ucpos Ke`, `PctxUExcl Ke`): the element opened at
+  `Ke` (`ltype_obown_gplug_open`); the blocked leaf at the backend of the hole is the same at `[]`
+  (`ltype_obownb_xleaf`); its inheritance gives back the bytes and the value; the frame changed
+  to the new value (`pctx_obgown_change` with `Some fbs`: the bytes written into the unions of the
+  value, `pctx_bset`); the new leaf built at `[]`, its bytes returned to the counting storages of
+  the unions (`pctx_obgownb_xfree` gives `pctx_xfree Ke (syn_bsize 𝔇)` from the frame at the
+  exclusive bytes `seq 0 n` of the blocked leaf, so no premise; then `pctx_obgownb_xret`), the
+  leaf at the backend of the hole (`ofty_leaf_rebk`), the element closed
+  (`ltype_obown_gplug_close`, the frame at `lty_excl (OfTy ty) = []`). It also gives `pctx_in Ke y`
+  (from the frame), which the value lemmas need (`pctx_ucpos_wset`: through a union field
+  `pctx_set` needs the field to be valid).
+- `elems_col_unblock_ucpos`, `slice_col_unblock_bown_ucpos` (as the `pctx_cpos` ones, with
+  `Forall (pctx_in Ke) ys`), `obown_plug_ucpos_gho` / `slice_ofty_gho_split_ucpos` (the ghost
+  ownership of the leaves through the element opened at `Ke`, with the valid range of the
+  slice), `ofty_gho_split_bk`, `lty_colok_plug_ucpos`, `lty_wfg_slice_col_unblock_ucpos`,
+  `fmap_get_zip_wset_ucpos`, `pctx_ucpos_noshr`, `pctx_ucpos_noref` (internal).
+- **New rule** (new item) `unblock_tctx_vplace_slice_col_union`: the statement of
+  `unblock_tctx_vplace_slice_col_cpos` with `pctx_ucpos Ke` and `PctxUExcl Ke` for `pctx_cpos
+  Ke`: after `κ`, at the whole referent of a unique borrow, `SliceLty (pctx_plug Ke (UniqBlocked
+  ty κ))` to `SliceLty (pctx_plug Ke (OfTy ty))`; spec: the elements at `zip_with (λ y z,
+  pctx_wset Ke y z.1 z.2)`, each `zs !! j` at the denotation of the refinement of its blocked
+  leaf. The proof is that of the `pctx_cpos` rule (one receipt for the credits, the share of the
+  new values with `share_guarded_list_c`, the other receipts for the depth); the rsv facts by
+  `pctx_rfn_rsv_bset`.
+- examples/slice_union_unblock.v (new): `incr_x` (`fn incr_x<'a>(a: &'a mut [(U, u32)], i: usize,
+  k: usize) -> &'a mut [(U, u32)] { 'β: { let p = unsafe { &mut a[i].0.x }; a[k].1 =
+  a[k].1.wrapping_add(1); *p = ( *p ).wrapping_add(1); } a }`): u1 at a local lifetime; at `†β`
+  the new unblock, the unions folded back (`type_vplace_slice_union_fold_at_instr`), the elements
+  folded, `a` returned; RustHorn's specification on the values as Rust sees them (`x` of the
+  union and `.1`). r6 (`&a[j].0.y` while `a[i].0.x` is borrowed, rejected by Rust) is the comment
+  of the module. Note for such examples: the reads and writes at a place whose type mentions the
+  local lifetime have transformers that mention it (`pctx_get` of the focus), so they are closed
+  by `simpl; reflexivity` instead of the `reflexivity` of `tylet`/`tyseq`, and the liveness of
+  `pctx_lft` of the focus needs `cbn; solve_typing`. Manifest `@check
+  unblock_tctx_vplace_slice_col_union`; setup `!assumptions … incr_x_type`, the module in
+  `!require-only`.
+
+### Closing of round 5 (2026-12-31)
+
+Closed on the state above (context budget). `make clean`, then `make -j16 vos`, `make -j16 vok`
+and `make -j16`: no errors, no "Solve Obligations tactic returned error"; no `Admitted`/`admit` in
+the sources. `make interface-axioms`: `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`,
+`Classical_Prop.classic` (373 checked theorems); every `!assumptions` module is in `!require-only`.
+`tools/interface/closure_check.py`: 0 missing. The regenerated interface is committed.
+
+#### Printed changes against `origin/main` (d1e1bc34), final classification
+
+| items | change | class |
+|---|---|---|
+| `unblock_tctx_vplace_slice_col_union` | new rule (the column unblock through union fields, at the referent of a unique borrow) | new item |
+| `incr_x_type` (examples/slice_union_unblock.v) | new example (u1 at a local lifetime) | new item |
+
+No existing printed statement changed: the item-by-item diff of `design_docs/interface.md` against
+`origin/main` has the new items only (and the generated header lines).
+
+### Remaining items (not done on `slice-leftovers-5`)
+
+1. Stage 9, the rest: the `Owned` forms of the union absorb and unblock (`Box<[(U, u32)]>`: the
+   elements at a backend `bk` that need not be `[]`; the exchange `pctx_obgownb_xexch`/`_xret` at
+   that backend, and in the unblock the bytes recorded in the box as in
+   `unblock_tctx_vplace_slice_col_own`); the field-focused column unfold (`union_keep_only f`, a
+   value-changing column conversion, `syn_nocell` of the invalidated fields); shared fields
+   through union columns (`&a[i].0.x`: the share-absorb at a `pctx_ucpos` position, the shared
+   leaf at the backend of the union field); `slty_excl` (M§4.4, a change of the printed
+   `lty_excl`, design-approved) and `lty_excl` of `SumAnyLty` (only for slices below union fields
+   / enums inside union fields of elements).
+2. Stage-C rest: prophecy-dependent `&mut` referents in the column form (`syn_pindep 𝔇 = false`,
+   e.g. `&mut [(&mut &mut T, U)]`: the D3 (b) phantom at a default variable); such programs use the
+   focus form.
+3. The D3 (b) freeze (plan in `design_docs/slice-unfold-handover.md`); such joins use P3 signatures.
+4. Arrays that are struct fields (`&mut s.a[i].0`; plan in `design_docs/slice-unfold-handover.md`).
+5. `Owned` unblocks still open: the column unblock at a split part below a unique borrow without a
+   box (assessed in round 3); the `Owned` form of `unblock_tctx_vplace_slice_col_sumany`; the
+   `Owned` cpos unblock at the slice place of an array in a box, if a program needs it.
+6. The split-part version of the element-wise rules (optional).
