@@ -35,7 +35,7 @@ Section proj_cases.
     (∀ xl y ζm q, Q xl → P (pctx_get Ks (array_to_list y)) xl →
       rfn_conv (lty_rfn (AsSliceLty n ty (pctx_plug Ks X)) y ζm q)
         (lty_rfn (AsSliceLty n ty (pctx_plug Ks X')) y ζm q)) →
-    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, P ys xl →
+    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, lazyE ⊆ E → P ys xl →
       ltype_obown false false false false X 0 (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys ζm q) tπ d g tid l) →
     uniq_hole_conv κ (AsSliceLty n ty (pctx_plug Ks X)) (AsSliceLty n ty (pctx_plug Ks X'))
@@ -64,7 +64,7 @@ Section proj_cases.
     (* The contents with the outer tokens of their opened nodes, at [o = false]. *)
     rewrite utok_false. iCombine "N U" as "N". iEval (rewrite -ltype_obown_split) in "N".
     iMod (asslice_concats_bconv n ty Ks X X' (λ ys, P ys xl) R 0 E HKs HX HX'
-        (λ ζm' ys q tπ d g tid l HPy, Hc xl HQ E ζm' ys q tπ d g tid l HPy) with "N") as "[%HR N]";
+        (λ ζm' ys q tπ d g tid l HPy, Hc xl HQ E ζm' ys q tπ d g tid l HE HPy) with "N") as "[%HR N]";
       [done|].
     (* The new contents, at the same byte tree, related to the new refinement. *)
     set bπ' := tπ0.
@@ -103,7 +103,8 @@ Section proj_cases.
     uniq_hole_conv κ (AsSliceLty n ty (pctx_plug Ks X)) (AsSliceLty n ty (pctx_plug Ks X'))
       Q (λ y xl, P (pctx_get Ks (array_to_list y)) xl) R.
   Proof.
-    intros HKs HX HX' Hf Hp Hr. apply uniq_hole_conv_asslice_rfn; [done..|].
+    intros HKs HX HX' Hf Hp Hr Hc. apply uniq_hole_conv_asslice_rfn; [done..| |].
+    2:{ intros xl HQ E ζm ys q tπ d g tid l _. by apply Hc. }
     intros xl y ζm q HQ HP. apply rfn_conv_eq.
     change (AsSliceLty n ty (pctx_plug Ks X')) with (pctx_plug (PAsSlice n ty Ks) X').
     change (AsSliceLty n ty (pctx_plug Ks X)) with (pctx_plug (PAsSlice n ty Ks) X).
@@ -460,7 +461,7 @@ Section proj_cases.
   Proof.
     intros HKs HX HX' Hf Hp Hx Hr Hc. split.
     - intros κ _. apply (uniq_hole_conv_asslice_rfn κ n ty Ks X X'); [done..|].
-      intros xl Hq E ζm ys q tπ d g tid l Hy. by apply (Hc xl Hq [] false E 0).
+      intros xl Hq E ζm ys q tπ d g tid l _ Hy. by apply (Hc xl Hq [] false E 0).
     - intros _. split_and!; [done|done|by apply (lty_excl_plug_concats Ks X X')|]. intros xl Hq bk E m ζm y q tπ d g tid l Hy.
       exact (asslice_concats_bconv n ty Ks X X' (λ ys, P ys xl) R m E HKs HX HX'
         (λ ζm' ys q tπ d g tid l HPy, Hc xl Hq bk _ E m ζm' ys q tπ d g tid l HPy) y ζm q tπ d g tid l Hy).
@@ -1255,7 +1256,7 @@ Section proj_cases.
     intros HKs HX HX' Hf Hp Hx Hr Hc. split.
     - intros κ _. apply (uniq_hole_conv_slice_rfn κ Ks X X');
         [done|done|done|done|rewrite Hp; apply list_subseteq_nil|done|].
-      intros xl Hq E ζm ys q tπ d g tid l Hy. by apply (Hc xl Hq [] false E 0).
+      intros xl Hq E ζm ys q tπ d g tid l _ Hy. by apply (Hc xl Hq [] false E 0).
     - intros _. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by apply (lty_excl_plug_concats Ks X X')|].
       intros xl Hq bk E m ζm y q tπ d g tid l Hy.
       exact (concats_bconv Ks X X' (λ ys, P ys xl) R m E ζm HKs HX HX'
@@ -1295,7 +1296,7 @@ Section proj_cases.
   Proof.
     intros HKs HX HX' Hf Hp Hx Hr Hc. split.
     - intros κ _. apply (uniq_hole_conv_slice_rfn κ Ks X X'); [done..|].
-      intros xl Hq E ζm ys q tπ d g tid l Hy. by apply (Hc xl Hq [] false E 0).
+      intros xl Hq E ζm ys q tπ d g tid l _ Hy. by apply (Hc xl Hq [] false E 0).
     - intros Hu. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by apply Hx|].
       iIntros (xl Hq bk E m ζm y q tπ d g tid l _ Hy) "_ H".
       iApply (concats_bconv Ks X X' (λ ys, P ys xl) R m E ζm HKs HX HX'

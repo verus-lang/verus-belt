@@ -394,6 +394,8 @@ src/lambda_verus/typing/slice_uniq_unblock.v
 src/lambda_verus/typing/slice_uniq_share.v
 src/lambda_verus/typing/slice_unblock_box.v
 src/lambda_verus/typing/slice_box_arr.v
+src/lambda_verus/typing/slice_union_col.v
+src/lambda_verus/typing/slice_union_absorb.v
 src/lambda_verus/typing/slice_share_own.v
 src/lambda_verus/typing/slice_absorb_dep_box.v
 src/lambda_verus/typing/slice_enum_place.v
@@ -585,6 +587,7 @@ src/lambda_verus/typing/examples/slice_share_box_col.v
 src/lambda_verus/typing/examples/slice_split_shared.v
 src/lambda_verus/typing/examples/slice_unblock_arr_box.v
 src/lambda_verus/typing/examples/slice_union_elem.v
+src/lambda_verus/typing/examples/slice_union_absorb.v
 src/lambda_verus/typing/examples/box_fat_nodes.v
 src/lambda_verus/typing/examples/box_conv.v
 src/lambda_verus/typing/examples/box_conv_tail.v

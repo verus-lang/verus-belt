@@ -393,3 +393,115 @@ Item-by-item diff of `design_docs/interface.md` against `origin/main` (0a9437c5)
    analysis"): the exact-mask and field-focused column unfolds of unions, the column fold, u1 (the
    absorb through a union field, with the counting-storage exchange), r6, `slty_excl` (M§4.4),
    `lty_excl` of `SumAnyLty`.
+
+## Round 4 (branch `slice-leftovers-4`, from `origin/main` 1152d9af)
+
+User direction (2026-12-30): finish all the remaining items, including stage 9, before the next
+queue item; the Rust example first for each; per-element costs by bounded skips. This round starts
+with stage 9 (unions inside elements), the largest remaining block.
+
+### R4.1 Stage 9: the column unfold (exact mask) and fold of unions (done)
+
+slice_union_col.v (new). Clean `make -j16 vos && make -j16 vok`.
+- Framework (internal): the `Owned` callback of `vhole_convh` (slice_box_place.v) also gets
+  `lazyE ⊆ E` and `bk_wf bk`; the content callbacks of `uniq_hole_conv_slice_rfn` and
+  `uniq_hole_conv_asslice_rfn` get `lazyE ⊆ E` (the callers ignore them). The allocation and the
+  retirement of the counting storage of a union node need `↑bkN ⊆ E` and a well-formed backend.
+- `elem_convV V lte lte'`: an element conversion for the elements whose value satisfies `V`, at any
+  mode and well-formed backend; `elem_convV_plug` (through struct fields, with
+  `obown_plug_fields_updP`, a persistent hypothesis of the conversion), `slice_elem_convV_obown`,
+  `rfn_conv_slice_fmapV`, `ghost_vplace_slice_elem_convV`, `type_vplace_slice_elem_convV_instr`
+  (obligation `Forall V` on the elements).
+- **New rule** (new item) `type_vplace_slice_union_unfold_at_instr`: `SliceLty (pctx_plug Ke (OfTy
+  (union_ty UL tyl)))` to `SliceLty (pctx_plug Ke (UnionLty UL tyl (uleaves tyl vm)))`, premises
+  `uapart UL 𝔄l vm`, `pctx_fields Ke`, no blocked leaves, `pctx_hnsl K`, `TCForall Sized 𝔄l`,
+  `Sized 𝔅`; instruction `Seq Skip Skip`; obligation `Forall (λ y, upat_p (pctx_get Ke y).2 = vm)
+  (pctx_get K x.1)` (the column form of `type_unfold_vplace_union_instr`; each element's node
+  allocates its own storage, `union_uofty_unfold_b`, at the same tree).
+- The fold changes the byte tree of each element (the tree of a union node is not a leaf):
+  `obown_plug_fields_updT` (a conversion at a new tree of the same bytes and marks, with a pure
+  fact), `elem_union_fold` (`union_uofty_fold_b`: the valid fields of the value are those of the
+  node), `slice_union_fold_obown` (the slice tree rebuilt, `elems_tree_same`),
+  `vplace_conv_slice_union_fold` (a `vplace_conv` with `(=)`: at the whole referent of a unique
+  borrow the node in the compound body, `cpd_rebody_gen`; in `Owned` mode at the mode of the hole,
+  `hole_keep_bytes` at the new tree); the masks are learnt from the nodes, so no obligation.
+- **New rule** (new item) `type_vplace_slice_union_fold_at_instr`: back, at any hole
+  (`pctx_hnsl K`), spec unchanged.
+
+### R4.2 Stage 9: the absorb through union fields (u1, the borrow returned) (done)
+
+slice_union_absorb.v (new); the content callback of `uniq_hole_conv_slice_rfnmFI` also gets
+`lazyE ⊆ E` and `ptr_valid_range l (syn_vbsize ys)` (internal; its callers ignore them).
+- **New printed definition** (new item) `pctx_ucpos`: the positions of an element reached by the
+  fields of structs (without an unsized tail) and the fields of unfolded unions.
+- The other elements: `obown_ucpos_phantom` opens each element at `Ke` (`ltype_obown_gplug_open`),
+  exchanges the bytes of the leaf out of the counting storage of its unions
+  (`pctx_obgownb_xexch`: the frame at the exclusive bytes `seq 0 n` of the hole, the bytes at the
+  backend `[]`), makes the blocked leaf (`ofty_phantom_bown`) and closes the element at the
+  exclusive bytes of `UniqBlocked` (`ltype_obown_gplug_close`); `slice_absorb_ubconv` (the node);
+  receipts as for `pctx_cpos` (`lty_num_receipts_absorb_ucpos`).
+- **New rule** (new item) `type_vplace_slice_absorb_union_instr`: as
+  `type_vplace_slice_absorb_instr` with `pctx_ucpos Ke` (which gives `PctxSwf Ke`, `pctx_ucpos_swf`), `PctxUExcl Ke` (the union
+  fields on the way have no valid overlapping siblings), `lty_colok false lt' = true`, at the whole
+  referent of a unique borrow (`is_Some (pctx_uend K)`: the elements at the backend `[]`);
+  instruction `Seq Skip Skip`; the same spec (the column filter of the blocking map).
+- **Choice (recorded):** `Uniq` mode only (the referent of `&mut [T]`); the `Owned` form (the
+  pointee of `Box<[T]>`, the elements at a backend `bk` that need not be `[]`) is a remaining
+  item.
+- examples/slice_union_absorb.v (new): `get_x_incr` (`fn get_x_incr<'a>(a: &'a mut [(U, u32)], i:
+  usize, k: usize) -> &'a mut u32 { let r = unsafe { &mut a[i].0.x }; a[k].1 =
+  a[k].1.wrapping_add(1); r }`, `union U { x: u32, y: [u8; 4] }`; Rust accepts it: `.0.x` and
+  `.1` are different fields): the elements unfolded, the unions of the column `.0` unfolded at
+  "`x` valid" (R4.1), the element `i` focused, `x` borrowed at the hole of the focus
+  (`type_borrow_place_instr`), the absorb through the union field, the element `k` focused in the
+  slice place with the blocked column (`skips 2`), `.1` written, unfocused, `a` given up, the borrow
+  returned; RustHorn's specification (every element has only `x` valid; the final value of `a`
+  has the final value of the borrow in `x` of the element `i` and its final bytes in the bytes of
+  the union, `uover (union_chs UL Ul) _ (union_offset UL Ul 0) (Some <$> bfit u32ₛ
+  (uniq_bor_fbytes r π))`, and `.1` of the element `k` incremented).
+
+### Remaining items (not done on `slice-leftovers-4`)
+
+1. Stage 9, the rest: the column unblock through union fields (at the end of a local lifetime:
+   per element the reverse exchange `pctx_obgownb_xret`, which needs `pctx_xfree Ke (syn_bsize
+   𝔇)`, as a premise or derived; the element value through `pctx_bset` of the union bytes; plan:
+   the proof of `unblock_tctx_vplace_slice_col_cpos` with the element step of
+   `elem_col_unblock_cposs_gen` through `ltype_obown_gplug_open`/`_close` and `xret`); then u1 with
+   a local lifetime (`'β: { let p = &mut a[i].0.x; a[j].1 += 1; *p += 1; }`, the column folded back
+   by `type_vplace_slice_union_fold_at_instr`); the `Owned` forms of the union absorb and unblock
+   (`Box<[(U, u32)]>`); the field-focused column unfold (`union_keep_only f`, a value-changing column
+   conversion, `syn_nocell` of the invalidated fields); shared fields through union columns
+   (`&a[i].0.x`); r6 (a rejection example, a comment in the u1 example); `slty_excl` (M§4.4) and
+   `lty_excl` of `SumAnyLty` (only for slices below union fields / enums inside union fields of
+   elements).
+2. Stage-C rest: prophecy-dependent `&mut` referents in the column form (`syn_pindep 𝔇 = false`,
+   e.g. `&mut [(&mut &mut T, U)]`: the D3 (b) phantom at a default variable); such programs use the
+   focus form.
+3. The D3 (b) freeze (plan in `design_docs/slice-unfold-handover.md`); such joins use P3 signatures.
+4. Arrays that are struct fields (`&mut s.a[i].0`; plan in `design_docs/slice-unfold-handover.md`).
+5. `Owned` unblocks still open: the column unblock at a split part below a unique borrow without a
+   box (assessed in round 3); the `Owned` form of `unblock_tctx_vplace_slice_col_sumany`; the
+   `Owned` cpos unblock at the slice place of an array in a box, if a program needs it.
+6. The split-part version of the element-wise rules (optional).
+
+### Closing of round 4 (2026-12-31)
+
+Closed on the state above (context budget). `make clean`, then `make -j16 vos`, `make -j16 vok`
+and `make -j16`: no errors, no "Solve Obligations tactic returned error"; no `Admitted`/`admit` in
+the sources. `make interface-axioms`: `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`,
+`Classical_Prop.classic` (372 checked theorems); every `!assumptions` module is in `!require-only`.
+`tools/interface/closure_check.py`: 0 missing. The regenerated interface is committed.
+
+#### Printed changes against `origin/main` (1152d9af), final classification
+
+| items | change | class |
+|---|---|---|
+| `type_vplace_slice_union_unfold_at_instr`, `type_vplace_slice_union_fold_at_instr` | new rules (the column unfold, exact mask, and fold of unions in slice elements) | new items |
+| `type_vplace_slice_absorb_union_instr` | new rule (the absorb through union fields, at the referent of a unique borrow) | new item |
+| `pctx_ucpos` | new printed definition | new item |
+| `get_x_incr_type` (examples/slice_union_absorb.v) | new example (u1 with the borrow returned) | new item |
+
+No existing printed statement changed: the item-by-item diff of `design_docs/interface.md` against
+`origin/main` has 4 new items and the new example entry; the other differences are source line
+numbers of items of place_proj_cases.v. The union absorb rule takes no `PctxSwf` premise
+(`pctx_ucpos_swf` derives it).
