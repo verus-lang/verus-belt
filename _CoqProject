@@ -394,6 +394,7 @@ src/lambda_verus/typing/slice_uniq_unblock.v
 src/lambda_verus/typing/slice_uniq_share.v
 src/lambda_verus/typing/slice_unblock_box.v
 src/lambda_verus/typing/slice_box_arr.v
+src/lambda_verus/typing/slice_box_arr_own.v
 src/lambda_verus/typing/slice_union_col.v
 src/lambda_verus/typing/slice_union_absorb.v
 src/lambda_verus/typing/slice_union_unblock.v
@@ -574,6 +575,7 @@ src/lambda_verus/typing/examples/slice_box.v
 src/lambda_verus/typing/examples/slice_box_drop.v
 src/lambda_verus/typing/examples/slice_box_slice.v
 src/lambda_verus/typing/examples/slice_box_arr.v
+src/lambda_verus/typing/examples/slice_box_arr_own.v
 src/lambda_verus/typing/examples/slice_share_own.v
 src/lambda_verus/typing/examples/slice_enum.v
 src/lambda_verus/typing/examples/slice_enum_unblock.v
