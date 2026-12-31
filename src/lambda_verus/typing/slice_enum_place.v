@@ -632,7 +632,7 @@ Section slice_enum_place.
           all: try destruct (pctx_holeb _); try done.
           all: have := pctx_xseen_hfat_gen _ true (Is_true_eq_left _ Hs); congruence. }
         split_and!; [done|done|by intros Hs; rewrite Hx in Hs|].
-        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn) "#⧖ H !>".
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn _ _) "#⧖ H !>".
         have -> : bk = [] by apply Hbk; rewrite Hv.
         iSplit; [done|]. by iApply (slice_absorb_sumany_bconv EL Ke lts j Kc ty κ px false m with "⧖ H").
     - by iIntros.
@@ -892,7 +892,7 @@ Section slice_enum_place.
           all: try destruct (pctx_holeb _); try done.
           all: have := pctx_xseen_hfat_gen _ true (Is_true_eq_left _ Hs); congruence. }
         split_and!; [done|done|by intros Hs; rewrite Hx in Hs|].
-        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn) "#⧖ H !>".
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn _ _) "#⧖ H !>".
         have -> : bk = [] by apply Hbk; rewrite Hv.
         iSplit; [done|]. by iApply (slice_freeze_sumany_bconv EL Ke lts j Kc ty κ m with "⧖ H").
     - by iIntros.

@@ -221,20 +221,21 @@ Section slice_union_absorb.
 
   (** ** The rule
 
-      At the whole referent of a unique borrow of a slice (in [Uniq] mode, the elements at the
-      backend [[]]). *)
+      At the whole referent of a unique borrow of a slice (in [Uniq] mode), or in [Owned] mode
+      along the tail path of the root ([pctx_ltail K], e.g. the pointee of [Box<[T]>] below a
+      unique borrow): in both cases the elements are at the backend [[]]. *)
   Lemma ghost_vplace_slice_absorb_union {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L p
       (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄)
       `{!PctxUExcl Ke} (ty: type 𝔇) κ px :
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty κ) in
     pctx_ucpos Ke → syn_pindep 𝔇 = true → lty_colok false lt' = true →
-    pctx_hnsl K → is_Some (pctx_uend K) →
+    pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     lctx_lft_alive E L (pctx_lft K) →
     vplace_ghost E L p (pctx_plug K (SliceAtLty lt px lt')) +[] (pctx_plug K (SliceLty lt')) +[] 2
       (λ post '-[a], post -[(a.1, blk_col_filter (pctx_path Ke []) (pctx_vpath K) (Some (px_len px 0)) a.2)]).
   Proof.
-    intros lt lt' HK Hi Hc' Hh [κu Hκu] Alv. have ? := pctx_ucpos_swf Ke HK.
+    intros lt lt' HK Hi Hc' Hh Hfat Alv. have ? := pctx_ucpos_swf Ke HK.
     set rc := pctx_path Ke []. set k := px_len px 0.
     eapply vplace_ghost_tr; [|eapply (vplace_ghost_seq E L p _ (pctx_plug K (SliceAtLty lt px lt')) _
       +[] +[] +[] 0 2);
@@ -261,7 +262,20 @@ Section slice_union_absorb.
           iMod (slice_absorb_ubconv Ke ty κ px 0 with "⧖ H") as "H";
             [done|done|done|trans lazyE; [apply bkN_lazyE|done]|done|done|].
           by iFrame.
-      + intros Hu. by rewrite Hu in Hκu.
+      + intros Hu.
+        have Hv : pctx_vfat K = true.
+        { destruct Hfat as [[κ' Hκ]|Ht]; [by rewrite Hu in Hκ|by apply pctx_ltail_vfat]. }
+        have Hx : pctx_xseen K = false.
+        { rename select (PctxVRoot K) into HR. destruct (pctx_xseen K) eqn:Hs; [|done]. exfalso.
+          destruct K; try (exfalso; exact HR); simpl in Hv, Hs; try done.
+          all: try destruct (pctx_holeb _); try done.
+          all: have := pctx_xseen_hfat_gen _ true (Is_true_eq_left _ Hs); congruence. }
+        split_and!; [done|done|by intros Hs; rewrite Hx in Hs|].
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn HE' Hvl) "#⧖ H".
+        have -> : bk = [] by apply Hbk; rewrite Hv.
+        iMod (slice_absorb_ubconv Ke ty κ px m with "⧖ H") as "H";
+          [done|done|done|trans lazyE; [apply bkN_lazyE|done]|done|done|].
+        by iFrame.
     - by iIntros.
   Qed.
 
@@ -271,7 +285,7 @@ Section slice_union_absorb.
     let lt := pctx_plug Ke (OfTy ty) in
     let lt' := pctx_plug Ke (UniqBlocked ty κ) in
     pctx_ucpos Ke → syn_pindep 𝔇 = true → lty_colok false lt' = true →
-    pctx_hnsl K → is_Some (pctx_uend K) →
+    pctx_hnsl K → is_Some (pctx_uend K) ∨ pctx_ltail K = true →
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (SliceLty lt')])
