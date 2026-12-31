@@ -189,3 +189,27 @@ shared column is `shr_num_receipts 1 = 1`), the last part as an array and back
 (`type_vplace_slice_subslice_to_array_blk_instr`, `type_vplace_slice_array_to_subslice_blk_instr`),
 the join, `a` given up, `*x` read; RustHorn's specification. No new rule. setup `!assumptions …
 sum_last_type`, the module in `!require-only`. Clean `make -j16 vos && make -j16 vok`.
+
+### R2.4 The column unblock at the slice place of an array in a box, in `Owned` mode (`Box<[T; n]>`) (done)
+
+Clean `make -j16 vos && make -j16 vok` (the rule file also as `.vo`).
+- slice_unblock_arr_own.v (new): **new printed definition** `vplace_acol_finb` (as `vplace_col_finb`,
+  for the elements `array_to_list (pctx_get K x.1)` at the paths `fcode j ++ fcode 0 ++ pctx_vpath
+  K`, the bytes recorded for the array `pctx_bget K (n * syn_bsize 𝔄)`); internal
+  `prfn_bmask_asslice` (the mask of the refinement of `AsSliceLty n aty (SliceLty X)` is that of the
+  slice refinement of its elements, `prfn_bmask_array`), `ltype_bown_nonleaf_any`.
+- **New rule** (new item) `unblock_tctx_vplace_asslice_col_own`: after `κ`, `AsSliceLty n aty
+  (SliceLty (pctx_plug Ke (UniqBlocked ty κ)))` to `AsSliceLty n aty (SliceLty (pctx_plug Ke (OfTy
+  ty)))` at `pctx_box_tail K = true`; premises `pctx_fields Ke`, `pctx_hnsl K`, `pctx_lft K ⊓ ty_lft
+  ty` alive, `Sized 𝔄`, `Sized 𝔇` (as `unblock_tctx_vplace_slice_col_own`); spec: the elements of
+  the array at `zip_with (pctx_set Ke) (array_to_list (pctx_get K x.1)) xs` (`parray_set`), the
+  bytes recorded in the box at `vplace_acol_finb K Ke x π`, each `xs !! j` at the denotation of the
+  refinement of the blocked leaf. The proof is that of `unblock_tctx_vplace_slice_col_own` on the
+  node of the slice place of the array (`ltype_obown_asslice_sshape`: the same tree, with the
+  padding of the array layout), the masks converted by `prfn_bmask_asslice`.
+- examples/slice_unblock_arr_box.v (new): `set_fst_boxarr` (`fn set_fst_boxarr<'a>(b: &'a mut
+  Box<[(u64, u64); 4]>, i: usize, v: u64) { 'β: { let r = &mut b[i].0; *r = v; } }`): the array
+  unfolded, the absorb in `Owned` mode (`type_vplace_asslice_absorb_instr` at `pctx_ltail`), at
+  `†β` the new unblock, the array folded, `b` given up; RustHorn's specification on the array in the
+  box. Manifest `@check unblock_tctx_vplace_asslice_col_own`, `@print vplace_acol_finb`; setup
+  `!assumptions … set_fst_boxarr_type`, the module in `!require-only`.
