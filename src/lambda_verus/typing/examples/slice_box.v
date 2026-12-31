@@ -285,7 +285,7 @@ Section slice_box.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ vb PL (Kb α)
           (+[bxt; u64t] : typel Pl)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_unfold_own_at_instr _ _ _ vb (ty_bsize u64t) Kf0 (Kb α) u64t);
-          [by left|done|done|done|done|solve_typing]).
+          [by left|done|done|done|by intros; left|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vb (Kb α) PHole P1 vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
@@ -537,7 +537,7 @@ Section slice_box.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ vb PL (Kb α)
           (+[bxt; u64t] : typel Pl)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_unfold_own_at_instr _ _ _ vb (ty_bsize u64t) Kf0 (Kb α) u64t);
-          [by left|done|done|done|done|solve_typing]).
+          [by left|done|done|done|by intros; left|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vb (Kb α) PHole P1 vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
@@ -1248,7 +1248,7 @@ Section slice_box_box.
       tyseq (apply (type_vplace_slice_unfold_struct_instr _ _ _ vb QL (Kb α)
           (+[bbt; u64t] : typel Ql)); [done|solve_typing]).
       tyseq (apply (type_vplace_slice_unfold_own_at_instr _ _ _ vb (ty_bsize bxt) Kf0 (Kb α) bxt);
-          [by left|done|done|done|done|solve_typing]).
+          [by left|done|done|done|by intros; left|solve_typing]).
       tyseq (apply (type_vplace_slice_focus_path_instr _ _ _ vb (Kb α) PHole Q1 vi);
           [done|done|by intros|done|done|done|solve_typing]).
       cbn [pctx_plug].
