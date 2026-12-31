@@ -7880,7 +7880,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (λ post '-[x], λ mask π, ∀ d g idx,
       post -[(<a href="#def-pctx_set">pctx_set</a> K x.1 (<a href="#def-uniq_bor_set_meta">uniq_bor_set_meta</a> (<a href="#def-pctx_get">pctx_get</a> K x.1) d g idx), x.2)]
         mask π).</code></pre>
-<p class="item" id="def-type_unfold_vplace_own_any_instr"><strong><code>type_unfold_vplace_own_any_instr</code></strong> — nested box into <code><a href="#def-lty">OwnPtrLty</a></code> (at any hole, also the whole referent of a unique borrow, below nested unique borrows and in the tail of a struct with an unsized tail) <span class="loc">typing/place_proj_cases.v:2144</span></p>
+<p class="item" id="def-type_unfold_vplace_own_any_instr"><strong><code>type_unfold_vplace_own_any_instr</code></strong> — nested box into <code><a href="#def-lty">OwnPtrLty</a></code> (at any hole, also the whole referent of a unique borrow, below nested unique borrows and in the tail of a struct with an unsized tail) <span class="loc">typing/place_proj_cases.v:2148</span></p>
 <pre><code>Lemma type_unfold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">boxₛ</a> 𝔅) 𝔄)
     `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} n (ty: <a href="#def-type">type</a> 𝔅) :
   <a href="#def-syn_sized">syn_sized</a> 𝔅 ∨ <a href="#def-syn_kind">syn_kind</a> 𝔅 ≠ <a href="#def-meta_kind">MKThin</a> →
@@ -7890,7 +7890,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OwnPtrLty</a> n (<a href="#def-lty">OfTy</a> ty))])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_fold_vplace_own_any_instr"><strong><code>type_fold_vplace_own_any_instr</code></strong> — fold it back: the box value is unchanged (it records the bytes of its pointee) <span class="loc">typing/place_proj_cases.v:2176</span></p>
+<p class="item" id="def-type_fold_vplace_own_any_instr"><strong><code>type_fold_vplace_own_any_instr</code></strong> — fold it back: the box value is unchanged (it records the bytes of its pointee) <span class="loc">typing/place_proj_cases.v:2180</span></p>
 <pre><code>Lemma type_fold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">boxₛ</a> 𝔅) 𝔄)
     `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} n (ty: <a href="#def-type">type</a> 𝔅) :
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
@@ -8834,7 +8834,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">OfTy</a> (<a href="#def-array_ty">array_ty</a> n ty))])
     (λ post '-[x], post -[x]).</code></pre>
-<p class="item" id="def-type_vplace_asslice_split_path_instr"><strong><code>type_vplace_asslice_split_path_instr</code></strong> — at the slice place of an array at any hole (below a shared reference a change of the view; below any number of unique borrows, at any depth; in <code><a href="#def-bor_kind">Uniq</a></code> mode at the whole referent of a borrow, in <code><a href="#def-bor_kind">Owned</a></code> mode otherwise, <code>vhole_conv</code>): split at a path <code>p <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-usize">usize</a></code> (consumed; precondition: in bounds); also <code>_split_const_</code>, <code>_join_path_</code>, <code>_join_const_</code>, <code>_subslice_to_array_</code>, <code>_array_to_subslice_</code> <span class="loc">typing/place_proj_cases.v:753</span></p>
+<p class="item" id="def-type_vplace_asslice_split_path_instr"><strong><code>type_vplace_asslice_split_path_instr</code></strong> — at the slice place of an array at any hole (below a shared reference a change of the view; below any number of unique borrows, at any depth; in <code><a href="#def-bor_kind">Uniq</a></code> mode at the whole referent of a borrow, in <code><a href="#def-bor_kind">Owned</a></code> mode otherwise, <code>vhole_conv</code>): split at a path <code>p <a href="#notation-u25c1-u1d65">◁ᵥ</a> <a href="#def-usize">usize</a></code> (consumed; precondition: in bounds); also <code>_split_const_</code>, <code>_join_path_</code>, <code>_join_const_</code>, <code>_subslice_to_array_</code>, <code>_array_to_subslice_</code> <span class="loc">typing/place_proj_cases.v:757</span></p>
 <pre><code>Lemma type_vplace_asslice_split_path_instr {𝔄 𝔅} E L I p n `{!<a href="#def-ArrayLen">ArrayLen</a> n}
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-array-u209b">arrayₛ</a> n 𝔄) 𝔅) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (Ks: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) (<a href="#def-syn_type">sliceₛ</a> 𝔄)) (ty: <a href="#def-type">type</a> 𝔄) pi :
@@ -8850,7 +8850,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (λ post '-[a; i], λ mask π,
       Z.to_nat i ≤ length (<a href="#def-pctx_get">pctx_get</a> Ks (<a href="#def-array_to_list">array_to_list</a> (<a href="#def-pctx_get">pctx_get</a> K a.1))) ∧
       (<a href="#def-px_len">px_len</a> (<a href="#def-plen">VariableLength</a> pi) 0 = Z.to_nat i → post -[a] mask π)).</code></pre>
-<p class="item" id="def-type_vplace_asslice_subslice_to_asarray_instr"><strong><code>type_vplace_asslice_subslice_to_asarray_instr</code></strong> — at the slice place of an array at any hole: a nonempty sub-slice of <code>k</code> elements (at the hole of a path of concatenation steps, <code><a href="#def-pctx_concats">pctx_concats</a></code>) as the array of its elements, itself as the slice place of its elements (<code><a href="#def-lty">AsArrayLty</a> k ty w (<a href="#def-lty">AsSliceLty</a> k ty (<a href="#def-lty">SliceLty</a> ty))</code>; precondition: its length is <code>k</code>) <span class="loc">typing/place_proj_cases.v:1148</span></p>
+<p class="item" id="def-type_vplace_asslice_subslice_to_asarray_instr"><strong><code>type_vplace_asslice_subslice_to_asarray_instr</code></strong> — at the slice place of an array at any hole: a nonempty sub-slice of <code>k</code> elements (at the hole of a path of concatenation steps, <code><a href="#def-pctx_concats">pctx_concats</a></code>) as the array of its elements, itself as the slice place of its elements (<code><a href="#def-lty">AsArrayLty</a> k ty w (<a href="#def-lty">AsSliceLty</a> k ty (<a href="#def-lty">SliceLty</a> ty))</code>; precondition: its length is <code>k</code>) <span class="loc">typing/place_proj_cases.v:1152</span></p>
 <pre><code>Lemma type_vplace_asslice_subslice_to_asarray_instr {𝔄 𝔅} `{!<a href="#def-Sized">Sized</a> 𝔄} E L I p n `{!<a href="#def-ArrayLen">ArrayLen</a> n}
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-array-u209b">arrayₛ</a> n 𝔄) 𝔅) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (Ks: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) (<a href="#def-syn_type">sliceₛ</a> 𝔄)) (ty: <a href="#def-type">type</a> 𝔄) k `{!<a href="#def-ArrayLen">ArrayLen</a> k} (w: ~~(<a href="#def-array-u209b">arrayₛ</a> k 𝔄)) :
@@ -8866,7 +8866,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K lt'])
     (λ post '-[a], λ mask π,
       length (<a href="#def-pctx_get">pctx_get</a> Ks (<a href="#def-array_to_list">array_to_list</a> (<a href="#def-pctx_get">pctx_get</a> K a.1))) = k ∧ post -[a] mask π).</code></pre>
-<p class="item" id="def-type_vplace_asslice_asarray_to_subslice_instr"><strong><code>type_vplace_asslice_asarray_to_subslice_instr</code></strong> — … and back (unconditional) <span class="loc">typing/place_proj_cases.v:1209</span></p>
+<p class="item" id="def-type_vplace_asslice_asarray_to_subslice_instr"><strong><code>type_vplace_asslice_asarray_to_subslice_instr</code></strong> — … and back (unconditional) <span class="loc">typing/place_proj_cases.v:1213</span></p>
 <pre><code>Lemma type_vplace_asslice_asarray_to_subslice_instr {𝔄 𝔅} E L I p n `{!<a href="#def-ArrayLen">ArrayLen</a> n}
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-array-u209b">arrayₛ</a> n 𝔄) 𝔅) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (Ks: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) (<a href="#def-syn_type">sliceₛ</a> 𝔄)) (ty: <a href="#def-type">type</a> 𝔄) k `{!<a href="#def-ArrayLen">ArrayLen</a> k} (w: ~~(<a href="#def-array-u209b">arrayₛ</a> k 𝔄)) :
@@ -8881,7 +8881,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K lt'])
     (λ post '-[a], post -[a]).</code></pre>
-<p class="item" id="def-type_vplace_slice_split_path_instr"><strong><code>type_vplace_slice_split_path_instr</code></strong> — the same at a slice-typed hole that is not a part of a slice place (<code><a href="#def-pctx_hnsl">pctx_hnsl</a> K</code>): the referent of a unique borrow of a slice (root <code>K = <a href="#def-pctx">PUniq</a> κ <a href="#def-pctx">PHole</a></code> or nested), the pointee of a box of a slice (<code><a href="#def-POwn">POwn</a> n <a href="#def-pctx">PHole</a></code>), the tail of a struct with a slice tail (<code>vhole_conv_concats</code>); also <code>_split_const_</code>, <code>_join_path_</code>, <code>_join_const_</code>, <code>_subslice_to_array_</code>, <code>_array_to_subslice_</code> <span class="loc">typing/place_proj_cases.v:1671</span></p>
+<p class="item" id="def-type_vplace_slice_split_path_instr"><strong><code>type_vplace_slice_split_path_instr</code></strong> — the same at a slice-typed hole that is not a part of a slice place (<code><a href="#def-pctx_hnsl">pctx_hnsl</a> K</code>): the referent of a unique borrow of a slice (root <code>K = <a href="#def-pctx">PUniq</a> κ <a href="#def-pctx">PHole</a></code> or nested), the pointee of a box of a slice (<code><a href="#def-POwn">POwn</a> n <a href="#def-pctx">PHole</a></code>), the tail of a struct with a slice tail (<code>vhole_conv_concats</code>); also <code>_split_const_</code>, <code>_join_path_</code>, <code>_join_const_</code>, <code>_subslice_to_array_</code>, <code>_array_to_subslice_</code> <span class="loc">typing/place_proj_cases.v:1675</span></p>
 <pre><code>Lemma type_vplace_slice_split_path_instr {𝔄 𝔅} `{!<a href="#def-Sized">Sized</a> 𝔄} E L I p
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) 𝔅) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (Ks: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) (<a href="#def-syn_type">sliceₛ</a> 𝔄)) (ty: <a href="#def-type">type</a> 𝔄) pi :
@@ -8898,7 +8898,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (λ post '-[a; i], λ mask π,
       Z.to_nat i ≤ length (<a href="#def-pctx_get">pctx_get</a> Ks (<a href="#def-pctx_get">pctx_get</a> K a.1)) ∧
       (<a href="#def-px_len">px_len</a> (<a href="#def-plen">VariableLength</a> pi) 0 = Z.to_nat i → post -[a] mask π)).</code></pre>
-<p class="item" id="def-type_vplace_slice_split_end_instr"><strong><code>type_vplace_slice_split_end_instr</code></strong> — the same split before the last <code>k</code> elements (<code><a href="#def-plen">EndLength</a> k</code>), at a position with the metadata of the slice (<code><a href="#def-wpos">wp_meta</a> (<a href="#def-pctx_pos">pctx_pos</a> K)</code>; precondition: <code>k ≤ len</code>); also <code>type_vplace_slice_join_end_instr</code> (its join) <span class="loc">typing/place_proj_cases.v:1778</span></p>
+<p class="item" id="def-type_vplace_slice_split_end_instr"><strong><code>type_vplace_slice_split_end_instr</code></strong> — the same split before the last <code>k</code> elements (<code><a href="#def-plen">EndLength</a> k</code>), at a position with the metadata of the slice (<code><a href="#def-wpos">wp_meta</a> (<a href="#def-pctx_pos">pctx_pos</a> K)</code>; precondition: <code>k ≤ len</code>); also <code>type_vplace_slice_join_end_instr</code> (its join) <span class="loc">typing/place_proj_cases.v:1782</span></p>
 <pre><code>Lemma type_vplace_slice_split_end_instr {𝔄 𝔅} `{!<a href="#def-Sized">Sized</a> 𝔄} E L I p
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) 𝔅) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (Ks: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) (<a href="#def-syn_type">sliceₛ</a> 𝔄)) (ty: <a href="#def-type">type</a> 𝔄) k :
@@ -8913,7 +8913,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (<a href="#def-Seq">Seq</a> <a href="#def-Skip">Skip</a> <a href="#def-Skip">Skip</a>)
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K lt'])
     (λ post '-[a], λ mask π, k ≤ length (<a href="#def-pctx_get">pctx_get</a> Ks (<a href="#def-pctx_get">pctx_get</a> K a.1)) ∧ post -[a] mask π).</code></pre>
-<p class="item" id="def-type_vplace_asslice_split_path_elem_instr"><strong><code>type_vplace_asslice_split_path_elem_instr</code></strong> — <code><a href="#def-type_vplace_asslice_split_path_instr">type_vplace_asslice_split_path_instr</a></code> for a uniform slice place of any element place type <code>lte</code> without blocked leaves (<code><a href="#def-pat_blk_lfts">pat_blk_lfts</a></code>) and receipts (<code><a href="#def-lty_ncol">lty_ncol</a></code>; the parts would hold the receipts of the columns twice); also <code>_split_const_</code>, <code>_join_path_</code>, <code>_join_const_</code> (the joins need no <code><a href="#def-lty_ncol">lty_ncol</a></code>) <span class="loc">typing/place_proj_cases.v:532</span></p>
+<p class="item" id="def-type_vplace_asslice_split_path_elem_instr"><strong><code>type_vplace_asslice_split_path_elem_instr</code></strong> — <code><a href="#def-type_vplace_asslice_split_path_instr">type_vplace_asslice_split_path_instr</a></code> for a uniform slice place of any element place type <code>lte</code> without blocked leaves (<code><a href="#def-pat_blk_lfts">pat_blk_lfts</a></code>) and receipts (<code><a href="#def-lty_ncol">lty_ncol</a></code>; the parts would hold the receipts of the columns twice); also <code>_split_const_</code>, <code>_join_path_</code>, <code>_join_const_</code> (the joins need no <code><a href="#def-lty_ncol">lty_ncol</a></code>) <span class="loc">typing/place_proj_cases.v:536</span></p>
 <pre><code>Lemma type_vplace_asslice_split_path_elem_instr {𝔄 𝔅} E L I p n `{!<a href="#def-ArrayLen">ArrayLen</a> n}
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-array-u209b">arrayₛ</a> n 𝔄) 𝔅) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (Ks: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) (<a href="#def-syn_type">sliceₛ</a> 𝔄)) (ty: <a href="#def-type">type</a> 𝔄) (lte: <a href="#def-lty">lty</a> 𝔄) pi :
@@ -8931,7 +8931,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (λ post '-[a; i], λ mask π,
       Z.to_nat i ≤ length (<a href="#def-pctx_get">pctx_get</a> Ks (<a href="#def-array_to_list">array_to_list</a> (<a href="#def-pctx_get">pctx_get</a> K a.1))) ∧
       (<a href="#def-px_len">px_len</a> (<a href="#def-plen">VariableLength</a> pi) 0 = Z.to_nat i → post -[a] mask π)).</code></pre>
-<p class="item" id="def-type_vplace_asslice_subslice_to_array_elem_instr"><strong><code>type_vplace_asslice_subslice_to_array_elem_instr</code></strong> — at the slice place of an array: a sub-slice of a uniform slice place of elements <code>lte</code> (<code><a href="#def-lty_colok">lty_colok</a></code>, without blocked leaves and receipts) as the array place <code><a href="#def-lty">ArrayLty</a> k lte</code> of its elements (precondition: its length is <code>k</code>); also <code>type_vplace_asslice_array_to_subslice_elem_instr</code> (back, with the same precondition: the refinements agree only at the length <code>k</code>) <span class="loc">typing/place_proj_cases.v:981</span></p>
+<p class="item" id="def-type_vplace_asslice_subslice_to_array_elem_instr"><strong><code>type_vplace_asslice_subslice_to_array_elem_instr</code></strong> — at the slice place of an array: a sub-slice of a uniform slice place of elements <code>lte</code> (<code><a href="#def-lty_colok">lty_colok</a></code>, without blocked leaves and receipts) as the array place <code><a href="#def-lty">ArrayLty</a> k lte</code> of its elements (precondition: its length is <code>k</code>); also <code>type_vplace_asslice_array_to_subslice_elem_instr</code> (back, with the same precondition: the refinements agree only at the length <code>k</code>) <span class="loc">typing/place_proj_cases.v:985</span></p>
 <pre><code>Lemma type_vplace_asslice_subslice_to_array_elem_instr {𝔄 𝔅} E L I p n `{!<a href="#def-ArrayLen">ArrayLen</a> n}
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-array-u209b">arrayₛ</a> n 𝔄) 𝔅) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (Ks: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) (<a href="#def-syn_type">sliceₛ</a> 𝔄)) (ty: <a href="#def-type">type</a> 𝔄) (lte: <a href="#def-lty">lty</a> 𝔄) k :
@@ -8948,7 +8948,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (const +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K lt'])
     (λ post '-[a], λ mask π,
       length (<a href="#def-pctx_get">pctx_get</a> Ks (<a href="#def-array_to_list">array_to_list</a> (<a href="#def-pctx_get">pctx_get</a> K a.1))) = k ∧ post -[a] mask π).</code></pre>
-<p class="item" id="def-type_vplace_slice_split_path_elem_instr"><strong><code>type_vplace_slice_split_path_elem_instr</code></strong> — <code><a href="#def-type_vplace_slice_split_path_instr">type_vplace_slice_split_path_instr</a></code> for a uniform slice place of any element place type <code>lte</code> without blocked leaves and receipts; also <code>_split_const_</code>, <code>_split_end_</code>, <code>_join_path_</code>, <code>_join_const_</code>, <code>_join_end_</code> <span class="loc">typing/place_proj_cases.v:1349</span></p>
+<p class="item" id="def-type_vplace_slice_split_path_elem_instr"><strong><code>type_vplace_slice_split_path_elem_instr</code></strong> — <code><a href="#def-type_vplace_slice_split_path_instr">type_vplace_slice_split_path_instr</a></code> for a uniform slice place of any element place type <code>lte</code> without blocked leaves and receipts; also <code>_split_const_</code>, <code>_split_end_</code>, <code>_join_path_</code>, <code>_join_const_</code>, <code>_join_end_</code> <span class="loc">typing/place_proj_cases.v:1353</span></p>
 <pre><code>Lemma type_vplace_slice_split_path_elem_instr {𝔄 𝔅} `{!<a href="#def-Sized">Sized</a> 𝔄} E L I p
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) 𝔅) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (Ks: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) (<a href="#def-syn_type">sliceₛ</a> 𝔄)) (lte: <a href="#def-lty">lty</a> 𝔄) pi :
@@ -8966,7 +8966,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (λ post '-[a; i], λ mask π,
       Z.to_nat i ≤ length (<a href="#def-pctx_get">pctx_get</a> Ks (<a href="#def-pctx_get">pctx_get</a> K a.1)) ∧
       (<a href="#def-px_len">px_len</a> (<a href="#def-plen">VariableLength</a> pi) 0 = Z.to_nat i → post -[a] mask π)).</code></pre>
-<p class="item" id="def-type_vplace_slice_subslice_to_array_elem_instr"><strong><code>type_vplace_slice_subslice_to_array_elem_instr</code></strong> — <code>type_vplace_slice_subslice_to_array_instr</code> for a uniform slice place of elements <code>lte</code> (<code><a href="#def-lty_colok">lty_colok</a></code>, without blocked leaves and receipts; precondition: its length is <code>k</code>); also <code>type_vplace_slice_array_to_subslice_elem_instr</code> (back, with the same precondition) <span class="loc">typing/place_proj_cases.v:1943</span></p>
+<p class="item" id="def-type_vplace_slice_subslice_to_array_elem_instr"><strong><code>type_vplace_slice_subslice_to_array_elem_instr</code></strong> — <code>type_vplace_slice_subslice_to_array_instr</code> for a uniform slice place of elements <code>lte</code> (<code><a href="#def-lty_colok">lty_colok</a></code>, without blocked leaves and receipts; precondition: its length is <code>k</code>); also <code>type_vplace_slice_array_to_subslice_elem_instr</code> (back, with the same precondition) <span class="loc">typing/place_proj_cases.v:1947</span></p>
 <pre><code>Lemma type_vplace_slice_subslice_to_array_elem_instr {𝔄 𝔅} `{!<a href="#def-Sized">Sized</a> 𝔄} E L I p
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) 𝔅) `{!<a href="#def-PctxNoRes">PctxNoRes</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K}
     (Ks: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) (<a href="#def-syn_type">sliceₛ</a> 𝔄)) (lte: <a href="#def-lty">lty</a> 𝔄) k :
@@ -9471,7 +9471,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
   | <a href="#def-pctx">PUnionF</a> _ _ _ _ _ K =&gt; pctx_ucpos K
   | _ =&gt; false
   end.</code></pre>
-<p class="item" id="def-type_vplace_slice_absorb_union_instr"><strong><code>type_vplace_slice_absorb_union_instr</code></strong> — the absorb through union fields at the whole referent of a unique borrow: the focused element <code>k</code>, whose position <code>Ke</code> (<code><a href="#def-pctx_ucpos">pctx_ucpos</a> Ke</code>, <code><a href="#def-PctxUExcl">PctxUExcl</a> Ke</code>) has been borrowed, absorbed; each other element's unions give up the bytes of the leaf at <code>Ke</code> to its blocked leaf <span class="loc">typing/slice_union_absorb.v:268</span></p>
+<p class="item" id="def-type_vplace_slice_absorb_union_instr"><strong><code>type_vplace_slice_absorb_union_instr</code></strong> — the absorb through union fields at the whole referent of a unique borrow, or in <code><a href="#def-bor_kind">Owned</a></code> mode along the tail path of the root (<code><a href="#def-pctx_ltail">pctx_ltail</a> K</code>, e.g. the pointee of <code>Box&lt;[T]&gt;</code>): the focused element <code>k</code>, whose position <code>Ke</code> (<code><a href="#def-pctx_ucpos">pctx_ucpos</a> Ke</code>, <code><a href="#def-PctxUExcl">PctxUExcl</a> Ke</code>) has been borrowed, absorbed; each other element's unions give up the bytes of the leaf at <code>Ke</code> to its blocked leaf <span class="loc">typing/slice_union_absorb.v:282</span></p>
 <pre><code>Lemma type_vplace_slice_absorb_union_instr {𝔄 𝔅 𝔇} `{!<a href="#def-Sized">Sized</a> 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔇} E L I p
     (K: <a href="#def-pctx">pctx</a> (<a href="#def-syn_type">sliceₛ</a> 𝔄) 𝔅) `{!<a href="#def-PctxNoShr">PctxNoShr</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (Ke: <a href="#def-pctx">pctx</a> 𝔇 𝔄)
     `{!<a href="#def-PctxUExcl">PctxUExcl</a> Ke} (ty: <a href="#def-type">type</a> 𝔇) κ px :
@@ -9481,7 +9481,7 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
   <a href="#def-syn_pindep">syn_pindep</a> 𝔇 = true →
   <a href="#def-lty_colok">lty_colok</a> false lt' = true →
   <a href="#def-pctx_hnsl">pctx_hnsl</a> K →
-  is_Some (<a href="#def-pctx_uend">pctx_uend</a> K) →
+  is_Some (<a href="#def-pctx_uend">pctx_uend</a> K) ∨ <a href="#def-pctx_ltail">pctx_ltail</a> K = true →
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K) →
   <a href="#def-typed_instr">typed_instr</a> E L I
     +[p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">SliceAtLty</a> lt px lt')]
@@ -9892,6 +9892,27 @@ with slty_cunblk (α: <a href="#def-lft">lft</a>) : ∀ 𝔄, <a href="#def-lty"
     (ty: <a href="#def-type">type</a> 𝔇) κ (T: <a href="#def-tctx">tctx</a> 𝔄l) (T': <a href="#def-tctx">tctx</a> 𝔄l') E L f :
   <a href="#def-pctx_cpos">pctx_cpos</a> Ke →
   is_Some (<a href="#def-pctx_uend">pctx_uend</a> K) →
+  <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K ⊓ <a href="#def-ty_lft">ty_lft</a> ty) →
+  <a href="#def-unblock_tctx">unblock_tctx</a> E L κ T T' f →
+  <a href="#def-unblock_tctx">unblock_tctx</a> E L κ
+    (p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">AsSliceLty</a> n aty (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">UniqBlocked</a> ty κ)))) +:: T)
+    (p <a href="#notation-u25c1-u2097">◁ₗ</a> <a href="#def-pctx_plug">pctx_plug</a> K (<a href="#def-lty">AsSliceLty</a> n aty (<a href="#def-lty">SliceLty</a> (<a href="#def-pctx_plug">pctx_plug</a> Ke (<a href="#def-lty">OfTy</a> ty)))) +:: T')
+    (λ π '(x -:: xl), λ '(x' -:: xl'), x'.2 = x.2 ∧
+      (∃ zs: list (~~𝔇 * list <a href="#def-fbyte">fbyte</a>), length zs = n ∧
+        x'.1 = <a href="#def-pctx_set">pctx_set</a> K x.1 (<a href="#def-parray_set">parray_set</a> n (<a href="#def-pctx_get">pctx_get</a> K x.1)
+          (zip_with (λ y z, <a href="#def-pctx_wset">pctx_wset</a> Ke y z.1 z.2) (<a href="#def-array_to_list">array_to_list</a> (<a href="#def-pctx_get">pctx_get</a> K x.1)) zs)) ∧
+        ∀ j y z, <a href="#def-array_to_list">array_to_list</a> (<a href="#def-pctx_get">pctx_get</a> K x.1) !! j = Some y → zs !! j = Some z →
+          <a href="#def-v-u3c0">vπ</a> z.1 π = <a href="#def-place_rfn_den">place_rfn_den</a> (<a href="#def-blk_rfn">blk_rfn</a> (<a href="#def-pctx_get">pctx_get</a> Ke y) x.2
+            (<a href="#def-pctx_path">pctx_path</a> Ke (<a href="#def-fcode">fcode</a> j ++ <a href="#def-fcode">fcode</a> 0 ++ <a href="#def-pctx_vpath">pctx_vpath</a> K))) π) ∧
+      f π xl xl').</code></pre>
+<p class="item" id="def-unblock_tctx_vplace_asslice_col_cpos_own"><strong><code>unblock_tctx_vplace_asslice_col_cpos_own</code></strong> — the column unblock through boxes (<code><a href="#def-pctx_cpos">pctx_cpos</a> Ke</code>, <code><a href="#def-pctx_in_region">pctx_in_region</a> Ke = false</code>) at the slice place of an array along the tail path of the root in <code><a href="#def-bor_kind">Owned</a></code> mode (<code><a href="#def-pctx_ltail">pctx_ltail</a> K</code>, e.g. <code>Box&lt;[(Box&lt;u64&gt;, u64); n]&gt;</code> below a unique borrow): after <code>κ</code> every element gets the leaf at <code>Ke</code> back, at the denotation of the refinement of its blocked leaf; the bytes of the elements do not change <span class="loc">typing/slice_box_arr_own.v:26</span></p>
+<pre><code>Lemma unblock_tctx_vplace_asslice_col_cpos_own {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!<a href="#def-Sized">Sized</a> 𝔄} `{!<a href="#def-Sized">Sized</a> 𝔇} p n
+    `{!<a href="#def-ArrayLen">ArrayLen</a> n}
+    (K: <a href="#def-pctx">pctx</a> (<a href="#def-array-u209b">arrayₛ</a> n 𝔄) 𝔅) `{!<a href="#def-PctxNoShr">PctxNoShr</a> K} `{!<a href="#def-PctxVRoot">PctxVRoot</a> K} (aty: <a href="#def-type">type</a> 𝔄) (Ke: <a href="#def-pctx">pctx</a> 𝔇 𝔄)
+    (ty: <a href="#def-type">type</a> 𝔇) κ (T: <a href="#def-tctx">tctx</a> 𝔄l) (T': <a href="#def-tctx">tctx</a> 𝔄l') E L f :
+  <a href="#def-pctx_cpos">pctx_cpos</a> Ke →
+  <a href="#def-pctx_in_region">pctx_in_region</a> Ke = false →
+  <a href="#def-pctx_ltail">pctx_ltail</a> K = true →
   <a href="#def-lctx_lft_alive">lctx_lft_alive</a> E L (<a href="#def-pctx_lft">pctx_lft</a> K ⊓ <a href="#def-ty_lft">ty_lft</a> ty) →
   <a href="#def-unblock_tctx">unblock_tctx</a> E L κ T T' f →
   <a href="#def-unblock_tctx">unblock_tctx</a> E L κ
@@ -12654,10 +12675,10 @@ Notation ListSync := (<a href="#def-TCHForall">TCHForall</a> (λ 𝔄, @<a href=
 <h2 id="status">Status</h2>
 <ul>
 <li>Generated by <code>tools/interface/gen_interface.py</code> from <code>tools/interface/setup.txt</code> and <code>tools/interface/manifest.txt</code>; regenerate with <code>make interface</code> after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the <code>Context</code> of the enclosing section (<code>Σ</code>, <code><a href="#def-typeG">typeG</a> Σ</code>, …) is not shown; locations come from Coq's <code>Locate</code>, the axioms from <code>Print Assumptions</code>. Locations are relative to <code>src/lambda_verus/</code>. Names in statements and code spans link to their entries in this report.</li>
-<li>Generated: 2026-12-31; branch <code>slice-leftovers-5</code>, HEAD <code>f51a9969 slice-leftovers-5: the column unblock through union fields (unblock_tctx_vplace_slice_col_union); example incr_x (u1 at a local lifetime); handover round 5 (2026-12-31)</code>.</li>
-<li>VerusBelt sources (<code>src/lambda_verus</code>): 360 files (146 examples), 217855 lines, 8544 lemmas/theorems, 0 <code>Admitted</code>.</li>
-<li>This report: 1603 items in 5 sections.</li>
-<li>Axioms (<code>Print Assumptions</code> of the 373 checked theorems together): <code>functional_extensionality_dep</code>, <code>Eqdep.Eq_rect_eq.eq_rect_eq</code> and <code>Classical_Prop.classic</code>.</li>
+<li>Generated: 2026-12-31; branch <code>slice-leftovers-6</code>, HEAD <code>4067cd11 slice-leftovers-6: handover R6.2 (2026-12-31)</code>.</li>
+<li>VerusBelt sources (<code>src/lambda_verus</code>): 363 files (148 examples), 218516 lines, 8552 lemmas/theorems, 0 <code>Admitted</code>.</li>
+<li>This report: 1604 items in 5 sections.</li>
+<li>Axioms (<code>Print Assumptions</code> of the 375 checked theorems together): <code>functional_extensionality_dep</code>, <code>Eqdep.Eq_rect_eq.eq_rect_eq</code> and <code>Classical_Prop.classic</code>.</li>
 </ul>
 </body>
 </html>
