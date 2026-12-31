@@ -165,7 +165,7 @@ Section slice_union_absorb.
       iIntros (vr); pe_simpl_subst.
       (* the element i absorbed through the union field *)
       tyseq (apply (type_vplace_slice_absorb_union_instr _ _ _ va (PUniq α PHole) Kx u32t α (VariableLength vi));
-          [done|done|done|done|by eexists|solve_typing]).
+          [done|done|done|done|left; by eexists|solve_typing]).
       (* the element k focused, in the slice place whose column .0.x is blocked *)
       tyseq (apply (type_vplace_slice_focus_blk_path_instr _ _ _ va (PUniq α PHole) PHole (S1 α) vk);
           [done|done|done|left; by eexists|done|solve_typing]).

@@ -193,13 +193,14 @@ Section proj_cases.
 
   (** As [vhole_conv], with a precondition [P] that also sees the blocking map and the path of
       the hole; in [Owned m] mode the conversion gets the receipt of the depths of the hole
-      ([⧖((m + S d) `max` g)]), and the exclusive bytes may change where no union above the hole
-      sees them ([hole_xok]). *)
+      ([⧖((m + S d) `max` g)]), a mask containing [lazyE] and the valid range of the hole, and
+      the exclusive bytes may change where no union above the hole sees them ([hole_xok]). *)
   Definition vhole_convm {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (Q: plist (~~) ℭl → Prop)
       (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
     (∀ κ, pctx_uend K = Some κ → uniq_hole_convm κ lt lt' Q P R) ∧
     (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ hole_xok K lt lt' ∧
       ∀ xl, Q xl → ∀ bk E m ζm y q tπ d g tid l, (pctx_vfat K → bk = []) → P y ζm q xl →
+      lazyE ⊆ E → ptr_valid_range l (syn_vbsize y) →
       ⧖((m + S d) `max` g) -∗
       ltype_obownb bk false false false (pctx_hinv K false) lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obownb bk false false false (pctx_hinv K false) lt' m (lty_pat lt') (lty_rfn lt' y ζm q) tπ d g tid l).
@@ -211,6 +212,7 @@ Section proj_cases.
     (∀ κ, pctx_uend K = Some κ → uniq_hole_convmF κ lt lt' F Q P R) ∧
     (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ hole_xok K lt lt' ∧
       ∀ xl, Q xl → ∀ bk E m ζm y q tπ d g tid l, (pctx_vfat K → bk = []) → P y ζm q xl →
+      lazyE ⊆ E → ptr_valid_range l (syn_vbsize y) →
       ⧖((m + S d) `max` g) -∗
       ltype_obownb bk false false false (pctx_hinv K false) lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obownb bk false false false (pctx_hinv K false) lt' m (lty_pat lt') (lty_rfn lt' y (F y q ζm) q) tπ d g tid l).
@@ -223,6 +225,7 @@ Section proj_cases.
     (∀ κ, pctx_uend K = Some κ → uniq_hole_convmFI κ lt lt' F Q P R) ∧
     (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ hole_xok K lt lt' ∧
       ∀ xl, Q xl → ∀ bk E m ζm y q tπ d g tid l, (pctx_vfat K → bk = []) → P y ζm q xl →
+      lazyE ⊆ E → ptr_valid_range l (syn_vbsize y) →
       ⧖((m + S d) `max` g) -∗
       ltype_obownb bk false false false (pctx_hinv K false) lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obownb bk false false false (pctx_hinv K false) lt' m (lty_pat lt') (lty_rfn lt' y (F y q ζm) q) tπ d g tid l).
@@ -232,7 +235,7 @@ Section proj_cases.
     vhole_conv K lt lt' Q P R → vhole_convm K lt lt' Q (λ y _ _ xl, P y xl) R.
   Proof.
     intros [Hu Ho]. split; [done|]. intros Hn. destruct (Ho Hn) as (? & ? & Hx & Hc).
-    split_and!; [done|done|by intros _|]. iIntros (xl HQ bk E m ζm y q tπ d g tid l _ HP) "_ H".
+    split_and!; [done|done|by intros _|]. iIntros (xl HQ bk E m ζm y q tπ d g tid l _ HP _ _) "_ H".
     by iApply (Hc with "H").
   Qed.
 
@@ -246,8 +249,9 @@ Section proj_cases.
     intros Hr [Hcu Hco]. destruct (pctx_uend K) as [κ|] eqn:Hu.
     { by apply (vplace_conv_gen_uniq_hole_rfnmF K κ), Hcu. }
     destruct (Hco eq_refl) as (Hn & Hn' & Hx & Hc). split; [done|].
-    iIntros (_ xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE Hdl [Hdh Hgh] Hvf ?)
+    iIntros (_ xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE Hdl [Hdh Hgh] Hvf Hvl)
       "_ _ _ #TIME _ _ G #⧖ _ ⧗ H".
+    have HE' : lazyE ⊆ E by set_solver.
     destruct (Hr xl _ ζm (pctx_vpath K) HQ HP) as (_ & Hden & Hrsv & Hmk).
     iMod (cumulative_persistent_time_receipt with "TIME ⧗ ⧖") as "#⧖'"; [set_solver|].
     have Hm := pctx_hmode_le K 0.
@@ -258,7 +262,7 @@ Section proj_cases.
     { apply hole_keep_bytes; [done| |apply hole_rpin_same]. intros n π. apply Hmk. }
     rewrite (pctx_kind_owned K) //. cbn [hole_bown hole_ok].
     destruct (pctx_vfat K); rewrite ?(ltype_bown_nonleaf false lt Hn) ?(ltype_bown_nonleaf false lt' Hn');
-    (iMod (Hc xl HQ bkh E _ ζm (pctx_get K x) (pctx_vpath K) tπh dh gh tid lh Hvf HP with "⧖h H") as "[$ H]";
+    (iMod (Hc xl HQ bkh E _ ζm (pctx_get K x) (pctx_vpath K) tπh dh gh tid lh Hvf HP HE' Hvl with "⧖h H") as "[$ H]";
      iModIntro; iExists [], 1%Qp, tπh;
      iSplitR; [iApply prfn_sem_den; intros π; by rewrite Hden|];
      iSplit; [iPureIntro; intros ζl; rewrite app_nil_r; apply Hrsv|];
@@ -1298,7 +1302,7 @@ Section proj_cases.
     - intros κ _. apply (uniq_hole_conv_slice_rfn κ Ks X X'); [done..|].
       intros xl Hq E ζm ys q tπ d g tid l _ Hy. by apply (Hc xl Hq [] false E 0).
     - intros Hu. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by apply Hx|].
-      iIntros (xl Hq bk E m ζm y q tπ d g tid l _ Hy) "_ H".
+      iIntros (xl Hq bk E m ζm y q tπ d g tid l _ Hy _ _) "_ H".
       iApply (concats_bconv Ks X X' (λ ys, P ys xl) R m E ζm HKs HX HX'
         (λ ys q tπ d g tid l HPy, Hc xl Hq bk _ E m ζm ys q tπ d g tid l HPy) y q tπ d g tid l Hy with "H").
   Qed.

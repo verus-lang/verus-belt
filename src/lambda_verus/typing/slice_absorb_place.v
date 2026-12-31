@@ -372,7 +372,7 @@ Section slice_absorb_place.
           all: try destruct (pctx_holeb _); try done.
           all: have := pctx_xseen_hfat_gen _ true (Is_true_eq_left _ Hs); congruence. }
         split_and!; [done|done|by intros Hs; rewrite Hx in Hs|].
-        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn) "#⧖ H !>".
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn _ _) "#⧖ H !>".
         have -> : bk = [] by apply Hbk; rewrite Hv.
         iSplit; [done|]. by iApply (slice_absorb_bconv Ke ty κ px false m with "⧖ H").
     - by iIntros.
@@ -732,7 +732,7 @@ Section slice_absorb_place.
           all: try destruct (pctx_holeb _); try done.
           all: have := pctx_xseen_hfat_gen _ true (Is_true_eq_left _ Hs); congruence. }
         split_and!; [done|done|by intros Hs; rewrite Hx in Hs|].
-        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn) "#⧖ H !>".
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn _ _) "#⧖ H !>".
         have -> : bk = [] by apply Hbk; rewrite Hv.
         iSplit; [done|]. by iApply (slice_freeze_bconv Ke ty κ m with "⧖ H").
     - by iIntros.
@@ -840,7 +840,7 @@ Section slice_absorb_place.
         { destruct Hfat as [[κ' Hκ]|Ht]; [by rewrite Hu in Hκ|by apply pctx_ltail_vfat]. }
         have Hx := pctx_xseen_slice_hole K Hfat Hu.
         split_and!; [done|done|by intros Hs; rewrite Hx in Hs|].
-        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn) "#⧖ H".
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l Hbk Hn _ _) "#⧖ H".
         have -> : bk = [] by apply Hbk; rewrite Hv.
         rewrite !ltype_obown_asslice_sshape //. iDestruct "H" as "[H $]". iModIntro.
         try (iSplit; [done|]). by iApply (slice_absorb_bconv Ke ty κ px false m with "⧖ H").
@@ -888,7 +888,7 @@ Section slice_absorb_place.
       intros ys q' tπ' d' g' tid' l' HPy. exact (Hc xl HQ false E 0 ζm ys q' tπ' d' g' tid' l' HPy).
     - intros Hu. destruct (Hpos Hu) as [Hv Hx].
       split_and!; [done|done|by intros Hs; rewrite Hx in Hs|].
-      iIntros (xl HQ bk E m ζm y q tπ d g tid l Hbk HP) "_ H".
+      iIntros (xl HQ bk E m ζm y q tπ d g tid l Hbk HP _ _) "_ H".
       have -> : bk = [] by apply Hbk; rewrite Hv.
       rewrite !ltype_obown_asslice_sshape; try by apply lty_sshape_concats.
       iDestruct "H" as "[H $]".

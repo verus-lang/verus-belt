@@ -11296,7 +11296,7 @@ Lemma type_fold_vplace_uniq_instr {𝔅 𝔄} E L I p (K: pctx (uniq_borₛ 𝔅
         mask π).
 ```
 
-**`type_unfold_vplace_own_any_instr`** — nested box into `OwnPtrLty` (at any hole, also the whole referent of a unique borrow, below nested unique borrows and in the tail of a struct with an unsized tail) *(typing/place_proj_cases.v:2144)*
+**`type_unfold_vplace_own_any_instr`** — nested box into `OwnPtrLty` (at any hole, also the whole referent of a unique borrow, below nested unique borrows and in the tail of a struct with an unsized tail) *(typing/place_proj_cases.v:2148)*
 ```coq
 Lemma type_unfold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: pctx (boxₛ 𝔅) 𝔄)
     `{!PctxNoRes K} `{!PctxVRoot K} n (ty: type 𝔅) :
@@ -11309,7 +11309,7 @@ Lemma type_unfold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: pctx (boxₛ 𝔅
     (λ post '-[x], post -[x]).
 ```
 
-**`type_fold_vplace_own_any_instr`** — fold it back: the box value is unchanged (it records the bytes of its pointee) *(typing/place_proj_cases.v:2176)*
+**`type_fold_vplace_own_any_instr`** — fold it back: the box value is unchanged (it records the bytes of its pointee) *(typing/place_proj_cases.v:2180)*
 ```coq
 Lemma type_fold_vplace_own_any_instr {𝔅 𝔄} E L I p (K: pctx (boxₛ 𝔅) 𝔄)
     `{!PctxNoRes K} `{!PctxVRoot K} n (ty: type 𝔅) :
@@ -12582,7 +12582,7 @@ Lemma type_fold_vplace_asslice_instr {𝔄 𝔅} E L I p n `{!ArrayLen n} (K: pc
     (λ post '-[x], post -[x]).
 ```
 
-**`type_vplace_asslice_split_path_instr`** — at the slice place of an array at any hole (below a shared reference a change of the view; below any number of unique borrows, at any depth; in `Uniq` mode at the whole referent of a borrow, in `Owned` mode otherwise, `vhole_conv`): split at a path `p ◁ᵥ usize` (consumed; precondition: in bounds); also `_split_const_`, `_join_path_`, `_join_const_`, `_subslice_to_array_`, `_array_to_subslice_` *(typing/place_proj_cases.v:753)*
+**`type_vplace_asslice_split_path_instr`** — at the slice place of an array at any hole (below a shared reference a change of the view; below any number of unique borrows, at any depth; in `Uniq` mode at the whole referent of a borrow, in `Owned` mode otherwise, `vhole_conv`): split at a path `p ◁ᵥ usize` (consumed; precondition: in bounds); also `_split_const_`, `_join_path_`, `_join_const_`, `_subslice_to_array_`, `_array_to_subslice_` *(typing/place_proj_cases.v:757)*
 ```coq
 Lemma type_vplace_asslice_split_path_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
     (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -12601,7 +12601,7 @@ Lemma type_vplace_asslice_split_path_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
       (px_len (VariableLength pi) 0 = Z.to_nat i → post -[a] mask π)).
 ```
 
-**`type_vplace_asslice_subslice_to_asarray_instr`** — at the slice place of an array at any hole: a nonempty sub-slice of `k` elements (at the hole of a path of concatenation steps, `pctx_concats`) as the array of its elements, itself as the slice place of its elements (`AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty))`; precondition: its length is `k`) *(typing/place_proj_cases.v:1148)*
+**`type_vplace_asslice_subslice_to_asarray_instr`** — at the slice place of an array at any hole: a nonempty sub-slice of `k` elements (at the hole of a path of concatenation steps, `pctx_concats`) as the array of its elements, itself as the slice place of its elements (`AsArrayLty k ty w (AsSliceLty k ty (SliceLty ty))`; precondition: its length is `k`) *(typing/place_proj_cases.v:1152)*
 ```coq
 Lemma type_vplace_asslice_subslice_to_asarray_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p n `{!ArrayLen n}
     (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -12620,7 +12620,7 @@ Lemma type_vplace_asslice_subslice_to_asarray_instr {𝔄 𝔅} `{!Sized 𝔄} E
       length (pctx_get Ks (array_to_list (pctx_get K a.1))) = k ∧ post -[a] mask π).
 ```
 
-**`type_vplace_asslice_asarray_to_subslice_instr`** — … and back (unconditional) *(typing/place_proj_cases.v:1209)*
+**`type_vplace_asslice_asarray_to_subslice_instr`** — … and back (unconditional) *(typing/place_proj_cases.v:1213)*
 ```coq
 Lemma type_vplace_asslice_asarray_to_subslice_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
     (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -12638,7 +12638,7 @@ Lemma type_vplace_asslice_asarray_to_subslice_instr {𝔄 𝔅} E L I p n `{!Arr
     (λ post '-[a], post -[a]).
 ```
 
-**`type_vplace_slice_split_path_instr`** — the same at a slice-typed hole that is not a part of a slice place (`pctx_hnsl K`): the referent of a unique borrow of a slice (root `K = PUniq κ PHole` or nested), the pointee of a box of a slice (`POwn n PHole`), the tail of a struct with a slice tail (`vhole_conv_concats`); also `_split_const_`, `_join_path_`, `_join_const_`, `_subslice_to_array_`, `_array_to_subslice_` *(typing/place_proj_cases.v:1671)*
+**`type_vplace_slice_split_path_instr`** — the same at a slice-typed hole that is not a part of a slice place (`pctx_hnsl K`): the referent of a unique borrow of a slice (root `K = PUniq κ PHole` or nested), the pointee of a box of a slice (`POwn n PHole`), the tail of a struct with a slice tail (`vhole_conv_concats`); also `_split_const_`, `_join_path_`, `_join_const_`, `_subslice_to_array_`, `_array_to_subslice_` *(typing/place_proj_cases.v:1675)*
 ```coq
 Lemma type_vplace_slice_split_path_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
     (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -12658,7 +12658,7 @@ Lemma type_vplace_slice_split_path_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
       (px_len (VariableLength pi) 0 = Z.to_nat i → post -[a] mask π)).
 ```
 
-**`type_vplace_slice_split_end_instr`** — the same split before the last `k` elements (`EndLength k`), at a position with the metadata of the slice (`wp_meta (pctx_pos K)`; precondition: `k ≤ len`); also `type_vplace_slice_join_end_instr` (its join) *(typing/place_proj_cases.v:1778)*
+**`type_vplace_slice_split_end_instr`** — the same split before the last `k` elements (`EndLength k`), at a position with the metadata of the slice (`wp_meta (pctx_pos K)`; precondition: `k ≤ len`); also `type_vplace_slice_join_end_instr` (its join) *(typing/place_proj_cases.v:1782)*
 ```coq
 Lemma type_vplace_slice_split_end_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
     (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -12676,7 +12676,7 @@ Lemma type_vplace_slice_split_end_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
     (λ post '-[a], λ mask π, k ≤ length (pctx_get Ks (pctx_get K a.1)) ∧ post -[a] mask π).
 ```
 
-**`type_vplace_asslice_split_path_elem_instr`** — `type_vplace_asslice_split_path_instr` for a uniform slice place of any element place type `lte` without blocked leaves (`pat_blk_lfts`) and receipts (`lty_ncol`; the parts would hold the receipts of the columns twice); also `_split_const_`, `_join_path_`, `_join_const_` (the joins need no `lty_ncol`) *(typing/place_proj_cases.v:532)*
+**`type_vplace_asslice_split_path_elem_instr`** — `type_vplace_asslice_split_path_instr` for a uniform slice place of any element place type `lte` without blocked leaves (`pat_blk_lfts`) and receipts (`lty_ncol`; the parts would hold the receipts of the columns twice); also `_split_const_`, `_join_path_`, `_join_const_` (the joins need no `lty_ncol`) *(typing/place_proj_cases.v:536)*
 ```coq
 Lemma type_vplace_asslice_split_path_elem_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
     (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -12697,7 +12697,7 @@ Lemma type_vplace_asslice_split_path_elem_instr {𝔄 𝔅} E L I p n `{!ArrayLe
       (px_len (VariableLength pi) 0 = Z.to_nat i → post -[a] mask π)).
 ```
 
-**`type_vplace_asslice_subslice_to_array_elem_instr`** — at the slice place of an array: a sub-slice of a uniform slice place of elements `lte` (`lty_colok`, without blocked leaves and receipts) as the array place `ArrayLty k lte` of its elements (precondition: its length is `k`); also `type_vplace_asslice_array_to_subslice_elem_instr` (back, with the same precondition: the refinements agree only at the length `k`) *(typing/place_proj_cases.v:981)*
+**`type_vplace_asslice_subslice_to_array_elem_instr`** — at the slice place of an array: a sub-slice of a uniform slice place of elements `lte` (`lty_colok`, without blocked leaves and receipts) as the array place `ArrayLty k lte` of its elements (precondition: its length is `k`); also `type_vplace_asslice_array_to_subslice_elem_instr` (back, with the same precondition: the refinements agree only at the length `k`) *(typing/place_proj_cases.v:985)*
 ```coq
 Lemma type_vplace_asslice_subslice_to_array_elem_instr {𝔄 𝔅} E L I p n `{!ArrayLen n}
     (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -12717,7 +12717,7 @@ Lemma type_vplace_asslice_subslice_to_array_elem_instr {𝔄 𝔅} E L I p n `{!
       length (pctx_get Ks (array_to_list (pctx_get K a.1))) = k ∧ post -[a] mask π).
 ```
 
-**`type_vplace_slice_split_path_elem_instr`** — `type_vplace_slice_split_path_instr` for a uniform slice place of any element place type `lte` without blocked leaves and receipts; also `_split_const_`, `_split_end_`, `_join_path_`, `_join_const_`, `_join_end_` *(typing/place_proj_cases.v:1349)*
+**`type_vplace_slice_split_path_elem_instr`** — `type_vplace_slice_split_path_instr` for a uniform slice place of any element place type `lte` without blocked leaves and receipts; also `_split_const_`, `_split_end_`, `_join_path_`, `_join_const_`, `_join_end_` *(typing/place_proj_cases.v:1353)*
 ```coq
 Lemma type_vplace_slice_split_path_elem_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
     (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -12738,7 +12738,7 @@ Lemma type_vplace_slice_split_path_elem_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
       (px_len (VariableLength pi) 0 = Z.to_nat i → post -[a] mask π)).
 ```
 
-**`type_vplace_slice_subslice_to_array_elem_instr`** — `type_vplace_slice_subslice_to_array_instr` for a uniform slice place of elements `lte` (`lty_colok`, without blocked leaves and receipts; precondition: its length is `k`); also `type_vplace_slice_array_to_subslice_elem_instr` (back, with the same precondition) *(typing/place_proj_cases.v:1943)*
+**`type_vplace_slice_subslice_to_array_elem_instr`** — `type_vplace_slice_subslice_to_array_instr` for a uniform slice place of elements `lte` (`lty_colok`, without blocked leaves and receipts; precondition: its length is `k`); also `type_vplace_slice_array_to_subslice_elem_instr` (back, with the same precondition) *(typing/place_proj_cases.v:1947)*
 ```coq
 Lemma type_vplace_slice_subslice_to_array_elem_instr {𝔄 𝔅} `{!Sized 𝔄} E L I p
     (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoRes K} `{!PctxVRoot K}
@@ -13354,7 +13354,7 @@ Fixpoint pctx_ucpos {𝔅 𝔄} (K: pctx 𝔅 𝔄) : bool :=
   end.
 ```
 
-**`type_vplace_slice_absorb_union_instr`** — the absorb through union fields at the whole referent of a unique borrow: the focused element `k`, whose position `Ke` (`pctx_ucpos Ke`, `PctxUExcl Ke`) has been borrowed, absorbed; each other element's unions give up the bytes of the leaf at `Ke` to its blocked leaf *(typing/slice_union_absorb.v:268)*
+**`type_vplace_slice_absorb_union_instr`** — the absorb through union fields at the whole referent of a unique borrow, or in `Owned` mode along the tail path of the root (`pctx_ltail K`, e.g. the pointee of `Box<[T]>`): the focused element `k`, whose position `Ke` (`pctx_ucpos Ke`, `PctxUExcl Ke`) has been borrowed, absorbed; each other element's unions give up the bytes of the leaf at `Ke` to its blocked leaf *(typing/slice_union_absorb.v:282)*
 ```coq
 Lemma type_vplace_slice_absorb_union_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Sized 𝔇} E L I p
     (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄)
@@ -13365,7 +13365,7 @@ Lemma type_vplace_slice_absorb_union_instr {𝔄 𝔅 𝔇} `{!Sized 𝔄} `{!Si
   syn_pindep 𝔇 = true →
   lty_colok false lt' = true →
   pctx_hnsl K →
-  is_Some (pctx_uend K) →
+  is_Some (pctx_uend K) ∨ pctx_ltail K = true →
   lctx_lft_alive E L (pctx_lft K) →
   typed_instr E L I
     +[p ◁ₗ pctx_plug K (SliceAtLty lt px lt')]
@@ -13842,6 +13842,30 @@ Lemma unblock_tctx_vplace_asslice_col_cpos {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Size
     (ty: type 𝔇) κ (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
   pctx_cpos Ke →
   is_Some (pctx_uend K) →
+  lctx_lft_alive E L (pctx_lft K ⊓ ty_lft ty) →
+  unblock_tctx E L κ T T' f →
+  unblock_tctx E L κ
+    (p ◁ₗ pctx_plug K (AsSliceLty n aty (SliceLty (pctx_plug Ke (UniqBlocked ty κ)))) +:: T)
+    (p ◁ₗ pctx_plug K (AsSliceLty n aty (SliceLty (pctx_plug Ke (OfTy ty)))) +:: T')
+    (λ π '(x -:: xl), λ '(x' -:: xl'), x'.2 = x.2 ∧
+      (∃ zs: list (~~𝔇 * list fbyte), length zs = n ∧
+        x'.1 = pctx_set K x.1 (parray_set n (pctx_get K x.1)
+          (zip_with (λ y z, pctx_wset Ke y z.1 z.2) (array_to_list (pctx_get K x.1)) zs)) ∧
+        ∀ j y z, array_to_list (pctx_get K x.1) !! j = Some y → zs !! j = Some z →
+          vπ z.1 π = place_rfn_den (blk_rfn (pctx_get Ke y) x.2
+            (pctx_path Ke (fcode j ++ fcode 0 ++ pctx_vpath K))) π) ∧
+      f π xl xl').
+```
+
+**`unblock_tctx_vplace_asslice_col_cpos_own`** — the column unblock through boxes (`pctx_cpos Ke`, `pctx_in_region Ke = false`) at the slice place of an array along the tail path of the root in `Owned` mode (`pctx_ltail K`, e.g. `Box<[(Box<u64>, u64); n]>` below a unique borrow): after `κ` every element gets the leaf at `Ke` back, at the denotation of the refinement of its blocked leaf; the bytes of the elements do not change *(typing/slice_box_arr_own.v:26)*
+```coq
+Lemma unblock_tctx_vplace_asslice_col_cpos_own {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄} `{!Sized 𝔇} p n
+    `{!ArrayLen n}
+    (K: pctx (arrayₛ n 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (aty: type 𝔄) (Ke: pctx 𝔇 𝔄)
+    (ty: type 𝔇) κ (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
+  pctx_cpos Ke →
+  pctx_in_region Ke = false →
+  pctx_ltail K = true →
   lctx_lft_alive E L (pctx_lft K ⊓ ty_lft ty) →
   unblock_tctx E L κ T T' f →
   unblock_tctx E L κ
@@ -17538,7 +17562,7 @@ Notation tctx_interp tid :=
 ## Status
 
 - Generated by `tools/interface/gen_interface.py` from `tools/interface/setup.txt` and `tools/interface/manifest.txt`; regenerate with `make interface` after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the `Context` of the enclosing section (`Σ`, `typeG Σ`, …) is not shown; locations come from Coq's `Locate`, the axioms from `Print Assumptions`. Locations are relative to `src/lambda_verus/`. This version has no links; `design_docs/interface.html` is the same report with the names linked to their entries.
-- Generated: 2026-12-31; branch `slice-leftovers-5`, HEAD `f51a9969 slice-leftovers-5: the column unblock through union fields (unblock_tctx_vplace_slice_col_union); example incr_x (u1 at a local lifetime); handover round 5 (2026-12-31)`.
-- VerusBelt sources (`src/lambda_verus`): 360 files (146 examples), 217855 lines, 8544 lemmas/theorems, 0 `Admitted`.
-- This report: 1603 items in 5 sections.
-- Axioms (`Print Assumptions` of the 373 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2026-12-31; branch `slice-leftovers-6`, HEAD `4067cd11 slice-leftovers-6: handover R6.2 (2026-12-31)`.
+- VerusBelt sources (`src/lambda_verus`): 363 files (148 examples), 218516 lines, 8552 lemmas/theorems, 0 `Admitted`.
+- This report: 1604 items in 5 sections.
+- Axioms (`Print Assumptions` of the 375 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.

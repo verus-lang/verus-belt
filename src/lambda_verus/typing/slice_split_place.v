@@ -503,7 +503,7 @@ Section slice_split_place.
              split; [done|]. by rewrite (px_len_var _ _ 0) Hl.
           -- intros t Ht. symmetry. apply (proj1 (blk_split_rel_split _ _ ζm)). exact Ht.
       + intros Hu. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by intros Hs; rewrite (pctx_xseen_slice_hole K Hfat Hu) in Hs|].
-        iIntros (xl [Hok Hl] bk E' m ζm y q tπ d g tid l _ Hy) "_ H".
+        iIntros (xl [Hok Hl] bk E' m ζm y q tπ d g tid l _ Hy _ _) "_ H".
         iApply (concats_bconvF Ks _ _ (λ ys', ys' = pctx_get Ks y) True _ _ ζm _ (pctx_path Ks q) with "H");
           [done| |done| |done].
         * iIntros (ys' tπ' d' g' tid' l' ->) "H". iApply (slice_split_rfn_bconv with "H"); [|apply blk_split_rel_split].
@@ -571,7 +571,7 @@ Section slice_split_place.
           -- iIntros (ys' tπ' d' g' tid' l' ->) "H". by iApply (slice_split_rfn_bconv with "H"); [|apply blk_split_rel_split].
           -- intros t Ht. symmetry. apply (proj1 (blk_split_rel_split _ _ ζm)). exact Ht.
       + intros Hu. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by intros Hs; rewrite (pctx_xseen_slice_hole K Hfat Hu) in Hs|].
-        iIntros (xl _ bk E' m ζm y q tπ d g tid l _ Hy) "_ H".
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l _ Hy _ _) "_ H".
         iApply (concats_bconvF Ks _ _ (λ ys', ys' = pctx_get Ks y) True _ _ ζm _ (pctx_path Ks q) with "H"); [done| |done| |done].
         * iIntros (ys' tπ' d' g' tid' l' ->) "H". by iApply (slice_split_rfn_bconv with "H"); [|apply blk_split_rel_split].
         * intros t Ht. symmetry. apply (proj1 (blk_split_rel_split _ _ ζm)). exact Ht.
@@ -642,7 +642,7 @@ Section slice_split_place.
              split; [done|]. rewrite px_len_end //. lia.
           -- intros t Ht. symmetry. apply (proj1 (blk_split_rel_split _ _ ζm)). exact Ht.
       + intros Hu. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by intros Hs; rewrite (pctx_xseen_slice_hole K Hfat Hu) in Hs|].
-        iIntros (xl _ bk E' m ζm y q tπ d g tid l _ Hy) "_ H".
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l _ Hy _ _) "_ H".
         iApply (concats_bconvF Ks _ _ (λ ys', ys' = pctx_get Ks y) True _ _ ζm _ (pctx_path Ks q) with "H");
           [done| |done| |done].
         * iIntros (ys' tπ' d' g' tid' l' ->) "H". iApply (slice_split_rfn_bconv with "H"); [|apply blk_split_rel_split].
@@ -712,7 +712,7 @@ Section slice_split_place.
           -- iIntros (ys' tπ' d' g' tid' l' ->) "H". iApply (slice_join_rfn_bconv with "H"). apply blk_split_rel_join.
           -- intros t Ht. apply (proj1 (blk_split_rel_join _ _ ζm)). exact Ht.
       + intros Hu. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by intros Hs; rewrite (pctx_xseen_slice_hole K Hfat Hu) in Hs|].
-        iIntros (xl _ bk E' m ζm y q tπ d g tid l _ _) "_ H".
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l _ _ _ _) "_ H".
         iApply (concats_bconvF Ks _ _ (λ ys', ys' = pctx_get Ks y) (px_ok (VariableLength pi)) _ _ ζm _ (pctx_path Ks q) with "H");
           [done| |done| |done].
         * iIntros (ys' tπ' d' g' tid' l' ->) "H". iApply (slice_join_rfn_bconv with "H"). apply blk_split_rel_join.
@@ -774,7 +774,7 @@ Section slice_split_place.
              iMod (slice_join_rfn_bconv with "H") as "[_ $]"; [apply blk_split_rel_join|done].
           -- intros t Ht. apply (proj1 (blk_split_rel_join _ _ ζm)). exact Ht.
       + intros Hu. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by intros Hs; rewrite (pctx_xseen_slice_hole K Hfat Hu) in Hs|].
-        iIntros (xl _ bk E' m ζm y q tπ d g tid l _ _) "_ H".
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l _ _ _ _) "_ H".
         iMod (concats_bconvF Ks _ _ (λ ys', ys' = pctx_get Ks y) True _ _ ζm _ (pctx_path Ks q) with "H") as "[_ $]"; [done| |done| |done|done].
         * iIntros (ys' tπ' d' g' tid' l' ->) "H".
           iMod (slice_join_rfn_bconv with "H") as "[_ $]"; [apply blk_split_rel_join|done].
@@ -834,7 +834,7 @@ Section slice_split_place.
              iMod (slice_join_rfn_bconv with "H") as "[_ $]"; [apply blk_split_rel_join|done].
           -- intros t Ht. apply (proj1 (blk_split_rel_join _ _ ζm)). exact Ht.
       + intros Hu. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by intros Hs; rewrite (pctx_xseen_slice_hole K Hfat Hu) in Hs|].
-        iIntros (xl _ bk E' m ζm y q tπ d g tid l _ _) "_ H".
+        iIntros (xl _ bk E' m ζm y q tπ d g tid l _ _ _ _) "_ H".
         iMod (concats_bconvF Ks _ _ (λ ys', ys' = pctx_get Ks y) True _ _ ζm _ (pctx_path Ks q) with "H") as "[_ $]"; [done| |done| |done|done].
         * iIntros (ys' tπ' d' g' tid' l' ->) "H".
           iMod (slice_join_rfn_bconv with "H") as "[_ $]"; [apply blk_split_rel_join|done].
@@ -1013,7 +1013,7 @@ Section slice_split_place.
       iIntros (ys tπ' d' g' tid' l' [-> HPy]) "H". by iApply (Hc xl HQ false E 0 with "H").
     - intros Hu. destruct (Hpos Hu) as [Hv Hx].
       split_and!; [done|done|by intros Hs; rewrite Hx in Hs|].
-      iIntros (xl HQ bk E m ζm y q tπ d g tid l Hbk HP) "_ H".
+      iIntros (xl HQ bk E m ζm y q tπ d g tid l Hbk HP _ _) "_ H".
       have -> : bk = [] by apply Hbk; rewrite Hv.
       rewrite !ltype_obown_asslice_sshape; try by apply lty_sshape_concats.
       iDestruct "H" as "[H $]".
