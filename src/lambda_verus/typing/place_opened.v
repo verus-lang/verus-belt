@@ -248,7 +248,7 @@ Section opened.
     pctx_uend K = None →
     vplace_conv_r K lt (OpenedLty lt (lty_fold lt) κo κl) (=) (lft_open κo κl ∗ lft_open κo κl) True.
   Proof.
-    intros Hu. split; [by intros ? ?? ?? -> _|].
+    intros Hu. split; [by intros ? ? ?? ?? -> _|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ??????) "_ _ _ _ _ _ G Tok _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown].
     iModIntro. iExists (pctx_get K x), [], 1%Qp, tπh. iSplit; [done|].
@@ -323,7 +323,7 @@ Section opened.
     pctx_uend K = None →
     vplace_conv_r K (OpenedLty lt ty κo κl) lt (=) True (open_toks κl ∗ open_toks κl).
   Proof.
-    intros Hu. split; [by intros ? ?? ?? -> _|].
+    intros Hu. split; [by intros ? ? ?? ?? -> _|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ??????) "_ _ _ _ _ _ G _ _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown].
     iModIntro. iExists (pctx_get K x), [], 1%Qp, tπh. iSplit; [done|].
@@ -407,7 +407,7 @@ Section opened.
     pctx_uend K = None → opened_conv lt lt' →
     vplace_conv_r K (OpenedLty lt ty κo κl) (OpenedLty lt' ty κo κl) (=) True True.
   Proof.
-    intros Hu (Hr & Hx & Hc). split; [intros _ y y' ζm q -> _; cbn [slty_vexcl lty_rfn]; by rewrite Hr Hx|].
+    intros Hu (Hr & Hx & Hc). split; [intros _ _ y y' ζm q -> _; cbn [slty_vexcl lty_rfn]; by rewrite Hr Hx|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ?? Hvf ?) "_ _ _ _ #Wf _ G _ _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown]. rewrite /= /opened_bnode. iDestruct "H" as "[Tok H]".
     iDestruct (Hc with "Wf H") as "H"; [done|]. iMod (fupd_mask_mono with "H") as "H"; [set_solver|].

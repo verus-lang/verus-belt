@@ -77,7 +77,9 @@ Implicit Type 𝔄 𝔅: syn_type.
 
 (** The leaves of the valid fields of a union have no exclusive bytes. *)
 Local Ltac hole_xok_uofty :=
-  apply hole_xok_of_nil; intros ?; try rewrite /uleaves; first [done|exact (lty_excl_union_uofty _ _)].
+  apply hole_xok_of_nil; intros ?; repeat match goal with x := _ |- _ => subst x end;
+  try rewrite /uleaves; first [done|
+    lazymatch goal with |- slty_excl _ (UnionLty _ ?tyl _) = _ => exact (lty_excl_union_uofty tyl _) end].
 
 Section union_leaves.
   Context `{!typeG Σ}.
@@ -1462,7 +1464,7 @@ Section union_rules.
       prfn_bmask (𝔄:=unionₛ UL 𝔄l) (inr (rc, rs)) n π.
   Proof.
     intros H. cbn [prfn_bmask snd]. apply popt_fold_offset_pset_none. intros a acc Ha.
-    rewrite H //. apply bmask_merge_none.
+    rewrite H //. apply bmask_merge_nones.
   Qed.
 
   Lemma prfn_uchunks_pset_none {UL 𝔄l} rc (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔄l) j π :
@@ -1584,8 +1586,8 @@ Section union_rules.
     have Hmj : ∀ a π, rs -!! j = Some a → prfn_bmask a (syn_bsize (𝔄l !!ₗ j)) π =
         replicate (syn_bsize (𝔄l !!ₗ j)) None.
     { intros a π. rewrite Hrj. intros [= <-]. apply prfn_bmask_inl. }
-    have Hx : ults_excl (hlist_set lts j None) = ults_excl lts.
-    { rewrite /ults_excl hcmap_hlist_set list_insert_id //. by rewrite hcmap_lookup Hj. }
+    have Hx : ults_vexcl (hlist_set lts j None) (pset rs j None) = ults_vexcl lts rs.
+    { rewrite ults_vexcl_set_none list_insert_id //. by rewrite ults_vexcl_lookup Hj Hrj. }
     cbn [ltype_obownb]. rewrite /union_cnode.
     change (hmap _ lts) with (ults_bcs o c m lts).
     change (hmap _ (hlist_set lts j None)) with (ults_bcs o c m (hlist_set lts j None)).
@@ -1609,7 +1611,7 @@ Section union_rules.
       - destruct (lookup_lt_is_Some_2 fbj k) as [fb Hfb]; [lia|]. rewrite Hfb. symmetry.
         by apply Hag.
       - rewrite lookup_ge_None_2 //. lia. }
-    set X := union_excl UL 𝔄l (ults_excl lts).
+    set X := union_excl UL 𝔄l (ults_vexcl lts rs).
     iAssert (bkslots γ l fbs (uslots UL 𝔄l (<[fin_to_nat j:=false]> vm) X))%I
       with "[Sl T]" as "Sl".
     { rewrite (bkslots_issue γ bk l fbs (uslots UL 𝔄l (<[fin_to_nat j:=false]> vm) X) o' n);
@@ -1684,8 +1686,13 @@ Section union_rules.
       (λ y y', y' = (y.1, pset y.2 j None)).
   Proof.
     intros Hu Hj Hn. apply vplace_conv_sized.
-    { intros _. rewrite !lty_excl_union /ults_excl hcmap_hlist_set list_insert_id //.
-      by rewrite hcmap_lookup Hj. }
+    { intros _ _ [rc ys] y' ζm q -> Htop. cbn [lty_topin fst snd] in Htop |- *.
+      have Htop' : upat_p (pset ys j None) = hcmap (λ _ ol, bool_decide (is_Some ol)) (hlist_set lts j None).
+      { by rewrite upat_p_pset_none Htop hcmap_hlist_set. }
+      rewrite !lty_rfn_union. cbn [fst snd]. rewrite (decide_True _ _ Htop) (decide_True _ _ Htop').
+      rewrite !slty_vexcl_union /ults_rvexcl uentries_rfn_hlist_set_none ults_vexcl_set_none list_insert_id //.
+      destruct (proj2 (proj1 (upat_p_eq _ _) Htop j) (mk_is_Some _ _ Hj)) as [yj Hyj].
+      by rewrite ults_vexcl_lookup Hj uentries_rfn_lookup Hj Hyj. }
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "_ _ _ _ _ _ G _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown]. set y := pctx_get K x.
     iDestruct (union_node_drop_ofty_b with "H") as ([Hp Hmk]) "H"; [done|done|].

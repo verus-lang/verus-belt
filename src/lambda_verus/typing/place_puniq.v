@@ -413,9 +413,9 @@ Section puniq.
   Qed.
 
   Lemma hole_xok_rxok_seen {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R y y' ζm q :
-    hole_xok K lt lt' R → R y y' → (pctx_xseen K → lty_topin lt y) →
+    hole_xok K lt lt' R → lty_wf (pctx_plug K lt) → R y y' → (pctx_xseen K → lty_topin lt y) →
     hole_rxok K lt (lty_rfn lt y ζm q) lt' (lty_rfn lt' y' ζm q).
-  Proof. intros H HR Ht Hs. apply H; auto. Qed.
+  Proof. intros H Hw HR Ht Hs. apply H; [done|by apply (lty_wfs_plug K wpos_top)|done|auto]. Qed.
 
   (** Below a unique borrow ([Uniq] mode) the hole has no byte tree: a conversion in [Uniq]
       mode ([vplace_uconv]) is one at byte trees. *)

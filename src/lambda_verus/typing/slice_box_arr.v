@@ -27,7 +27,7 @@ Section slice_box_arr.
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄)) (Pm: nat → bkend → Prop)
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
-    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_xexcl X' = lty_xexcl X →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_vxeq X X' →
     (∀ xl y ζm q, Q xl → P (pctx_get Ks (array_to_list y)) xl →
       rfn_conv (lty_rfn (AsSliceLty n ty (pctx_plug Ks X)) y ζm q)
         (lty_rfn (AsSliceLty n ty (pctx_plug Ks X')) y ζm q)) →
@@ -70,7 +70,7 @@ Section slice_box_arr.
     - intros. apply rfn_conv_asslice; [done|done|]. by eapply rfn_conv_slice_elemU.
     - by iIntros.
     - apply (vhole_convh_asslice_rfn n K _ PHole _ _ P (λ _, True) (λ _ _, True));
-        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|(first [hole_xok_solve | (apply hole_xok_of_eq; by eapply elem_convU_xexcl) | xexcl_solve | by eapply elem_convU_xexcl])| | |done|done].
+        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|(first [by eapply elem_convU_vxeq | hole_xok_solve | xexcl_solve | by eapply elem_convU_xexcl])| | |done|done].
       + intros. apply rfn_conv_asslice; [done|done|]. by eapply rfn_conv_slice_elemU.
       + iIntros (xl _ bk iv E' m ζm ys q tπ d g tid l HPm _) "H".
         iMod (slice_elem_convU_obown with "H") as "H"; [done|done|]. by iFrame.
@@ -440,7 +440,8 @@ Section slice_box_arr.
     { apply lty_rfn_lshape. }
     { rewrite lty_rfn_pmeta; [|by apply lty_sshape_pmok]. rewrite /ys' /= length_zip_with Hl Nat.min_id //. }
     { rewrite (pctx_fat_mode Kt 0 Hft) (pctx_fat_depth Kt d' Hft). iFrame "Hb".
-      rewrite (pctx_obgownb_xh Kt _ _ _ _ _ _ _ _ _ (lty_xexcl Sl') (lty_xexcl Sl)); [iFrame|].
+      rewrite (pctx_obgownb_xh Kt _ _ _ _ _ _ _ _ _ (lty_vxexcl Sl' (lty_rfn Sl' ys' ζm qt))
+        (lty_vxexcl Sl (lty_rfn Sl (pctx_get Kt v0) ζm (pctx_path Kt q)))); [iFrame|].
       by apply pctx_fat_xseen. }
     set v0' := pctx_set Kt v0 ys'.
     have Hr' : lty_rfn lt' v0' ζm q = pctx_rfn Kt v0 ζm q (lty_rfn Sl' ys' ζm qt).

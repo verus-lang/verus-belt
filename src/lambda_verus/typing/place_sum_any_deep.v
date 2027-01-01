@@ -508,7 +508,7 @@ Section sum_any_deep.
     { apply lty_rfn_lshape. }
     { lia. }
     { rewrite Hy Hr. apply hole_ok_same. }
-    { intros _. rewrite Hy lty_rfn_sumany_pinj lty_rfn_sum_in. symmetry. apply slty_vexcl_sumany_sum. }
+    { intros _. rewrite Hy to_xsum_pinj hmap_hlookup lty_rfn_sum_in. symmetry. apply slty_vexcl_sumany_sum. }
     { iApply proph_obs_true=> π. by rewrite Hy Hr. }
     { iLeft. iPureIntro. apply sumany_sum_pat_sub. }
     { done. }

@@ -178,14 +178,14 @@ Section slice_own_place.
     { apply oroot_okm_fhole_ok; [done|]. by rewrite -Hpmr Hpmy in Hokm. }
     iDestruct (ltype_bown_grfn_pmeta with "H") as %Hpm'.
     iAssert (pctx_obgownb bk false false iv (POwn n K2) (lty_size lt) (prfn_pmeta r) m (l', bs, x) ζm q r tπh
-      (lty_xexcl lt) [] tπ d g tid l)
+      (lty_vxexcl lt r) [] tπ d g tid l)
       with "[Pt Fr0 Fr]" as "Fr".
     { cbn [pctx_obgownb fst snd]. iExists tπ'. rewrite -Hpmr.
       iAssert (vptr_okm ℭ l' (prfn_pmeta (pctx_rfn K2 x ζm (false :: q) r))) as "#Vp'"; [iExact "Vp"|].
       iFrame "Pt Fr0 Fr Vp'". iPureIntro. split_and!; [by rewrite Hpmr|done|done|done|done]. }
     iDestruct (pctx_gclose_frame (POwn n K2) bk false false lt lt' m (lty_pat lt') r
       (lty_rfn lt' (pctx_get K2 x) ζm (pctx_path (POwn n K2) q)) (l', bs, x) ζm q
-      tπh tπh' (lty_xexcl lt) [] tπ d g (pctx_depth K2 (pred d)) g d g tid l None with "Fr [H]") as (tπ'') "[%Hb Own]";
+      tπh tπh' (lty_vxexcl lt r) [] tπ d g (pctx_depth K2 (pred d)) g d g tid l None with "Fr [H]") as (tπ'') "[%Hb Own]";
       [solve_lshape|by rewrite Hpm' Hpm|first [done|by rewrite -Hpm]|done|exact (hole_keep_cond _ _ _ _ Hcd)|
        exact (hole_keep_ucond _ _ _ _ _ Hcd)| |done|done|done|done| |].
     { intros Hx. exfalso. have := pctx_xseen_hfat_gen K2 true Hx. by rewrite (pctx_fat_hfat K2 true Hf). }

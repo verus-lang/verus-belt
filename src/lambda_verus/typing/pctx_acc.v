@@ -1612,19 +1612,23 @@ Section pctx_acc.
         pctx_xseen K
     end.
 
-  (** The top-level variant of the value of a sum place: the node of [SumLty i] is [False] at
-      a value of another variant ([ltype_obownb_topin]). *)
+  (** The top-level shape of the value of a sum or union place: the node of [SumLty i] is
+      [False] at a value of another variant, that of a union at a value whose valid entries are
+      not those of the place ([ltype_obownb_topin]). *)
   Definition lty_topin {𝔄} (lt: lty 𝔄) : ~~𝔄 → Prop :=
     match lt in lty 𝔄 return ~~𝔄 → Prop with
     | SumLty _ _ i _ => λ y, is_Some (psum_proj i y)
+    | UnionLty _ _ lts => λ y, upat_p y.2 = hcmap (λ _ ol, bool_decide (is_Some ol)) lts
     | _ => λ _, True
     end.
 
   Lemma ltype_obownb_topin {𝔄} bk o c v iv (lt: lty 𝔄) m p y ζm q tπ d g tid l :
     ltype_obownb bk o c v iv lt m p (lty_rfn lt y ζm q) tπ d g tid l ⊢ ⌜lty_topin lt y⌝.
   Proof.
-    destruct lt; cbn [lty_topin]; try by iIntros "_". cbn [ltype_obownb lty_rfn].
-    destruct (psum_proj i y) eqn:Hy; [by iIntros "_"|]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]".
+    destruct lt; cbn [lty_topin]; try by iIntros "_".
+    all: cbn [ltype_obownb lty_rfn].
+    - destruct (psum_proj i y) eqn:Hy; [by iIntros "_"|]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]".
+    - case_decide; [by iIntros "_"|]. rewrite /prfn_dummy. by iIntros "[]".
   Qed.
 
   (** The condition on the exclusive bytes of a new hole [lt'] of [K] at the refinement [r']:
@@ -1633,20 +1637,27 @@ Section pctx_acc.
   Definition hole_rxok {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) (r: prfn 𝔅) (lt': lty 𝔅) (r': prfn 𝔅) : Prop :=
     pctx_xseen K → slty_vexcl (pctx_hlen K) lt' r' = slty_vexcl (pctx_hlen K) lt r.
 
+  (** The old hole is well formed at some position. *)
+  Definition lty_wfs {𝔅} (lt: lty 𝔅) : Prop := ∃ s, lty_wfg s lt.
+
+  Lemma lty_wfs_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) : lty_wfg s (pctx_plug K lt) → lty_wfs lt.
+  Proof. intros H. exists (pctx_gpos K s). by apply lty_wfg_plug. Qed.
+
   (** The same at the refinements of the values [y] and [y'] of the old and the new hole
-      related by [R], at which the old hole may be owned ([lty_topin]). *)
+      related by [R], at which the old hole may be owned ([lty_topin]), for a well-formed old
+      hole ([lty_wfs]). *)
   Definition hole_xok {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (R: ~~𝔅 → ~~𝔅 → Prop) : Prop :=
-    pctx_xseen K → ∀ y y' ζm q, R y y' → lty_topin lt y →
+    pctx_xseen K → lty_wfs lt → ∀ y y' ζm q, R y y' → lty_topin lt y →
       slty_vexcl (pctx_hlen K) lt' (lty_rfn lt' y' ζm q) = slty_vexcl (pctx_hlen K) lt (lty_rfn lt y ζm q).
 
   Lemma hole_xok_rxok {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R y y' ζm q :
-    hole_xok K lt lt' R → R y y' → lty_topin lt y →
+    hole_xok K lt lt' R → lty_wfs lt → R y y' → lty_topin lt y →
     hole_rxok K lt (lty_rfn lt y ζm q) lt' (lty_rfn lt' y' ζm q).
-  Proof. intros H HR Ht Hs. by apply H. Qed.
+  Proof. intros H Hw HR Ht Hs. by apply H. Qed.
 
   Lemma hole_xok_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (R R': ~~𝔅 → ~~𝔅 → Prop) :
     (∀ y y', R' y y' → R y y') → hole_xok K lt lt' R → hole_xok K lt lt' R'.
-  Proof. intros HR H Hs y y' ζm q ?. apply H; [done|]. by apply HR. Qed.
+  Proof. intros HR H Hs Hw y y' ζm q ?. apply H; [done|done|]. by apply HR. Qed.
 
   (** Without enums at any variant, the static exclusive bytes decide. *)
   Lemma hole_rxok_of_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) r r' :
@@ -1657,7 +1668,7 @@ Section pctx_acc.
 
   Lemma hole_xok_of_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R :
     lty_sumany_free lt → lty_sumany_free lt' → lty_xexcl lt' = lty_xexcl lt → hole_xok K lt lt' R.
-  Proof. intros Hf Hf' H Hs y y' ζm q _ _. by apply hole_rxok_of_eq. Qed.
+  Proof. intros Hf Hf' H Hs _ y y' ζm q _ _. by apply hole_rxok_of_eq. Qed.
 
   (** Places without exclusive bytes at any length. *)
   Lemma hole_rxok_of_nil {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) r r' :
@@ -1666,7 +1677,7 @@ Section pctx_acc.
 
   Lemma hole_xok_of_nil {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R :
     (∀ m, slty_excl m lt = []) → (∀ m, slty_excl m lt' = []) → hole_xok K lt lt' R.
-  Proof. intros H H' Hs y y' ζm q _ _. by apply hole_rxok_of_nil. Qed.
+  Proof. intros H H' Hs _ y y' ζm q _ _. by apply hole_rxok_of_nil. Qed.
 
   Lemma hole_xok_of_xnil {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R :
     lty_xexcl lt = (λ _, []) → lty_xexcl lt' = (λ _, []) → hole_xok K lt lt' R.
@@ -3519,7 +3530,7 @@ Ltac hole_rxok_solve :=
 
 Ltac hole_xok_solve :=
   first [solve [apply hole_xok_of_eq; [simpl; tauto|simpl; tauto|xexcl_solve]] |
-    solve [let H := fresh in intros H ?? ?? _ _; clear H;
+    solve [let H := fresh in intros H _ ?? ?? _ _; clear H;
       rewrite !slty_vexcl_static; [|simpl; tauto..];
       lazymatch goal with |- slty_excl ?m _ = slty_excl ?m _ => destruct m; slty_excl_nil end]].
 

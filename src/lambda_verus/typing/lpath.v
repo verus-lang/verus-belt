@@ -3234,6 +3234,13 @@ Section pctx.
       destruct rs as [r0 rs]; [done|]. rewrite /ults_vexcl /=. f_equal. apply IH.
   Qed.
 
+  Lemma ults_vexcl_set_none {𝔅l} (os: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) rs i b :
+    ults_vexcl (hlist_set os i None) (pset rs i b) = <[fin_to_nat i := []]> (ults_vexcl os rs).
+  Proof.
+    revert rs. induction os as [|X Xl o os IH]; intros rs; inv_fin i; [intros b|intros i b];
+      destruct rs as [r0 rs]; [done|]. rewrite /ults_vexcl /=. f_equal. apply IH.
+  Qed.
+
   Lemma ults_vexcl_insert_pset {𝔅l} (os: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) rs i b X :
     <[fin_to_nat i := X]> (ults_vexcl os (pset rs i b)) = <[fin_to_nat i := X]> (ults_vexcl os rs).
   Proof.

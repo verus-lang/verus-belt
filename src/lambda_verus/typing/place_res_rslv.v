@@ -216,12 +216,13 @@ Section lty_res.
     have Hx0 := equal_f Hx None. rewrite /lty_xexcl in Hx0. by rewrite /= Hx0 IH.
   Qed.
 
-  Local Lemma fields_res_vexcl E L {𝔄l} (lts lts': hlist lty 𝔄l) k Φl ζm q j x :
-    fields_res E L lts lts' k Φl →
+  Local Lemma fields_res_vexcl E L {𝔄l} (lts lts': hlist lty 𝔄l) k Φl s u ζm q j x :
+    fields_res E L lts lts' k Φl → ltys_wfg s u lts →
     hvexcl lts' (fields_rfn ζm q lts' j x) = hvexcl lts (fields_rfn ζm q lts j x).
   Proof.
-    intros H. revert j x. induction H as [|?????????? [_ _ _ _ [_ Hx] _] _ IH]; intros j x; [done|].
-    rewrite !fields_rfn_cons !hvexcl_cons. f_equal; [apply Hx|apply IH].
+    intros H. revert j x. induction H as [|?????????? [_ _ _ _ [_ Hx] _] _ IH]; intros j x Hw; [done|].
+    destruct Hw as [Hw1 Hw]. rewrite !fields_rfn_cons !hvexcl_cons.
+    f_equal; [apply Hx; by eexists|by apply IH].
   Qed.
 
   Local Lemma fields_res_upd {iv: bool} E L {𝔄l} (lts lts': hlist lty 𝔄l) k Φl bk G m xs ζm q j offsets tπs
@@ -274,8 +275,9 @@ Section lty_res.
     { by apply (fields_res_pat E L lts lts' k Φl). }
     { by fun_ext=> e; fun_ext=> mm; apply (fields_res_nrc E L _ _ k Φl). }
     { split; [apply lty_xexcl_ext=> ?; cbn [slty_excl]; by rewrite (fields_res_excl E L lts lts' k Φl)|].
-      intros m y ζm q. rewrite !lty_rfn_struct !slty_vexcl_struct.
-      by rewrite (fields_res_vexcl E L lts lts' k Φl). }
+      intros [s Hw] m y ζm q. rewrite !lty_rfn_struct !slty_vexcl_struct.
+      rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
+      by rewrite (fields_res_vexcl E L lts lts' k Φl s false). }
     iIntros (bk v iv G m x ζm q tπ d g D tid l s _ Hv Hw ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #L G #⧖ Own".
     rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
     cbn [ltype_obownb lty_pat]. rewrite !lty_rfn_struct /struct_bnodeb.
@@ -903,7 +905,7 @@ Section typing.
       { apply lty_rok_rfn. }
       { lia. }
       { apply hole_keep_ok, hole_keep_bytes; [done|by intros; rewrite Hrfn|by apply hole_rpin_same_marks]. }
-      { intros _. apply (proj2 Hx). }
+      { intros _. apply (proj2 Hx). exists (pctx_pos K). exact (lty_wf_plug K lt Hwf). }
       { iApply proph_obs_true=> π. by rewrite Hrfn. }
       { by iLeft. }
       { done. }

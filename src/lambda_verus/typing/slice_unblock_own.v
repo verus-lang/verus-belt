@@ -1205,7 +1205,8 @@ Section slice_unblock_own.
     { apply lty_rfn_lshape. }
     { rewrite lty_rfn_pmeta; [|by apply lty_sshape_pmok]. rewrite /ys' /= length_zip_with Hl Nat.min_id //. }
     { rewrite (pctx_fat_mode Kt 0 Hft) (pctx_fat_depth Kt d' Hft). iFrame "Hb".
-      rewrite (pctx_obgownb_xh Kt _ _ _ _ _ _ _ _ _ (lty_xexcl Sl') (lty_xexcl Sl)); [iFrame|].
+      rewrite (pctx_obgownb_xh Kt _ _ _ _ _ _ _ _ _ (lty_vxexcl Sl' (lty_rfn Sl' ys' ζm qt))
+        (lty_vxexcl Sl (lty_rfn Sl (pctx_get Kt v0) ζm (pctx_path Kt q)))); [iFrame|].
       by apply pctx_fat_xseen. }
     set v0' := pctx_set Kt v0 ys'.
     have Hr' : lty_rfn lt' v0' ζm q = pctx_rfn Kt v0 ζm q (lty_rfn Sl' ys' ζm qt).

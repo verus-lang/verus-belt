@@ -269,19 +269,21 @@ Section view_acc.
       apply Is_true_eq_true in Hk. apply andb_true_iff in Hk as [_ Hk].
       rewrite hcmap_app foldr_andb_true_iff Forall_app Forall_cons in Hk. destruct Hk as (_ & Hk & _).
       apply andb_true_iff in Hk as [_ Hk]. by rewrite Hk.
-    - rewrite /union_excl. apply concat_imap_insert_sub;
-        [intros j B B' HB; by apply list_fmap_sub, list_filter_sub|].
-      apply (IHK lt lt' Hn H). apply Is_true_eq_true in Hk. rewrite hcmap_hlist_set in Hk.
-      apply foldr_andb_true_iff in Hk. have Hi : fin_to_nat i < length (hcmap (λ _ ol,
-        match ol with Some lt => lty_vknown lt | None => true end) os) by rewrite length_hcmap; apply fin_to_nat_lt.
-      rewrite (Forall_lookup_1 _ _ _ _ Hk (list_lookup_insert _ _ _ Hi)). done.
     - destruct Hn as [_ Hn]. apply Is_true_eq_true in Hk.
       apply andb_true_iff in Hk as [[_ Hk]%andb_true_iff _].
       destruct mx; simpl; apply list_app_sub; try done; apply (IHK lt lt' Hn H); by rewrite Hk.
     - destruct Hn as [_ Hn]. apply Is_true_eq_true in Hk.
       apply andb_true_iff in Hk as [_ Hk].
       destruct mx; simpl; apply list_app_sub; try done; apply list_fmap_sub, (IHK lt lt' Hn H); by rewrite Hk.
+    - apply Is_true_eq_true in Hk. apply andb_true_iff in Hk as [_ Hk].
+      simpl. rewrite !app_nil_r. apply list_fmap_sub, (IHK lt lt' Hn H). by rewrite Hk.
     - by apply (IHK lt lt' Hn H).
+    - rewrite /union_excl. apply concat_imap_insert_sub;
+        [intros j B B' HB; by apply list_fmap_sub, list_filter_sub|].
+      apply (IHK lt lt' Hn H). apply Is_true_eq_true in Hk. rewrite hcmap_hlist_set in Hk.
+      apply foldr_andb_true_iff in Hk. have Hi : fin_to_nat i < length (hcmap (λ _ ol,
+        match ol with Some lt => lty_vknown lt | None => true end) os) by rewrite length_hcmap; apply fin_to_nat_lt.
+      rewrite (Forall_lookup_1 _ _ _ _ Hk (list_lookup_insert _ _ _ Hi)). done.
   Qed.
 
   (** The conditions on a hole [lt] at [r] closed as [lt'] at [r'] that keep the bytes of the
@@ -2199,7 +2201,7 @@ Section view_acc.
         { iPureIntro. split_and!; [|done|done| |by rewrite (upat_p_pset_some _ _ _ a)| |
             by rewrite (upat_p_pset_some _ _ _ a)].
           - intros Hn k' Hk'. rewrite Hexo. apply (pctx_sexcl_mono_vknown (PUnionF UL tyl os i w K) lt lt' Hnend Hvx Hn None).
-            rewrite -Hexo. apply Hnu; [|done].
+            change (k' ∈ pctx_excl (PUnionF UL tyl os i w K) (lty_xexcl lt)). rewrite -Hexo. apply Hnu; [|done].
             exact (lty_vknown_plug_imp (PUnionF UL tyl os i w K) lt lt' Hnend Hvk Hn).
           - destruct Hpin as (Hb1 & Hb2 & Hb3). split_and!; [done| |done].
             intros π. rewrite Hb2. symmetry. by apply prfn_uchunks_ext_i.

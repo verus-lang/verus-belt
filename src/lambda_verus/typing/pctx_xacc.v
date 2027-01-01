@@ -711,6 +711,66 @@ Section xframe.
     length (ults_vexcl lts rs) = length 𝔅l.
   Proof. apply length_hcmap. Qed.
 
+  (** The static exclusive bytes of a context of a region (those bounded by the views of the
+      unions, [view_union]) at exclusive bytes [X] of the hole (which fit in the fields of the
+      unions of the region), at a length [mx] of the root: those at no exclusive bytes, and [X]
+      at the offset of the hole. *)
+  Lemma elem_of_pctx_sexcl {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) X n :
+    pctx_in_region K → pctx_nend K → pctx_ufit K n → (∀ j, j ∈ X → j < n) →
+    ∀ k, k ∈ pctx_sexcl mx K (λ _, X) ↔ k ∈ pctx_sexcl mx K (λ _, []) ∨ ∃ j, j ∈ X ∧ k = (pctx_hoffset K + j)%nat.
+  Proof.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in mx |- *;
+      intros Hreg Hne Hfit HX k; cbn [pctx_sexcl pctx_hoffset pctx_in_region pctx_ufit pctx_nend] in *; try done;
+      try destruct Hne as [Hpx Hne].
+    - split; [intros Hk; right; by exists k|]. intros [Hk|(j & Hj & ->)]; [set_solver|done].
+    - rewrite (elem_of_concat_zip_mid _ _ _ _ (pctx_sexcl None K (λ _, [])) _
+        (λ o, ∃ e, (∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat) ∧ k = (o + e)%nat)); last first.
+      { intros o. apply elem_of_fmap_add. by apply IH. }
+      { rewrite length_hcmap length_struct_goffsets length_app /=. lia. }
+      rewrite length_hcmap (struct_goffsets_lookup L u (𝔄lb ++ 𝔄f :: 𝔄la)); [|rewrite length_app /=; lia].
+      split; intros [?|Hx]; [by left| |by left|]; right.
+      + destruct Hx as (o & [= <-] & Hx). rewrite ex_regroup in Hx. destruct Hx as (j & Hj & ->).
+        exists j. split; [done|lia].
+      + destruct Hx as (j & Hj & ->). eexists. split; [done|]. rewrite ex_regroup. exists j. split; [done|lia].
+    - rewrite (elem_of_fmap_add _ _ (pctx_sexcl None K (λ _, [])) _ (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat));
+        [|by apply IH]. rewrite ex_regroup. fin_ex.
+    - destruct mx; rewrite !elem_of_app (IH _ Hreg Hne Hfit HX k); tauto.
+    - destruct mx as [n0|]; [rewrite (px_len_nend px n0 0 Hpx)|];
+        (rewrite !elem_of_app (elem_of_fmap_add _ _ (pctx_sexcl _ K (λ _, [])) _
+          (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat)); [|by apply IH]); rewrite ex_regroup;
+        (split; [intros [?|[?|(j & ? & ->)]]|intros [[?|?]|(j & ? & ->)]];
+          try (by left; left); try (by left; right); try (by left); try (by right; left);
+          right; try right; exists j; split; [done|lia|done|lia]).
+    - have E : ∀ Y, concat ((λ j, (λ k', j * syn_bsize 𝔄s + k')%nat <$> pctx_sexcl None K Y) <$> seq 0 1) =
+          pctx_sexcl None K Y.
+      { intros Y. rewrite /= app_nil_r. apply list_fmap_id. }
+      rewrite !E. by apply IH.
+    - by apply IH.
+    - destruct Hfit as [Hf Hfit].
+      rewrite (elem_of_union_excl_insert UL 𝔄l (ults_excl os) i (pctx_sexcl None K (λ _, [])) (pctx_sexcl None K (λ _, X))
+        (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat)); [|rewrite /ults_excl length_hcmap; apply fin_to_nat_lt|by apply IH].
+      rewrite list_lookup_fmap llookup_lookup' /=.
+      split; intros [?|Hx]; [by left| |by left|]; right.
+      + destruct Hx as (e & (j & Hj & ->) & _ & ->). exists j. split; [done|lia].
+      + destruct Hx as (j & Hj & ->). exists (pctx_hoffset K + j)%nat. have := HX j Hj.
+        split; [by exists j|]. split; [lia|lia].
+    - by apply IH.
+    - by apply IH.
+    - enough (Hs : ∀ k, k ∈ (λ k, px_len pxS 0 * syn_bsize 𝔄s + k)%nat <$> pctx_sexcl None K (λ _, X) ↔
+          k ∈ (λ k, px_len pxS 0 * syn_bsize 𝔄s + k)%nat <$> pctx_sexcl None K (λ _, []) ∨
+          ∃ j, j ∈ X ∧ k = (px_len pxS 0 * syn_bsize 𝔄s + pctx_hoffset K + j)%nat).
+      { destruct mx; [rewrite !elem_of_app Hs; tauto|apply Hs]. }
+      intros k'. rewrite (elem_of_fmap_add _ _ (pctx_sexcl None K (λ _, [])) _
+        (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat)); [|by apply IH]. rewrite ex_regroup. fin_ex.
+  Qed.
+
+  Lemma elem_of_pctx_excl {𝔅 𝔄} (K: pctx 𝔅 𝔄) X n :
+    pctx_in_region K → pctx_nend K → pctx_ufit K n → (∀ j, j ∈ X → j < n) →
+    ∀ k, k ∈ pctx_excl K (λ _, X) ↔ k ∈ pctx_excl K (λ _, []) ∨ ∃ j, j ∈ X ∧ k = (pctx_hoffset K + j)%nat.
+  Proof. apply elem_of_pctx_sexcl. Qed.
+
   (** The exclusive bytes of a context of a region at exclusive bytes [X] of the hole (which fit
       in the fields of the unions of the region), at a length [mx] and a value [x] of the root
       (of the variants of the context): those at no exclusive bytes, and [X] at the offset of
@@ -1386,28 +1446,28 @@ End xacc.
 (** * The exclusive bytes of conversions that keep the value
 
   [lty_vxeq lt lt']: the new place [lt'] has the exclusive bytes of [lt] at every length, as
-  place types ([lty_xexcl]) and at the refinements of every value ([slty_vexcl]): the
-  condition on the exclusive bytes of the conversions of the hole that keep its value
-  ([vhole_conv], the element conversions of slices). Without enums at any variant the first
-  gives the second ([lty_vxeq_of_eq]). *)
+  place types ([lty_xexcl]) and, if [lt] is well formed ([lty_wfs]), at the refinements of
+  every value ([slty_vexcl]): the condition on the exclusive bytes of the conversions of the
+  hole that keep its value ([vhole_conv], the element conversions of slices). Without enums at
+  any variant the first gives the second ([lty_vxeq_of_eq]). *)
 Section vxeq.
   Context `{!typeG Σ}.
 
   Definition lty_vxeq {𝔅} (lt lt': lty 𝔅) : Prop :=
     lty_xexcl lt' = lty_xexcl lt ∧
-    ∀ m y ζm q, slty_vexcl m lt' (lty_rfn lt' y ζm q) = slty_vexcl m lt (lty_rfn lt y ζm q).
+    (lty_wfs lt → ∀ m y ζm q, slty_vexcl m lt' (lty_rfn lt' y ζm q) = slty_vexcl m lt (lty_rfn lt y ζm q)).
 
   Lemma lty_vxeq_of_eq {𝔅} (lt lt': lty 𝔅) :
     lty_sumany_free lt → lty_sumany_free lt' → lty_xexcl lt' = lty_xexcl lt → lty_vxeq lt lt'.
   Proof.
-    intros Hf Hf' H. split; [done|]. intros m y ζm q. rewrite !slty_vexcl_static //.
+    intros Hf Hf' H. split; [done|]. intros _ m y ζm q. rewrite !slty_vexcl_static //.
     exact (f_equal (λ X, X m) H).
   Qed.
 
   Lemma lty_vxeq_of_xnil {𝔅} (lt lt': lty 𝔅) :
     lty_xexcl lt = (λ _, []) → lty_xexcl lt' = (λ _, []) → lty_vxeq lt lt'.
   Proof.
-    intros H H'. split; [by rewrite H H'|]. intros m y ζm q.
+    intros H H'. split; [by rewrite H H'|]. intros _ m y ζm q.
     rewrite !slty_vexcl_nil //; [exact (equal_f H m)|exact (equal_f H' m)].
   Qed.
 
@@ -1419,7 +1479,7 @@ Section vxeq.
 
   Lemma hole_xok_of_vxeq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R :
     (∀ y y', R y y' → y' = y) → lty_vxeq lt lt' → hole_xok K lt lt' R.
-  Proof. intros HR [_ H] _ y y' ζm q ->%HR _. apply H. Qed.
+  Proof. intros HR [_ H] _ Hw y y' ζm q ->%HR _. by apply H. Qed.
 
 End vxeq.
 

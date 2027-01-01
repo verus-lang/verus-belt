@@ -53,21 +53,21 @@ Section uniq_slice.
   (** The condition on the exclusive bytes of the hole ([hole_xok]) for a conversion that keeps
       the value [y] of the hole and takes the new refinement at the blocking map [G y ζm]. *)
   Definition hole_xokm {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (G: ~~𝔅 → blk_map → blk_map) : Prop :=
-    pctx_xseen K → ∀ y y' ζm q, y' = y → lty_topin lt y →
+    pctx_xseen K → lty_wfs lt → ∀ y y' ζm q, y' = y → lty_topin lt y →
       slty_vexcl (pctx_hlen K) lt' (lty_rfn lt' y' (G y ζm) q) = slty_vexcl (pctx_hlen K) lt (lty_rfn lt y ζm q).
 
   Lemma hole_xokm_rxok {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) G y ζm q :
-    hole_xokm K lt lt' G → (pctx_xseen K → lty_topin lt y) →
+    hole_xokm K lt lt' G → lty_wfs lt → (pctx_xseen K → lty_topin lt y) →
     hole_rxok K lt (lty_rfn lt y ζm q) lt' (lty_rfn lt' y (G y ζm) q).
-  Proof. intros H Ht Hs. apply H; auto. Qed.
+  Proof. intros H Hw Ht Hs. apply H; auto. Qed.
 
   Lemma hole_xokm_of_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) G :
     lty_sumany_free lt → lty_sumany_free lt' → lty_xexcl lt' = lty_xexcl lt → hole_xokm K lt lt' G.
-  Proof. intros Hf Hf' H Hs y y' ζm q _ _. by apply hole_rxok_of_eq. Qed.
+  Proof. intros Hf Hf' H Hs _ y y' ζm q _ _. by apply hole_rxok_of_eq. Qed.
 
   Lemma hole_xokm_of_nil {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) G :
     (∀ m, slty_excl m lt = []) → (∀ m, slty_excl m lt' = []) → hole_xokm K lt lt' G.
-  Proof. intros H H' Hs y y' ζm q _ _. by apply hole_rxok_of_nil. Qed.
+  Proof. intros H H' Hs _ y y' ζm q _ _. by apply hole_rxok_of_nil. Qed.
 
   Lemma hole_xokm_unseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) G :
     pctx_xseen K = false → hole_xokm K lt lt' G.
@@ -354,7 +354,7 @@ Section uniq_slice.
     { by rewrite !lty_rfn_pmeta. }
     { apply lty_rok_rfn. }
     { lia. }
-    { by apply (hole_xokm_rxok K lt lt' (F w)). }
+    { apply (hole_xokm_rxok K lt lt' (F w)); [done|by apply (lty_wfs_plug K wpos_top)|done]. }
     { by iRight. }
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iExists (x₀, ζm'), f. iFrame "L". iSplitR "Obs"; last first.

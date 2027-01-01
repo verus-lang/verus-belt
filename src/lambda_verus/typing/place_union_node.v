@@ -282,6 +282,13 @@ Section union_leaves.
     constructor; [by destruct o|done].
   Qed.
 
+  Lemma ults_vexcl_uofty {𝔄l} (os: hlist (λ 𝔄, option (type 𝔄)) 𝔄l) rs :
+    Forall (λ ks, ks = []) (ults_vexcl (uofty os) rs).
+  Proof.
+    rewrite /ults_vexcl /uofty. revert rs. induction os as [|𝔄 𝔄l o os IH]; intros rs; [constructor|].
+    destruct rs as [r rs]. simpl. constructor; [by destruct o as [?|], r|apply IH].
+  Qed.
+
   Lemma lty_excl_union_uofty {UL 𝔄l} (tyl: typel 𝔄l) os :
     lty_excl (UnionLty UL tyl (uofty os)) = [].
   Proof. rewrite lty_excl_union. apply union_excl_nil, ults_excl_uofty. Qed.
@@ -387,10 +394,10 @@ Section union_node.
       - split; intros π; rewrite Ht Hb /=; [by rewrite prfn_uchunks_uin|by rewrite bt_marks_leaf].
       - intros ζl _. apply (proph_dep_const_fun _ (bt_leaf fbs)). intros π. by rewrite Ht Hb.
       - apply union_msep_uin.
-      - intros j ks _ Hks. rewrite (Forall_lookup_1 _ _ _ _ (ults_excl_uofty os) Hks). constructor. }
+      - intros j ks _ Hks. rewrite (Forall_lookup_1 _ _ _ _ (ults_vexcl_uofty os _) Hks). constructor. }
     iSplit; [done|]. iFrame "Sto".
     iSplitL "Sl".
-    { rewrite union_excl_nil; [|apply ults_excl_uofty].
+    { rewrite union_excl_nil; [|apply ults_vexcl_uofty].
       iApply (bkslots_ext with "Sl"). intros i _.
       rewrite /uslots. case_decide as Hin; [by apply not_elem_of_nil in Hin|].
       f_equal. rewrite /rcount /ucover /=. f_equal. apply list_filter_iff. intros j.
@@ -450,7 +457,7 @@ Section union_node.
     rewrite ults_bcs_vm hcmap_uofty -/vm.
     iDestruct "N" as "(_ & %Hap & %γ & %fbs & %tπs & (%Hlen & %Hal & %Htp & %Hfr & %Hcp & _) &
       %Hγ & #Sto & Sl & F)".
-    rewrite union_excl_nil; [|apply ults_excl_uofty].
+    rewrite union_excl_nil; [|apply ults_vexcl_uofty].
     set P := (λ j: fin (length 𝔄l), is_Some (os +!! j)).
     set rc0 := rcount P (union_offset UL 𝔄l) (λ j, syn_bsize (𝔄l !!ₗ j)) (fin_enum (length 𝔄l)).
     rewrite (bkslots_ext γ l fbs _ (λ i, Some (0 + rc0 i)%nat)); last first.

@@ -48,14 +48,14 @@ Section sum_any.
   Lemma hole_xok_sum_sumany {EL 𝔄l 𝔄} (K: pctx (enumₛ EL 𝔄l) 𝔄) (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) R :
     (∀ y y', R y y' → y' = y) → hole_xok K (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) R.
   Proof.
-    intros HR _ y y' ζm q ->%HR [a Ha]. apply psum_proj_Some in Ha. subst y.
+    intros HR _ _ y y' ζm q ->%HR [a Ha]. apply psum_proj_Some in Ha. subst y.
     rewrite lty_rfn_sumany_pinj lty_rfn_sum_in. apply slty_vexcl_sumany_sum.
   Qed.
 
   Lemma hole_xok_sumany_sum {EL 𝔄l 𝔄} (K: pctx (enumₛ EL 𝔄l) 𝔄) (tyl: typel 𝔄l) j (lts: hlist lty 𝔄l) R :
     (∀ y y', R y y' → y' = y ∧ ∃ a, y = pinj j a) → hole_xok K (SumAnyLty EL lts) (SumLty EL tyl j (lts +!! j)) R.
   Proof.
-    intros HR _ y y' ζm q (-> & a & ->)%HR _.
+    intros HR _ _ y y' ζm q (-> & a & ->)%HR _.
     rewrite lty_rfn_sumany_pinj lty_rfn_sum_in. symmetry. apply slty_vexcl_sumany_sum.
   Qed.
 
@@ -137,7 +137,7 @@ Section sum_any.
   Lemma hole_xok_ofty_sumany {EL 𝔄l 𝔄} (K: pctx (enumₛ EL 𝔄l) 𝔄) ty (tyl: typel 𝔄l) R :
     hole_xok K (OfTy ty) (SumAnyLty EL (hmap (λ _ ty, OfTy ty) tyl)) R.
   Proof.
-    intros _ y y' ζm q _ _. destruct (pinj_cases y') as (j & a & ->).
+    intros _ _ y y' ζm q _ _. destruct (pinj_cases y') as (j & a & ->).
     rewrite lty_rfn_sumany_pinj (slty_vexcl_sumany_sum _ tyl) hmap_hlookup.
     by rewrite /prfn_sum /= psum_proj_pinj.
   Qed.
@@ -145,7 +145,7 @@ Section sum_any.
   Lemma hole_xok_sumany_ofty {EL 𝔄l 𝔄} (K: pctx (enumₛ EL 𝔄l) 𝔄) ty (tyl: typel 𝔄l) R :
     hole_xok K (SumAnyLty EL (hmap (λ _ ty, OfTy ty) tyl)) (OfTy ty) R.
   Proof.
-    intros _ y y' ζm q _ _. destruct (pinj_cases y) as (j & a & ->).
+    intros _ _ y y' ζm q _ _. destruct (pinj_cases y) as (j & a & ->).
     rewrite lty_rfn_sumany_pinj (slty_vexcl_sumany_sum _ tyl) hmap_hlookup.
     by rewrite /prfn_sum /= psum_proj_pinj.
   Qed.
@@ -202,7 +202,8 @@ Section sum_any.
       (lty_vxexcl lt' (lty_rfn lt' (pctx_get K x₀) ζm (pctx_path K []))) bkh bs d g tid l)%I
       with "[Rest]" as "Rest".
     { rewrite /vroot_bframe. by setoid_rewrite (pctx_obgownb_xok K _ _ _ _ _ _ _ _ _ lt lt' _ _ _ _ _ _ _ _
-        (hole_xok_rxok K lt lt' _ (pctx_get K x₀) (pctx_get K x₀) ζm (pctx_path K []) Hx (conj eq_refl eq_refl) Htop)). }
+        (hole_xok_rxok K lt lt' _ (pctx_get K x₀) (pctx_get K x₀) ζm (pctx_path K []) Hx
+          (lty_wfs_plug (POwn n K) wpos_top lt Hwf) (conj eq_refl eq_refl) Htop)). }
     iCombine "⧗ ⧗k" as "⧗".
     iDestruct (cumulative_time_receipt_mono (lty_num_receipts (pctx_plug K lt') 0 0 + k')
       with "⧗") as "[⧗ $]".

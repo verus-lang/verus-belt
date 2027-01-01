@@ -493,7 +493,7 @@ Section typing.
       (lty_vxexcl lt' (lty_rfn lt' y' ζm (pctx_path K []))) bkh bs d g tid l)%I
       with "[Rest]" as "Rest".
     { rewrite /vroot_bframe. by setoid_rewrite (pctx_obgownb_xok K _ _ _ _ _ _ _ _ _ lt lt' _ _ _ _ _ _ _ _
-        (hole_xok_rxok K lt lt' _ (pctx_get K x₀) y' ζm (pctx_path K []) Hx Hy' Htop)). }
+        (hole_xok_rxok K lt lt' _ (pctx_get K x₀) y' ζm (pctx_path K []) Hx (lty_wfs_plug (POwn n K) wpos_top lt Hwf) Hy' Htop)). }
     have Hpy : syn_pmeta (pctx_set K x₀ y') = syn_pmeta x₀.
     { apply pctx_set_pmeta; [done|]. by apply Hfm. }
     iModIntro. iExists y'. iSplit; [done|]. iFrame "R'".
@@ -1094,7 +1094,7 @@ Section typing.
     { lia. }
     { apply hole_ok_same. }
     { rewrite /hole_xcond /xb. destruct (pctx_xseen K), (pctx_uexcl K); simpl;
-        first [by intros _; left; split|by intros _; rewrite !slty_excl_forget|by intros []]. }
+        first [by intros _; left; split|by intros _|by intros []]. }
     { iApply prfn_sem_sized. apply sized. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }

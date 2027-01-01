@@ -87,6 +87,17 @@ Section slice_union_col.
     elem_convV V lte lte' → lty_xexcl (SliceLty lte') = lty_xexcl (SliceLty lte).
   Proof. intros (_ & _ & _ & _ & _ & _ & _ & _ & _ & H). by apply lty_xexcl_slice_eq. Qed.
 
+  Lemma elem_convV_vxeq {𝔄} (V: ~~𝔄 → Prop) (lte lte': lty 𝔄) :
+    elem_convV V lte lte' → lty_vxeq (SliceLty lte) (SliceLty lte').
+  Proof.
+    intros Hc. have Hx := elem_convV_xexcl V lte lte' Hc. destruct Hc as (_ & Hp & Hp' & Hc & _).
+    by apply lty_vxeq_slice_elem.
+  Qed.
+
+  Lemma elem_convV_hole_xok {𝔄 𝔅} (K: pctx (sliceₛ 𝔄) 𝔅) (V: ~~𝔄 → Prop) (lte lte': lty 𝔄) R :
+    elem_convV V lte lte' → hole_xok K (SliceLty lte) (SliceLty lte') R.
+  Proof. intros (_ & Hp & Hp' & Hc & _). by apply hole_xok_slice_elem. Qed.
+
   Lemma slice_elem_convV_obown {iv: bool} {o bk 𝔄} (V: ~~𝔄 → Prop) (lte lte': lty 𝔄) m ys ζm q tπ d g
       tid l E :
     elem_convV V lte lte' → Forall V ys → lazyE ⊆ E →
@@ -165,7 +176,7 @@ Section slice_union_col.
         * intros xl ys ζm q _ HV. by eapply rfn_conv_slice_elemV.
         * iIntros (xl _ E' ζm ys q tπ d g tid l HE HV) "H".
           iMod (slice_elem_convV_obown with "[] H") as "H"; [done|done|done|iApply bk_wf_nil|]. by iFrame.
-      + intros Hu. split_and!; [done|done|(first [hole_xok_solve | (apply hole_xok_of_eq; by eapply elem_convV_xexcl) | xexcl_solve | by eapply elem_convV_xexcl])|].
+      + intros Hu. split_and!; [done|done|(first [by eapply elem_convV_hole_xok | by eapply elem_convV_vxeq | hole_xok_solve | xexcl_solve | by eapply elem_convV_xexcl])|].
         iIntros (xl _ bk E' ζm ys q tπ d g tid l Hvf HE HV) "#Wf H".
         iMod (slice_elem_convV_obown with "Wf H") as "H"; [done|done|done|]. by iFrame.
     - by iIntros.
@@ -412,7 +423,8 @@ Section slice_union_col.
     set X := SliceLty lt. set X' := SliceLty lt'.
     have Hf : lty_fold X' = lty_fold X.
     { rewrite /X /X'. cbn [lty_fold]. f_equal. apply lty_fold_plug_eq'. by rewrite lty_fold_union_uofty. }
-    split; [apply hole_xok_of_eq, lty_xexcl_slice_eq; by rewrite /lt /lt' !lty_xexcl_plug lty_xexcl_union_uofty|].
+    split; [apply hole_xok_slice_elem; [done|done|]; intros Hc; apply (lty_colok_plug_fields Ke false (UnionLty UL tyl (uofty os)) (OfTy (union_ty UL (uftys tyl os))) HK);
+      [by intros|exact Hc]|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E _ ? HE ? Hdh Hvf Hvl)
       "#LFT #PROPH #UNIQ #TIME #Wf #Gk G #⧖D £ ⧗ H".
     set ys := pctx_get K x. set q := pctx_vpath K.
