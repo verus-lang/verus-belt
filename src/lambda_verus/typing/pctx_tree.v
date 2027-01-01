@@ -550,17 +550,17 @@ Section pctx_tree.
         union_cpins UL x.1 (pset (uentries_rfn os ζm q x.2) i (Some rC)) tπ ∧
         union_tdep 𝔄l (uf_pat os i) tπs tπ ∧
         union_msep UL (pset (uentries_rfn os ζm q x.2) i (Some rC)) ∧
-        uxnd (uf_pat os i) (<[fin_to_nat i := lty_excl C]> (ults_excl os))⌝ ∗
+        uxnd (uf_pat os i) (<[fin_to_nat i := slty_vexcl None C rC]> (ults_vexcl os (uentries_rfn os ζm q x.2)))⌝ ∗
       ⌜γ ∈ (↑bkN : coPset)⌝ ∗ vc_sto γ (bkb bk) ∗
       bkslots γ l fbs (uslots UL 𝔄l (uf_pat os i)
-        (union_excl UL 𝔄l (<[fin_to_nat i := lty_excl C]> (ults_excl os)))) ∗
+        (union_excl UL 𝔄l (<[fin_to_nat i := slty_vexcl None C rC]> (ults_vexcl os (uentries_rfn os ζm q x.2))))) ∗
       ([∗ list] j ∈ fin_enum (length 𝔄l), if decide (j = i) then True else
         uchild (ults_bcs o false m os +!! j) (γ :: bk) (default PatLeaf (usib_pats os !! fin_to_nat j))
           (uentries_rfn os ζm q x.2 -!! j) (tπs j) d g tid (l +ₗ union_offset UL 𝔄l j)) ∗
       ltype_obownb (γ :: bk) o false false false C m P rC (tπs i) d g tid (l +ₗ union_offset UL 𝔄l i).
   Proof.
     intros Hp. cbn [ltype_obownb]. rewrite /union_cnode -/(ults_bcs o false m (hlist_set os i (Some C))).
-    rewrite ults_bcs_vm uf_pat_plug upat_p_uentries // /ults_excl hcmap_hlist_set.
+    rewrite ults_bcs_vm uf_pat_plug upat_p_uentries // ults_vexcl_set.
     have Hlen : fin_to_nat i < length (usib_pats os).
     { rewrite /usib_pats length_hcmap. apply fin_to_nat_lt. }
     have Hs : ∀ (γ: dflag_id) (tπs: fin (length 𝔄l) → proph btree),
@@ -671,7 +671,7 @@ Section pctx_tree.
     prfn_lshape lt r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
     ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh (pctx_depth K d) g tid
       (pctx_thin_ptr K (lty_size lt) x l) ∗
-    pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_xexcl lt) bkh tπ d g tid l ⊢
+    pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_vxexcl lt r) bkh tπ d g tid l ⊢
     ltype_obownb bk o false v iv (pctx_plug K lt) m (pctx_pat K p) (pctx_rfn K x ζm q r) tπ d g tid l.
   Proof.
     rename select (PctxNoRef K) into HK. rewrite /PctxNoRef in HK.
@@ -750,8 +750,9 @@ Section pctx_tree.
       cbn [pctx_plug pctx_pat pctx_hfat pctx_mode pctx_depth pctx_thin_ptr pctx_obgownb].
       iIntros "[H Fr]". destruct (x.2 -!! i) as [y|] eqn:Hy; [|by iDestruct "Fr" as "[]"].
       iDestruct "Fr" as (Hp Hap γ fbs tπs Hpure Hγ) "(Sto & Sl & Sibs & Fr)".
+      iDestruct (pctx_obgownb_in with "Fr") as %Hin.
       rewrite (pctx_rfn_union tyl os i w K x y) //. iApply ltype_obown_union_field; [done|].
-      iSplit; [done|]. iExists γ, fbs, tπs. rewrite lty_excl_plug.
+      iSplit; [done|]. iExists γ, fbs, tπs. rewrite slty_vexcl_plug //.
       destruct Hpure as (H1 & H2 & H3 & H4 & H5 & H6 & H7 & _ & H9). iFrame "Sto Sl Sibs".
       iSplit; [done|]. iSplit; [done|].
       have Hpmy : prfn_pmeta r = syn_pmeta (pctx_get K y) by rewrite /= /union_get Hy in Hpmx.
@@ -851,7 +852,7 @@ Section pctx_tree.
     ltype_obownb bk o false v iv (pctx_plug K lt) m (pctx_pat K p) (pctx_rfn K x ζm q r) tπ d g tid l ⊢
     ∃ tπh bkh, ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh
       (pctx_depth K d) g tid (pctx_thin_ptr K (lty_size lt) x l) ∗
-    pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_xexcl lt) bkh tπ d g tid l ∗
+    pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_vxexcl lt r) bkh tπ d g tid l ∗
     ⌜∀ π, length (bt_bytes (tπh π)) = syn_vbsize (pctx_get K x)⌝.
   Proof.
     rename select (PctxNoRef K) into HK. rewrite /PctxNoRef in HK.
@@ -1030,8 +1031,8 @@ Section pctx_tree.
       iDestruct (pctx_obgownb_in with "Fr") as %Hin.
       iDestruct (pctx_obgownb_umsep with "Fr") as %Hms.
       iExists tπh, bkh. cbn [pctx_hinv]. iFrame "H". iSplit; [|done]. iSplit; [done|]. iSplit; [done|].
-      iExists γ, fbs, tπs. rewrite lty_excl_plug. iFrame. iPureIntro.
-      destruct Hpure as (H1 & H2 & H3 & H4 & H5 & H6 & H7 & H8). rewrite lty_excl_plug in H8. split_and!; try done.
+      iExists γ, fbs, tπs. rewrite slty_vexcl_plug //. iFrame. iPureIntro.
+      destruct Hpure as (H1 & H2 & H3 & H4 & H5 & H6 & H7 & H8). rewrite slty_vexcl_plug // in H8. split_and!; try done.
       intros Hreg π r'' Hr''. destruct (pctx_hfits_valid K y ζm (fcode i ++ q) _ Hreg Hin Hsw Htm Hly') as (Hf & Hb & Hs).
       rewrite -Hpm in Hf Hs. rewrite (syn_vbsize_sized y) // in Hs.
       rewrite (prfn_bmask_plug K y ζm (fcode i ++ q) r r'') //. by rewrite Hlh Hs.
@@ -1945,6 +1946,10 @@ Section pctx_tree.
       { intros y Hy a. destruct ob; simpl; [rewrite Hy /=; apply uentries_rfn_pset|done]. }
       cbn [pctx_obgownb pctx_in_region pctx_hole_offset pctx_rmk]. rewrite /union_get.
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|by iIntros "[]"]. rewrite (Ex y eq_refl) (Ers y eq_refl).
+      have Euf : uf_vexcl os i K (pctx_xset (PUnionF UL tyl os i w K) x ob).2 (pctx_xset K y ob) ζm q Xh =
+          uf_vexcl os i K x.2 y ζm q Xh.
+      { destruct ob; simpl; [rewrite Hy /=; apply uf_vexcl_bset|done]. }
+      rewrite Euf.
       have Hpy : pm = syn_pmeta (pctx_get K y) by rewrite /= /union_get Hy in Hpx.
       iIntros "(%Hp & %Hap & %γ & %fbs & %tπs & %Hpure & %Hγ & Sto & Sl & Sibs & Kf)".
       destruct Hpure as (Hlen & Hal & Htp & Hfr & [Hcp Hnm] & Htd & Hms & Hmp & Hxn).

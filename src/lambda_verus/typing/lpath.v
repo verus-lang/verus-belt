@@ -3203,6 +3203,189 @@ Section pctx.
     pctx_excl K Xh = pctx_excl K (λ _, Xh (pctx_hlen K)).
   Proof. apply pctx_sexcl_hlen. Qed.
 
+  (** ** The exclusive bytes at the refinements ([slty_vexcl]) *)
+
+  (** The exclusive bytes of the fields [lts] at their refinements [rs]. *)
+  Definition hvexcl {𝔅l} (lts: hlist lty 𝔅l) (rs: plist (λ 𝔅, prfn 𝔅) 𝔅l) : list (list nat) :=
+    hcmap (λ _ fr, fr.1 fr.2) (hzip_with (G:=λ 𝔅, prfn 𝔅) (λ _, pair)
+      (hmap (G:=λ 𝔅, prfn 𝔅 → list nat) (λ _ lt, slty_vexcl None lt) lts) rs).
+
+  Lemma slty_vexcl_struct {𝔅l} m L u (lts: hlist lty 𝔅l) rs :
+    slty_vexcl m (GStructLty L u lts) (inr rs) =
+      concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffsets L u 𝔅l PMThin) (hvexcl lts rs)).
+  Proof. done. Qed.
+
+  Lemma hvexcl_app {𝔅lb 𝔅la} (lb: hlist lty 𝔅lb) (la: hlist lty 𝔅la) rb ra :
+    hvexcl (lb h++ la) (papp rb ra) = hvexcl lb rb ++ hvexcl la ra.
+  Proof.
+    induction lb as [|X Xl lt lb IH]; [done|]. destruct rb as [r rb].
+    rewrite /hvexcl /=. f_equal. apply IH.
+  Qed.
+
+  Lemma hvexcl_cons {𝔅 𝔅l} (lt: lty 𝔅) (lts: hlist lty 𝔅l) r rs :
+    hvexcl (lt +:: lts) (r -:: rs) = slty_vexcl None lt r :: hvexcl lts rs.
+  Proof. done. Qed.
+
+  Lemma ults_vexcl_set {𝔅l} (os: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) rs i lt r :
+    ults_vexcl (hlist_set os i (Some lt)) (pset rs i (Some r)) =
+      <[fin_to_nat i := slty_vexcl None lt r]> (ults_vexcl os rs).
+  Proof.
+    revert rs. induction os as [|X Xl o os IH]; intros rs; inv_fin i; [intros lt r|intros i lt r];
+      destruct rs as [r0 rs]; [done|]. rewrite /ults_vexcl /=. f_equal. apply IH.
+  Qed.
+
+  Lemma ults_vexcl_insert_pset {𝔅l} (os: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) rs i b X :
+    <[fin_to_nat i := X]> (ults_vexcl os (pset rs i b)) = <[fin_to_nat i := X]> (ults_vexcl os rs).
+  Proof.
+    revert rs. induction os as [|Y Yl o os IH]; intros rs; inv_fin i; [intros b|intros i b];
+      destruct rs as [r0 rs]; [done|]. rewrite /ults_vexcl /=. f_equal. apply IH.
+  Qed.
+
+  Lemma ults_vexcl_insert_uentries_pset {𝔅l} (os: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) ζm q xs i a X :
+    <[fin_to_nat i := X]> (ults_vexcl os (uentries_rfn os ζm q (pset xs i a))) =
+      <[fin_to_nat i := X]> (ults_vexcl os (uentries_rfn os ζm q xs)).
+  Proof.
+    rewrite -(ults_vexcl_insert_pset os (uentries_rfn os ζm q (pset xs i a)) i None)
+      -(ults_vexcl_insert_pset os (uentries_rfn os ζm q xs) i None). by rewrite uentries_rfn_pset.
+  Qed.
+
+  (** The exclusive bytes of a blocked leaf do not depend on the refinement. *)
+  Lemma slty_vexcl_rsblk {𝔄} (lt: lty 𝔄) m r r' :
+    lty_rshape lt = RSBlk → slty_vexcl m lt r = slty_vexcl m lt r'.
+  Proof.
+    revert m r r'. induction 𝔄, lt using lty_ind'; intros mx r r' Hs; try done; cbn [lty_rshape] in Hs;
+      cbn [slty_vexcl]; auto.
+  Qed.
+
+  (** The exclusive bytes of a plugged place at the length [m] of its root, at the value [x]
+      of the root ([pctx_sexcl] with the siblings at their refinements), from those [Xh] of the
+      hole (at its refinement) as a function of the length of the hole. *)
+  Fixpoint pctx_svexcl {𝔅 𝔄} (m: option nat) (K: pctx 𝔅 𝔄) :
+      ~~𝔄 → blk_map → lpath → (option nat → list nat) → list nat :=
+    match K in pctx 𝔅 𝔄 return ~~𝔄 → blk_map → lpath → (option nat → list nat) → list nat with
+    | PHole => λ _ _ _ Xh, Xh m
+    | @GPField _ 𝔄lb 𝔄 𝔄la L u lb K la => λ x ζm q Xh,
+        concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin)
+          (hvexcl lb (fields_rfn ζm q lb 0 (psepl x)) ++
+            pctx_svexcl None K (phd (psepr x)) ζm (fcode (length 𝔄lb) ++ q) Xh ::
+            hvexcl la (fields_rfn ζm q la (S (length 𝔄lb)) (ptl (psepr x)))))
+    | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => λ _ _ _ _, []
+    | @PSum _ 𝔄l EL _ i _ K => λ x ζm q Xh,
+        match psum_proj i x with
+        | Some y => (λ k, enum_offset EL 𝔄l i + k)%nat <$> pctx_svexcl None K y ζm (false :: q) Xh
+        | None => []
+        end
+    | @PUnionF _ 𝔄l UL _ os i _ K => λ x ζm q Xh,
+        match x.2 -!! i with
+        | Some y => union_excl UL 𝔄l (<[fin_to_nat i := pctx_svexcl None K y ζm (fcode i ++ q) Xh]>
+            (ults_vexcl os (uentries_rfn os ζm q x.2)))
+        | None => []
+        end
+    | POpened _ _ _ K => pctx_svexcl m K
+    | PAsSlice n _ K => λ xs ζm q Xh, pctx_svexcl (Some n) K (array_to_list xs) ζm (fcode 0 ++ q) Xh
+    | PAsArray k _ w K => λ xs ζm q Xh, pctx_svexcl None K (parray_set k w xs) ζm (fcode 0 ++ q) Xh
+    | @PConcatL _ 𝔄' K r px => λ xs ζm q Xh,
+        let k := px_len px (length xs) in
+        match m with
+        | Some n => pctx_svexcl (Some (px_len px n `min` n)) K (take k xs) ζm (fcode 0 ++ q) Xh ++
+            ((λ j, px_len px n * syn_bsize 𝔄' + j)%nat <$>
+              slty_vexcl (Some (n - px_len px n)) r (lty_rfn r (drop k xs) ζm (fcode 1 ++ q)))
+        | None => pctx_svexcl None K (take k xs) ζm (fcode 0 ++ q) Xh ++
+            ((λ j, px_len px 0 * syn_bsize 𝔄' + j)%nat <$> slty_vexcl None r (lty_rfn r (drop k xs) ζm (fcode 1 ++ q)))
+        end
+    | @PConcatR _ 𝔄' l K px => λ xs ζm q Xh,
+        let k := px_len px (length xs) in
+        match m with
+        | Some n => slty_vexcl (Some (px_len px n `min` n)) l (lty_rfn l (take k xs) ζm (fcode 0 ++ q)) ++
+            ((λ j, px_len px n * syn_bsize 𝔄' + j)%nat <$>
+              pctx_svexcl (Some (n - px_len px n)) K (drop k xs) ζm (fcode 1 ++ q) Xh)
+        | None => slty_vexcl None l (lty_rfn l (take k xs) ζm (fcode 0 ++ q)) ++
+            ((λ j, px_len px 0 * syn_bsize 𝔄' + j)%nat <$> pctx_svexcl None K (drop k xs) ζm (fcode 1 ++ q) Xh)
+        end
+    | @PElem _ 𝔄' w K => λ xs ζm q Xh,
+        concat ((λ j, (λ k, j * syn_bsize 𝔄' + k)%nat <$> pctx_svexcl None K (hd w xs) ζm (fcode 0 ++ q) Xh)
+          <$> seq 0 1)
+    | @PSliceAt _ 𝔄' lt0 px w K => λ xs ζm q Xh,
+        let ex := pctx_svexcl None K (nth (px_len px 0) xs w) ζm (fcode (px_len px 0) ++ q) Xh in
+        match m with
+        | Some n => ((λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> ex) ++
+            concat ((λ j, if decide (j = px_len px 0) then [] else
+              (λ k, j * syn_bsize 𝔄' + k)%nat <$> match xs !! j with
+                | Some x => slty_vexcl None lt0 (lty_rfn lt0 x ζm (fcode j ++ q))
+                | None => lty_excl lt0 end) <$> seq 0 n)
+        | None => (λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> ex
+        end
+    end.
+
+  Definition pctx_vexcl {𝔅 𝔄} (K: pctx 𝔅 𝔄) (x: ~~𝔄) (ζm: blk_map) (q: lpath)
+      (Xh: option nat → list nat) : list nat :=
+    pctx_svexcl None K x ζm q Xh.
+
+  (** The exclusive bytes of the fields at a field step [PUnionF os i K] of a union with valid
+      entries [xs]: the siblings at their refinements, the field [i] from those [Xh] of the
+      hole, at the value [y] of the field. *)
+  Definition uf_vexcl {𝔅 𝔄l} (os: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l) (i: fin (length 𝔄l))
+      (K: pctx 𝔅 (𝔄l !!ₗ i)) (xs: plist (λ 𝔅, option (~~𝔅)) 𝔄l) (y: ~~(𝔄l !!ₗ i)) (ζm: blk_map)
+      (q: lpath) (Xh: option nat → list nat) : list (list nat) :=
+    <[fin_to_nat i := pctx_vexcl K y ζm (fcode i ++ q) Xh]> (ults_vexcl os (uentries_rfn os ζm q xs)).
+
+  Lemma pctx_svexcl_union {𝔅 𝔄l} m UL (tyl: typel 𝔄l) os i w (K: pctx 𝔅 (𝔄l !!ₗ i)) x ζm q Xh y :
+    x.2 -!! i = Some y →
+    pctx_svexcl m (PUnionF UL tyl os i w K) x ζm q Xh = union_excl UL 𝔄l (uf_vexcl os i K x.2 y ζm q Xh).
+  Proof. intros Hy. by rewrite /= Hy. Qed.
+
+  Lemma pctx_svexcl_ext {𝔅 𝔄} m (K: pctx 𝔅 𝔄) x ζm q Xh Xh' :
+    Xh (pctx_shlen m K) = Xh' (pctx_shlen m K) → pctx_svexcl m K x ζm q Xh = pctx_svexcl m K x ζm q Xh'.
+  Proof.
+    induction K in m, x, q |- *; intros H; cbn [pctx_svexcl pctx_shlen] in *; try done;
+      try (by erewrite IHK); try (destruct m; by erewrite IHK).
+    - destruct (psum_proj i x); [|done]. by erewrite IHK.
+    - destruct (x.2 -!! i); [|done]. by erewrite IHK.
+  Qed.
+
+  (** The exclusive bytes of a plugged place at its refinement. *)
+  Lemma slty_vexcl_plug {𝔅 𝔄} m (K: pctx 𝔅 𝔄) lt x ζm q r :
+    pctx_in K x → pctx_swf K → prfn_lshape lt r →
+    slty_vexcl m (pctx_plug K lt) (pctx_rfn K x ζm q r) = pctx_svexcl m K x ζm q (lty_vxexcl lt r).
+  Proof.
+    induction K in m, x, q, lt, r |- *; intros Hin Hsw Hr; cbn [pctx_plug pctx_rfn pctx_svexcl pctx_in pctx_swf] in *;
+      try done.
+    - rewrite slty_vexcl_struct hvexcl_app hvexcl_cons. by rewrite IHK.
+    - destruct (psum_proj i x) as [y|] eqn:Hy; [|done]. cbn [slty_vexcl].
+      rewrite /prfn_sum psum_proj_pinj. by rewrite IHK.
+    - destruct Hin as (Hp & Hk & Hs & Hsh & Hin). destruct Hsw as (_ & _ & Hsw).
+      cbn [slty_vexcl prfn_list].
+      rewrite length_app (length_pctx_rfn K) // length_lty_rfn_pshape // -length_app take_drop.
+      rewrite take_app_length' ?drop_app_length'; [|by rewrite (length_pctx_rfn K) // length_take_le; lia..].
+      rewrite slice_join_pctx_rfn // lty_rfn_pshape_join //. destruct m; by rewrite IHK.
+    - destruct Hin as (Hp & Hk & Hsh & Hs & Hin). destruct Hsw as (_ & _ & Hsw).
+      cbn [slty_vexcl prfn_list].
+      rewrite length_app length_lty_rfn_pshape // (length_pctx_rfn K) // -length_app take_drop.
+      rewrite take_app_length' ?drop_app_length'; [|by rewrite length_lty_rfn_pshape // length_take_le; lia..].
+      rewrite slice_join_pctx_rfn // lty_rfn_pshape_join //. destruct m; by rewrite IHK.
+    - destruct Hin as [Hl Hin]. destruct x as [|x0 [|x1 xs]]; [done| |done]. simpl. by rewrite IHK.
+    - destruct Hin as [Hs Hin]. destruct Hsw as [_ Hsw]. cbn [slty_vexcl].
+      rewrite parray_to_list_set; [|by rewrite (length_pctx_rfn K) // length_array_to_list].
+      rewrite -(pctx_rfn_sstep K) //. by rewrite IHK.
+    - destruct Hin as [Hp Hin]. destruct (x.2 -!! i) as [y|] eqn:Hy; [|done].
+      rewrite decide_True // /union_get Hy slty_vexcl_union /ults_rvexcl ults_vexcl_set.
+      by rewrite IHK.
+    - by apply IHK.
+    - destruct Hin as [Hl Hin]. cbn [slty_vexcl prfn_list]. rewrite arr_rfn_len //.
+      have Hna := lty_rshape_array _ (pctx_plug K lt).
+      have Hsh := pctx_rfn_lshape K lt (parray_set k w x) ζm (fcode 0 ++ q) r Hr. rewrite /prfn_lshape in Hsh.
+      destruct (lty_rshape (pctx_plug K lt)) eqn:Hb; try done.
+      all: try (rewrite (slty_vexcl_rsblk _ _ _ (pctx_rfn K (parray_set k w x) ζm (fcode 0 ++ q) r) Hb); by rewrite IHK).
+      all: rewrite arr_join_split //; by rewrite IHK.
+    - destruct Hin as (Hp & Hlt & Hin). cbn [slty_vexcl prfn_list].
+      have [y Hy] : is_Some (x !! px_len px 0) by apply lookup_lt_is_Some.
+      have Hny : nth (px_len px 0) x w = y by apply nth_lookup_Some.
+      rewrite Hny in Hin. rewrite list_lookup_imap Hy /= decide_True // Hny IHK //.
+      destruct m; [|done]. f_equal. f_equal. apply list_fmap_ext=> ? j _. case_decide as Hj; [done|].
+      rewrite list_lookup_imap. destruct (_ !! j) as [y'|] eqn:Ej; cbn [fmap option_fmap option_map]; [|done].
+      by rewrite decide_False.
+  Qed.
+
   (** The byte-tree interpretations of the valid fields [os] of an unfolded union, at the flags
       [o], [c] ([union_cnode]). *)
   Definition ults_bcs (o c: bool) (m: nat) {𝔄l} (os: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l)
@@ -3250,8 +3433,9 @@ Section pctx.
         | None => False
         end
     (* The field [i] of an unfolded union: the node ([union_cnode]) without the field (the
-       valid entries are those of the valid fields; the exclusive bytes of the field are those
-       of [K] at the exclusive bytes [Xh] of the hole, [pctx_excl]), whose field is at the backend
+       valid entries are those of the valid fields; the exclusive bytes of the siblings are at
+       their refinements, those of the field are those of [K] at the exclusive bytes [Xh] of
+       the hole, [uf_vexcl]), whose field is at the backend
        of the storage, with the plug law of the masks of the field ([pctx_mplug]). *)
     | @PUnionF _ 𝔄l UL _ os i _ K => λ x ζm q r tπh Xh bkh tπ d g tid l,
         match x.2 -!! i with
@@ -3266,10 +3450,9 @@ Section pctx.
                 union_msep UL (pset (uentries_rfn os ζm q x.2) i
                   (Some (pctx_rfn K y ζm (fcode i ++ q) r))) ∧
                 pctx_mplug K y ζm (fcode i ++ q) r pm (syn_bsize (𝔄l !!ₗ i)) tπh ∧
-                uxnd (uf_pat os i) (<[fin_to_nat i := pctx_excl K Xh]> (ults_excl os))⌝ ∗
+                uxnd (uf_pat os i) (uf_vexcl os i K x.2 y ζm q Xh)⌝ ∗
               ⌜γ ∈ (↑bkN : coPset)⌝ ∗ vc_sto γ (bkb bk) ∗
-              bkslots γ l fbs (uslots UL 𝔄l (uf_pat os i)
-                (union_excl UL 𝔄l (<[fin_to_nat i := pctx_excl K Xh]> (ults_excl os)))) ∗
+              bkslots γ l fbs (uslots UL 𝔄l (uf_pat os i) (union_excl UL 𝔄l (uf_vexcl os i K x.2 y ζm q Xh))) ∗
               ([∗ list] j ∈ fin_enum (length 𝔄l), if decide (j = i) then True else
                 uchild (ults_bcs o false m os +!! j) (γ :: bk) (default PatLeaf (usib_pats os !! fin_to_nat j))
                   (uentries_rfn os ζm q x.2 -!! j) (tπs j) d g tid (l +ₗ union_offset UL 𝔄l j)) ∗

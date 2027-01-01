@@ -74,34 +74,6 @@ Section pctx_bset_set.
     - destruct Hin as (_ & Hk & Hin). by rewrite nth_list_insert // IHK.
   Qed.
 
-  Lemma pctx_in_bset {𝔅 𝔄} (K: pctx 𝔅 𝔄) x o fb :
-    pctx_in K x → pctx_in K (pctx_bset K x o fb).
-  Proof.
-    induction K in x |- *; simpl; try done.
-    - intros. rewrite papp_sepr /=. by apply IHK.
-    - intros. by apply IHK.
-    - destruct (psum_proj _ x); [|done]. intros. rewrite psum_proj_pinj. by apply IHK.
-    - intros. rewrite uniq_bor_current_set. by apply IHK.
-    - intros. rewrite uniq_bor_current_set. by apply IHK.
-    - intros (Hp & Hk & Hs & Hl & Hin). px_len_fix. rewrite take_concat_bset.
-      split_and!; try done. by apply IHK.
-    - intros (Hp & Hk & Hl & Hs & Hin). px_len_fix. rewrite drop_concat_bset.
-      split_and!; try done. by apply IHK.
-    - destruct x as [|z zs]; [done|]. intros [Hl Hin]. split; [done|]. by apply IHK.
-    - intros [Hs Hin]. split; [done|].
-      rewrite array_to_list_parray parray_to_list_set; [by apply IHK|].
-      by rewrite pctx_bset_length length_array_to_list.
-    - intros (Hp & Hin). destruct (x.2 -!! _) as [z|] eqn:Hz; [|done].
-      split.
-      + rewrite -Hp. exact (upat_p_union_put _ x _ (mk_is_Some _ _ Hz)).
-      + rewrite /= (pset_lookup (F:=λ 𝔄, option (~~𝔄))). by apply IHK.
-    - intros. by apply IHK.
-    - intros [Hl Hin]. rewrite decide_True // length_array_to_list parray_set_array_to_list.
-      split; [done|by apply IHK].
-    - intros (Hp & Hk & Hin). rewrite length_insert nth_list_insert //.
-      split_and!; [done|done|by apply IHK].
-  Qed.
-
   (** Writing bytes above the hole commutes with setting the hole. *)
   (** Writing back the bytes recorded above the hole, which agree with those of the hole,
       changes nothing. *)
