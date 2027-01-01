@@ -125,7 +125,7 @@ Internal choices recorded:
   `slty_vexcl_static` holds at every refinement; `pctx_svexcl` is `[]` at a sum/union step of
   another variant (the frame is `False`), and the plug lemma is stated under `pctx_in K x`.
 
-## Stage V3: in progress (clean `make -j16 vos`; 19 files fail `vok`, list below)
+## Stage V3: done (clean `make -j16 vos && make -j16 vok`, round 3)
 
 Statements repaired (all files elaborate):
 - place_puniq.v: `vplace_conv_pre`/`vplace_conv_bmix` at `hole_xok K lt lt' (λ y y', P y ∧ f y y')`;
@@ -235,65 +235,52 @@ Other repairs of this round (all internal; no printed statement changed):
   `hole_xok_of_xnil`; pctx_xacc.v: `lty_vxeq_of_xnil`; place_sum_any.v:
   `hole_xok_sumany_ofty`; place_union.v imports `bmask_plug`.
 
-Open (next round):
-- The split/join rules with a length that depends on the length of the slice
-  (`ghost_vplace_slice_split_end_elem`, `ghost_vplace_slice_join_len_elem`, place_proj_cases.v
-  ~1504, ~1621): `lty_vxeq`'s value half is at every `m`, and at `EndLength` it only holds at
-  `m = Some (length y)`. Plan: the lemma `pat_blk_lfts (lty_pat lt) = [] → ∀ m, slty_excl m lt
-  = []` (as `lty_colok_sexcl` without the `lty_colok` premise, if it holds; the rules have
-  `pat_blk_lfts (lty_pat lte) = []`), then both sides are `[]` (`lty_vxeq_of_xnil`).
-- The frames rewritten with `pctx_obgownb_xh … (lty_xexcl Sl') (lty_xexcl Sl)` (slice_box_arr.v
-  ~443, slice_unblock_own.v ~1208): at `lty_vxexcl`, the old refinement is not named there;
-  convert the hypothesis `F` (e.g. `iDestruct (pctx_obgownb_xh … with "F")` or name the old
-  refinement).
-- The value versions of the recursion lemmas (`lty_cunblk_excl`/`xcunblk_excl` in
-  place_share_comp.v, used by slice_share_own.v:35, place_share_comp.v:3202;
-  `lty_excl_sliceat_elem` in slice_focus_place.v; the `elem_conv*` conjuncts in
-  slice_elem_place.v, slice_box_place.v, slice_enum_place.v).
+## Round 3 of V3 (2027-01-01, on `vexcl-wip`)
 
-## Proof errors of `make -k -j16 vok` (round 2, clean `make -j16 vos`)
+The length-dependent split/join point and the value versions of the recursion lemmas are done;
+all files check (see the build state below).
 
-19 files fail (the first error of each; files after it in the same file are unchecked, see
-`~/vb-scratch/dt/allerr.py` for all errors of a file). No file times out; every example
-checks.
-  - `place_own.v:1096` (a `hole_xcond` closer condition: `hole_rxok_solve` or the forget case
-    as in place_forget.v)
-  - `place_res.v:370` (`solve_lshape` of `prfn_sum j (lty_rfn (OfRes _) …)`, then the frame at
-    the new hole)
-  - `place_res_ops.v:272` (`pctx_sexcl_mono_vknown`: the `induction K` does not generalize;
-    state it as in `lty_vknown_plug_imp`)
-  - `slice_own_place.v:185` (frame at `lty_vxexcl lt r` vs the expected one)
-  - `place_sum_any_deep.v:511` (`lty_rfn_sumany_pinj`: the goal is now a `hole_rxok`; unfold it
-    first)
-  - `place_union_node.v:390` (hand-built union node: `ults_vexcl` at the entries)
-  - `slice_focus_place.v:135` (`lty_excl_sliceat_elem`: needs its value version)
-  - `place_union.v:881` (`hole_xok_uofty`; also ~1465, ~1592: `ults_excl` → `ults_vexcl` at
-    `pset rs j None`, add `ults_vexcl_set_none`; ~1687 `lty_excl_union`)
-  - `place_share_comp.v:1507` (hand-built union node), `:3202` (`lty_cunblk_excl`: value
-    version), `:3405`
-  - `place_proj_cases.v:453` (`lty_vxeq_plug_concats`, the side goals of
-    `slty_vexcl_concat_rfn`), ~1504, ~1621 (see "Open" above)
-  - `slice_elem_place.v:288`, `slice_box_place.v:215`, `slice_enum_place.v:188` (the
-    `elem_conv*` conjuncts: `lty_vxeq`)
-  - `slice_box_arr.v:44` (the `lty_vxeq_asslice` bullet), `:443` (frame, see "Open")
-  - `slice_union_absorb.v:179`, `slice_union_col.v:415` (`lty_xexcl_plug` at frames)
-  - `slice_unblock_own.v:1208` (frame, see "Open")
-  - `slice_share_own.v:35` (`xcunblk_excl`: value version)
-  - `slice_enum_share.v:319` (`pctx_ltail_xseen` rewrite under the new `hole_rxok`)
+Internal choices recorded (round 3):
+- Well-formedness guard. `hole_xok`, `hole_xokm` and the value half of `lty_vxeq` hold only for
+  a well-formed old hole, `lty_wfs lt := ∃ s, lty_wfg s lt` (pctx_acc.v, with `lty_wfs_plug`).
+  The consumers of the conditions have the well-formedness of the whole place (`lty_wf` in the
+  place interpretations): `hole_xok_rxok`, `hole_xokm_rxok` and `hole_xok_rxok_seen` take it.
+  This is what the splits and joins at a length that depends on the length of the slice
+  (`EndLength`) need: a well-formed uniform slice place has `lty_colok` elements, whose
+  exclusive bytes are `[]` when they have no blocked leaves (`lty_colok_sexcl`), so both sides
+  are `[]` at every refinement. The planned lemma "no blocked leaves ⇒ no exclusive bytes" does
+  not hold without `lty_colok` (`DropBlocked` is a leaf with exclusive bytes and pattern
+  `PatLeaf`), and the printed rules have no `lty_colok` premise.
+- With the guard, `lty_vxeq` is no longer symmetric: `lty_vxeq_sym` and
+  `slty_vexcl_concat_slice_inr` are deleted; `lty_vxeq_concat_slice` (split, any `px`) and
+  `lty_vxeq_slice_concat` (join) replace them (place_proj_cases.v).
+- `lty_topin` has a union case: the valid entries of the value are those of the place
+  (`union_cnode` is `False` otherwise); needed for the drop of a valid entry
+  (`vplace_conv_union_node_drop`).
+- The views keep the static bytes: the static `elem_of_pctx_sexcl`/`elem_of_pctx_excl` are
+  back in pctx_xacc.v (used by the union views in place_res_ops.v).
+
+New lemmas: `lty_vxeq_slice_elem`, `hole_xok_slice_elem` (place_proj_cases.v) and the wrappers
+`elem_conv_vxeq`/`elem_conv_hole_xok` (slice_elem_place.v), `elem_convU_*` (slice_box_place.v),
+`elem_conv_noview_*` (slice_enum_place.v), `elem_convV_*` (slice_union_col.v);
+`lty_vxeq_sliceat_focus`/`_unfocus`, `lty_xexcl_slice_of_nil` (slice_focus_place.v);
+`cunblk_vexcl_gen`, `lty_cunblk_vxexcl`, `xcunblk_vexcl`, `xcunblk_vxexcl` (place_share_comp.v;
+the static `lty_cunblk_excl`, `xcunblk_excl` are deleted); `ults_vexcl_set_none` (lpath.v);
+`ults_vexcl_uofty` (place_union_node.v); `lty_xexcl_sumany_ofty` (slice_enum_place.v).
+`vhole_convh` (slice_box_place.v) and `vhole_convh_asslice_rfn` (slice_box_arr.v) take
+`lty_vxeq` (was the static equality).
+
+`cpd_rebody_gen` audit (design §2.2): `cpd_rebody_gen` (pctx_acc.v) is generic in the new
+node; its users (pctx_acc.v, place_puniq.v, place_read.v, place_share.v,
+slice_absorb_dep_box.v, slice_enum_share.v) build the new body with the interpretation lemmas,
+whose union nodes are at `ults_vexcl` of the new refinement, and all of them check: no new
+premise was needed.
 
 ## Plan of the remaining work
 
-V3, rest:
-1. Done (round 2): `lty_vshape`, `slty_vexcl_rfn_irrel`, `lty_wfg_vshape`; `hole_xokm` kept.
-2. The proof errors listed above, in the build order; the files with union nodes built by hand
-   (place_res_ops.v, place_union_node.v, place_res_view.v, place_share_comp.v, bown_obs.v
-   (builds), place_read.v (done), lty_forget.v (done)): `Xs` of `union_cnode` is
-   `ults_vexcl lts` (a function of the entries), at the `rs` the node destructs.
-3. The value versions of the recursion lemmas of the design §5 (`lty_cunblk_excl`,
-   `lty_shrinb_excl`, `crleaf_excl_gen`, `lty_colok_excl`, `lty_excl_sliceat_elem`,
-   `lty_excl_struct_ofty`, `lty_excl_array_ofty`, the `elem_conv*` conjunct `lty_xexcl lte' =
-   lty_xexcl lte` → `lty_vxeq lte lte'`).
-4. The `cpd_rebody_gen` audit (design §2.2).
+V3: done (rounds 1–3). The emptiness lemmas of the design §5 (`lty_shrinb_excl`,
+`crleaf_excl_gen`, `lty_colok_excl`, `lty_excl_struct_ofty`, `lty_excl_array_ofty`) stay static:
+they are used through `slty_vexcl_nil` (static `[]` gives `[]` at every refinement).
 
 V4: D4 is done in the code (place_sum_any.v, place_sum_any_deep.v, elaborated_drop.v; the class
 is deleted; the internal emptiness premises of `oplace_elt_sum_sumany(_rc)`,
