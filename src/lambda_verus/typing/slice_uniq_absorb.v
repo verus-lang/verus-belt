@@ -215,7 +215,7 @@ Section slice_uniq_absorb.
       True β (α ⊑ β) c'.
   Proof.
     intros lt lt' rc Hu HK Hi Hc Hc'.
-    split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
+    split; [first [apply hole_xokm_unseen|intros ?; apply hole_xokm_unseen|apply hole_xok_unseen]; exact (proj2 (pctx_uend_xseen K κ Hu))|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ Hn ? HE ? Hdh ? Hvl Hpmv)
       "#LFT #PROPH #UNIQ _ #Iαβ #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Huok := lty_hok_uend K κ _ Hu Huk.
@@ -390,7 +390,7 @@ Section slice_uniq_absorb.
       True β (α ⊑ β) c'.
   Proof.
     intros lt lt' rc Htl HK Hi Hc Hc'.
-    split; [intros Hx; by rewrite (pctx_ltail_xseen K Htl) in Hx|].
+    split; [first [apply hole_xokm_unseen|intros ?; apply hole_xokm_unseen|apply hole_xok_unseen]; exact (pctx_ltail_xseen K Htl)|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ Hn ? HE Hdl [Hdh Hgh] Hvf Hvl Hpmv)
       "#LFT #PROPH #UNIQ _ #Iαβ #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Hu := pctx_ltail_uend K Htl.

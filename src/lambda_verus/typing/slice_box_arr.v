@@ -280,7 +280,7 @@ Section slice_box_arr.
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { rewrite /hole_xok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
+    { rewrite /hole_rxok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
     { iApply proph_obs_true=> π. done. }
     { iLeft. iPureIntro. subst lt lt' Sl Sl'. cbn [lty_pat]. rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug.
       split; [apply pat_blk_lfts_plug_mono; set_solver|].
@@ -475,7 +475,7 @@ Section slice_box_arr.
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { rewrite /hole_xok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
+    { rewrite /hole_rxok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
     { iApply proph_obs_true=> π. rewrite Hr' /lt lty_rfn_plug -/v0 -/ys -/qt.
       apply pctx_rfn_sem_pmeta_fat; [done|]. rewrite !lty_rfn_sem_sshape //.
       rewrite /ys' length_zip_with Hl Nat.min_id //. }

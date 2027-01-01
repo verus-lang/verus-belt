@@ -329,7 +329,7 @@ Section share_absorb.
       (λ _: plist (~~) [], True) (λ _ _ _, True) True α (α ⊑ ty_lft ty) c'.
   Proof.
     intros lt lt' Hu HK Hc Hcp. subst lt lt'.
-    split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
+    split; [first [apply hole_xokm_unseen|intros ?; apply hole_xokm_unseen|apply hole_xok_unseen]; exact (proj2 (pctx_uend_xseen K κ Hu))|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE ? Hdh ? Hvl Hpmv)
       "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Huok := lty_hok_uend K κ _ Hu Huk.
@@ -435,7 +435,7 @@ Section share_absorb.
       (λ _: plist (~~) [], True) (λ _ _ _, True) True α (α ⊑ ty_lft ty) c'.
   Proof.
     intros lt lt' Htl HK Hc Hcp. subst lt lt'.
-    split; [intros Hx; by rewrite (pctx_ltail_xseen K Htl) in Hx|].
+    split; [first [apply hole_xokm_unseen|intros ?; apply hole_xokm_unseen|apply hole_xok_unseen]; exact (pctx_ltail_xseen K Htl)|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE Hdl [Hdh Hgh] Hvf Hvl Hpmv)
       "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Hu := pctx_ltail_uend K Htl.

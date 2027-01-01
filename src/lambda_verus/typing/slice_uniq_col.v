@@ -231,7 +231,7 @@ Section slice_uniq_col.
     intros lt lt' Hu HK Hp Hc'.
     have Hp' : pat_blk_lfts (lty_pat lt') = [] by apply (pat_blk_plug_nil Ke (OfTy (&uniq{κ'} ty))).
     subst lt lt'.
-    split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
+    split; [first [apply hole_xokm_unseen|intros ?; apply hole_xokm_unseen|apply hole_xok_unseen]; exact (proj2 (pctx_uend_xseen K κ Hu))|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE ? Hdh ? Hvl Hpmv)
       "#LFT #PROPH #UNIQ _ _ #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Huok := lty_hok_uend K κ _ Hu Huk.
@@ -521,7 +521,7 @@ Section slice_uniq_col.
     intros lt lt' Hu HK Hp Hhok.
     have Hp' : pat_blk_lfts (lty_pat lt') = [] by apply (pat_blk_plug_nil Ke (OfTy (&uniq{κ'} ty))).
     subst lt lt'.
-    split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
+    split; [first [apply hole_xokm_unseen|intros ?; apply hole_xokm_unseen|apply hole_xok_unseen]; exact (proj2 (pctx_uend_xseen K κ Hu))|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E _ ? HE ? Hdh ? Hvl)
       "#LFT #PROPH #UNIQ #TIME _ #Gk G #⧖D £ ⧗ H".
     set ys := pctx_get K x. set q := pctx_vpath K.
@@ -714,7 +714,7 @@ Section slice_uniq_col.
     intros lt lt' Htl HK Hp Hc'.
     have Hp' : pat_blk_lfts (lty_pat lt') = [] by apply (pat_blk_plug_nil Ke (OfTy (&uniq{κ'} ty))).
     subst lt lt'.
-    split; [intros Hx; by rewrite (pctx_ltail_xseen K Htl) in Hx|].
+    split; [first [apply hole_xokm_unseen|intros ?; apply hole_xokm_unseen|apply hole_xok_unseen]; exact (pctx_ltail_xseen K Htl)|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE Hdl [Hdh Hgh] Hvf Hvl Hpmv)
       "#LFT #PROPH #UNIQ _ _ #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Hu := pctx_ltail_uend K Htl.
@@ -829,7 +829,7 @@ Section slice_uniq_col.
     intros lt lt' Htl HK Hp.
     have Hp' : pat_blk_lfts (lty_pat lt') = [] by apply (pat_blk_plug_nil Ke (OfTy (&uniq{κ'} ty))).
     subst lt lt'.
-    split; [intros Hx; by rewrite (pctx_ltail_xseen K Htl) in Hx|].
+    split; [first [apply hole_xokm_unseen|intros ?; apply hole_xokm_unseen|apply hole_xok_unseen]; exact (pctx_ltail_xseen K Htl)|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E _ ? HE ? Hdh Hvf Hvl) "_ _ _ _ _ _ G _ _ _ H".
     have Hu := pctx_ltail_uend K Htl.
     have Hvt : pctx_vfat K = true by apply pctx_ltail_vfat.
