@@ -256,29 +256,59 @@ Section view_acc.
     (∀ m, Xh m ⊆ Xh' m) → pctx_excl K Xh ⊆ pctx_excl K Xh'.
   Proof. apply pctx_sexcl_mono. Qed.
 
+  (** The exclusive bytes of a plugged place whose bytes are known only grow with those of the
+      hole, if those of the new hole grow where its bytes are known. *)
+  Lemma pctx_sexcl_mono_vknown {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) :
+    pctx_nend K → (lty_vknown lt' → ∀ m, slty_excl m lt ⊆ slty_excl m lt') →
+    lty_vknown (pctx_plug K lt') → ∀ mx, pctx_sexcl mx K (lty_xexcl lt) ⊆ pctx_sexcl mx K (lty_xexcl lt').
+  Proof.
+    intros Hn H. induction K; cbn [pctx_nend] in Hn; cbn [pctx_plug lty_vknown];
+      intros Hk mx; cbn [pctx_sexcl]; try done.
+    - by apply H.
+    - destruct Hn as [_ Hn]. apply concat_zip_mid_sub, (IHK lt lt' Hn H).
+      apply Is_true_eq_true in Hk. apply andb_true_iff in Hk as [_ Hk].
+      rewrite hcmap_app foldr_andb_true_iff Forall_app Forall_cons in Hk. destruct Hk as (_ & Hk & _).
+      apply andb_true_iff in Hk as [_ Hk]. by rewrite Hk.
+    - rewrite /union_excl. apply concat_imap_insert_sub;
+        [intros j B B' HB; by apply list_fmap_sub, list_filter_sub|].
+      apply (IHK lt lt' Hn H). apply Is_true_eq_true in Hk. rewrite hcmap_hlist_set in Hk.
+      apply foldr_andb_true_iff in Hk. have Hi : fin_to_nat i < length (hcmap (λ _ ol,
+        match ol with Some lt => lty_vknown lt | None => true end) os) by rewrite length_hcmap; apply fin_to_nat_lt.
+      rewrite (Forall_lookup_1 _ _ _ _ Hk (list_lookup_insert _ _ _ Hi)). done.
+    - destruct Hn as [_ Hn]. apply Is_true_eq_true in Hk.
+      apply andb_true_iff in Hk as [[_ Hk]%andb_true_iff _].
+      destruct mx; simpl; apply list_app_sub; try done; apply (IHK lt lt' Hn H); by rewrite Hk.
+    - destruct Hn as [_ Hn]. apply Is_true_eq_true in Hk.
+      apply andb_true_iff in Hk as [_ Hk].
+      destruct mx; simpl; apply list_app_sub; try done; apply list_fmap_sub, (IHK lt lt' Hn H); by rewrite Hk.
+    - by apply (IHK lt lt' Hn H).
+  Qed.
+
   (** The conditions on a hole [lt] at [r] closed as [lt'] at [r'] that keep the bytes of the
       unfolded unions on the path: the masks and the denotation of the refinement do not change,
       the bytes of [lt'] are known only if those of [lt] are, the exclusive bytes of the hole
-      and the lifetimes at which its bytes are shared ([lty_blft]) only grow, and the byte
-      facts of the hole ([lty_bfacts]) are kept. *)
+      only grow if the bytes of [lt'] are known (the views of the unions bound their exclusive
+      bytes only then, [view_union]), the lifetimes at which its bytes are shared ([lty_blft])
+      only grow, and the byte facts of the hole ([lty_bfacts]) are kept. *)
   Definition hole_vsame {𝔅} (lt lt': lty 𝔅) (r r': prfn 𝔅) : Prop :=
     (∀ n π, prfn_bmask r' n π = prfn_bmask r n π) ∧ (∀ π, prfn_den r' π = prfn_den r π) ∧
-    (lty_vknown lt' → lty_vknown lt) ∧ (∀ m, slty_excl m lt ⊆ slty_excl m lt') ∧ lty_blft lt ⊆ lty_blft lt' ∧
+    (lty_vknown lt' → lty_vknown lt) ∧ (lty_vknown lt' → ∀ m, slty_excl m lt ⊆ slty_excl m lt') ∧
+    lty_blft lt ⊆ lty_blft lt' ∧
     (∀ fb, lty_bfacts lt r fb ⊢ lty_bfacts lt' r' fb).
 
   Lemma hole_vsame_refl {𝔅} (lt: lty 𝔅) r : hole_vsame lt lt r r.
   Proof. done. Qed.
 
-  (** A hole of no exclusive bytes, shared at no lifetime, closed at the same masks and
-      denotation as a hole whose bytes are not known and that has no byte facts. *)
+  (** A hole shared at no lifetime, closed at the same masks and denotation as a hole whose
+      bytes are not known and that has no byte facts. *)
   Lemma hole_vsame_nil {𝔅} (lt lt': lty 𝔅) r r' :
     (∀ n π, prfn_bmask r' n π = prfn_bmask r n π) → (∀ π, prfn_den r' π = prfn_den r π) →
-    lty_vknown lt' = false → (∀ m, slty_excl m lt = []) → lty_blft lt = static →
+    lty_vknown lt' = false → lty_blft lt = static →
     lty_bfacts lt' = (λ _ _, True%I) → hole_vsame lt lt' r r'.
   Proof.
-    intros ?? Hk Hx Hb Hf. split_and!; [done|done| | | |].
+    intros ?? Hk Hb Hf. split_and!; [done|done| | | |].
     - by rewrite Hk.
-    - intros m. rewrite Hx. set_solver.
+    - by rewrite Hk.
     - rewrite Hb. set_solver.
     - intros fb. rewrite Hf. by iIntros.
   Qed.
@@ -2168,7 +2198,7 @@ Section view_acc.
         rewrite /view_union. iSplit; [done|]. iExists X, fbs, bπ. iSplit.
         { iPureIntro. split_and!; [|done|done| |by rewrite (upat_p_pset_some _ _ _ a)| |
             by rewrite (upat_p_pset_some _ _ _ a)].
-          - intros Hn k' Hk'. rewrite Hexo. apply (pctx_excl_mono _ _ _ Hvx).
+          - intros Hn k' Hk'. rewrite Hexo. apply (pctx_sexcl_mono_vknown (PUnionF UL tyl os i w K) lt lt' Hnend Hvx Hn None).
             rewrite -Hexo. apply Hnu; [|done].
             exact (lty_vknown_plug_imp (PUnionF UL tyl os i w K) lt lt' Hnend Hvk Hn).
           - destruct Hpin as (Hb1 & Hb2 & Hb3). split_and!; [done| |done].

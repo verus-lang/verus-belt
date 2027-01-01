@@ -1668,6 +1668,10 @@ Section pctx_acc.
     (∀ m, slty_excl m lt = []) → (∀ m, slty_excl m lt' = []) → hole_xok K lt lt' R.
   Proof. intros H H' Hs y y' ζm q _ _. by apply hole_rxok_of_nil. Qed.
 
+  Lemma hole_xok_of_xnil {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R :
+    lty_xexcl lt = (λ _, []) → lty_xexcl lt' = (λ _, []) → hole_xok K lt lt' R.
+  Proof. intros H H'. apply hole_xok_of_nil=> m; [exact (equal_f H m)|exact (equal_f H' m)]. Qed.
+
   (** A frame that does not see the hole. *)
   Lemma hole_xok_unseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R :
     pctx_xseen K = false → hole_xok K lt lt' R.
@@ -3508,6 +3512,11 @@ End pctx_acc.
 
 (** [hole_xok K lt lt' R] for places without enums at any variant: by [xexcl_solve] at every
     length, or at the length at which [K] sees the hole. *)
+Ltac hole_rxok_solve :=
+  try (unfold hole_xcond; cbn beta iota);
+  first [solve [apply hole_rxok_of_eq; [simpl; tauto|simpl; tauto|xexcl_solve]] |
+    solve [apply hole_rxok_of_nil; intros ?; slty_excl_nil]].
+
 Ltac hole_xok_solve :=
   first [solve [apply hole_xok_of_eq; [simpl; tauto|simpl; tauto|xexcl_solve]] |
     solve [let H := fresh in intros H ?? ?? _ _; clear H;

@@ -41,7 +41,7 @@ Section slice_box_arr.
     intros HKs HX HX' Hf Hp Hx Hr Hc HP0 HPh. split.
     - intros κ _. apply (uniq_hole_conv_asslice_rfn κ n ty Ks X X'); [done..|].
       intros xl Hq E ζm ys q tπ d g tid l _ Hy. by apply (Hc xl Hq [] false E 0).
-    - intros Hu. split_and!; [done|done|by apply lty_xexcl_asslice_eq, (lty_excl_plug_concats Ks X X')|].
+    - intros Hu. split_and!; [done|done|apply lty_vxeq_asslice; [by apply lty_sshape_rpshape, lty_sshape_concats..|by apply (lty_vxeq_plug_concats Ks X X')]|].
       iIntros (xl Hq bk E ζm y q tπ d g tid l Hvf _ Hy) "_ H".
       iApply (asslice_concats_bconv n ty Ks X X' (λ ys, P ys xl) R (pctx_hmode K 0) E HKs HX HX'
         (λ ζm' ys q tπ d g tid l HPy, Hc xl Hq bk _ E _ ζm' ys q tπ d g tid l (HPh Hu bk Hvf) HPy) y ζm q tπ d g tid l Hy with "H").

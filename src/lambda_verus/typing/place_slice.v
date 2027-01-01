@@ -384,6 +384,14 @@ Section rules.
       by rewrite (Forall_lookup_1 _ _ _ _ Hall Hks).
     - apply andb_true_iff in Hc as [_ Hc]. rewrite pat_blk_lfts_struct /= app_nil_r in Hp.
       by apply (IHa true).
+    - cbn [lty_pat] in Hp. change (pat_blk_lfts (PatSum ?p)) with (pat_blk_lfts p) in Hp.
+      rewrite pat_blk_lfts_struct in Hp. apply andb_true_iff in Hc as [Hc _].
+      have Hall : Forall (λ ks, ks = []) (hcmap (λ _ lt, slty_excl None lt) ltss).
+      { clear ELs. induction IHs as [|𝔅 𝔅l lt lts Hlt _ IHl]; [constructor|].
+        simpl in Hc, Hp. apply andb_true_iff in Hc as [Hc1 Hc2]. apply app_eq_nil in Hp as [Hp1 Hp2].
+        constructor; [by apply (Hlt false)|by apply IHl]. }
+      apply concat_nil_all, Forall_forall=> ? /elem_of_lookup_imap [j [ks [-> Hks]]].
+      by rewrite (Forall_lookup_1 _ _ _ _ Hall Hks).
   Qed.
 
   Lemma lty_colok_excl b {𝔄} (lt: lty 𝔄) :

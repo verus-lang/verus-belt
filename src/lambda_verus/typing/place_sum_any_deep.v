@@ -173,7 +173,7 @@ Section sum_any_deep.
         by iApply pctx_ulft_uend.
       + iApply (guards_transitive with "Gk").
         iApply llftl_incl_trans; [by iApply pctx_ulft_uend_fold_l|]. rewrite lty_fold_sumany_ofty. iApply guards_refl.
-    - apply vplace_conv_sized; [by intros _|].
+    - apply vplace_conv_sized; [apply hole_xok_sumany_ofty|].
       iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???).
       rewrite (pctx_kind_owned K) //. cbn [hole_bown].
       destruct (pinj_cases (pctx_get K x)) as (j & a & Hy). rewrite Hy lty_rfn_sumany_pinj.

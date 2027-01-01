@@ -3257,6 +3257,147 @@ Section pctx.
       cbn [slty_vexcl]; auto.
   Qed.
 
+  (** The exclusive bytes of a slice place read its refinement through the element refinements. *)
+  Local Lemma slty_vexcl_prfn_list_gen {𝔄} (lt: lty 𝔄) :
+    match 𝔄 return lty 𝔄 → Prop with
+    | sliceₛ _ => λ lt, ∀ m r, slty_vexcl m lt (inr (prfn_list r)) = slty_vexcl m lt r
+    | _ => λ _, True
+    end lt.
+  Proof.
+    induction 𝔄, lt using lty_ind'; try done; try (destruct 𝔄; done);
+      try (destruct 𝔄; try done; intros m r; cbn [slty_vexcl]; by auto).
+  Qed.
+
+  Lemma slty_vexcl_prfn_list {𝔄} m (lt: lty (sliceₛ 𝔄)) r :
+    slty_vexcl m lt (inr (prfn_list r)) = slty_vexcl m lt r.
+  Proof. exact (slty_vexcl_prfn_list_gen lt m r). Qed.
+
+  (** The exclusive bytes of a split slice at its refinement: those of its parts at theirs. *)
+  Lemma slty_vexcl_concat_rfn {𝔄} m (l r: lty (sliceₛ 𝔄)) px xs ζm q :
+    lty_rpshape l → lty_rpshape r →
+    slty_vexcl m (ConcatLty l r px) (lty_rfn (ConcatLty l r px) xs ζm q) =
+      match m with
+      | Some n => slty_vexcl (Some (px_len px n `min` n)) l
+            (lty_rfn l (take (px_len px (length xs)) xs) ζm (fcode 0 ++ q)) ++
+          ((λ j, px_len px n * syn_bsize 𝔄 + j)%nat <$> slty_vexcl (Some (n - px_len px n)) r
+            (lty_rfn r (drop (px_len px (length xs)) xs) ζm (fcode 1 ++ q)))
+      | None => slty_vexcl None l (lty_rfn l (take (px_len px (length xs)) xs) ζm (fcode 0 ++ q)) ++
+          ((λ j, px_len px 0 * syn_bsize 𝔄 + j)%nat <$>
+            slty_vexcl None r (lty_rfn r (drop (px_len px (length xs)) xs) ζm (fcode 1 ++ q)))
+      end.
+  Proof.
+    intros Hl Hr. cbn [slty_vexcl lty_rfn prfn_list].
+    set k := px_len px (length xs).
+    set A := prfn_list (lty_rfn l (take k xs) ζm (fcode 0 ++ q)).
+    set B := prfn_list (lty_rfn r (drop k xs) ζm (fcode 1 ++ q)).
+    have HA : length A = length (take k xs) by apply length_lty_rfn_rpshape.
+    have HB : length B = length (drop k xs) by apply length_lty_rfn_rpshape.
+    have Hlen : length (A ++ B) = length xs.
+    { by rewrite length_app HA HB -length_app take_drop. }
+    rewrite Hlen. fold k.
+    have [Ht Hd] : take k (A ++ B) = A ∧ drop k (A ++ B) = B.
+    { destruct (decide (k ≤ length xs)) as [Hk|Hk].
+      - rewrite take_app_length' ?drop_app_length'; [done| |]; rewrite HA length_take; lia.
+      - have HB0 : B = [] by apply nil_length_inv; rewrite HB length_drop; lia.
+        rewrite HB0 app_nil_r take_ge ?drop_ge //; rewrite HA length_take; lia. }
+    rewrite Ht Hd /A /B !lty_rfn_rpshape_join //.
+  Qed.
+
+  (** The places whose exclusive bytes at the refinement of a value depend neither on the
+      blocking map nor on the path ([slty_vexcl_rfn_irrel]): the parts of the split slices and
+      the slice places of arrays have the shapes of the interpretation ([lty_rpshape]), so that
+      their element lists have the lengths of the values. The pointees of pointers are not
+      visited (their bytes are not exclusive bytes of the place). *)
+  Fixpoint lty_vshape {𝔄} (lt: lty 𝔄) : Prop :=
+    match lt with
+    | ShrBlocked lt' _ | OpenedLty lt' _ _ _ | AsArrayLty _ _ _ lt' | SumLty _ _ _ lt'
+    | SliceLty lt' | ArrayLty _ lt' => lty_vshape lt'
+    | AsSliceLty _ _ lt' => lty_rpshape lt' ∧ lty_vshape lt'
+    | GStructLty _ _ lts => foldr and True (hcmap (λ _ lt, lty_vshape lt) lts)
+    | SumAnyLty _ lts => foldr and True (hcmap (λ _ lt, lty_vshape lt) lts)
+    | ConcatLty l r _ => lty_rpshape l ∧ lty_rpshape r ∧ lty_vshape l ∧ lty_vshape r
+    | SliceAtLty l _ r => lty_vshape l ∧ lty_vshape r
+    | UnionLty _ _ lts => foldr and True
+        (hcmap (λ _ ol, match ol with Some lt => lty_vshape lt | None => True end) lts)
+    | _ => True
+    end.
+
+  Local Lemma hvexcl_fields_rfn_irrel {𝔅l} (lts: hlist lty 𝔅l) ζm ζm' q q' j (x: plist (~~) 𝔅l) :
+    HForall (λ _ lt, ∀ m y q q', slty_vexcl m lt (lty_rfn lt y ζm q) = slty_vexcl m lt (lty_rfn lt y ζm' q')) lts →
+    hvexcl lts (fields_rfn ζm q lts j x) = hvexcl lts (fields_rfn ζm' q' lts j x).
+  Proof.
+    intros H. revert j x. induction H as [|X Xl lt lts Hlt _ IH]; intros j x; [done|].
+    rewrite !fields_rfn_cons !hvexcl_cons. f_equal; [apply Hlt|apply IH].
+  Qed.
+
+  Local Lemma ults_vexcl_urfn_irrel {𝔅l} (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) ζm ζm' q q' j
+      (xs: plist (λ 𝔅, option (~~𝔅)) 𝔅l) :
+    HForall (λ _ ol, ∀ lt, ol = Some lt → ∀ m y q q',
+      slty_vexcl m lt (lty_rfn lt y ζm q) = slty_vexcl m lt (lty_rfn lt y ζm' q')) lts →
+    ults_vexcl lts (urfn_entries (hmap (λ _ ol, match ol with Some lt => Some (lty_rfn lt) | None => None end) lts) ζm q j xs) =
+      ults_vexcl lts (urfn_entries (hmap (λ _ ol, match ol with Some lt => Some (lty_rfn lt) | None => None end) lts) ζm' q' j xs).
+  Proof.
+    intros H. revert j xs. induction H as [|X Xl ol lts Hlt _ IH]; intros j xs; [done|].
+    destruct xs as [x xs]. rewrite /ults_vexcl /=. f_equal; [|apply IH].
+    destruct ol as [lt|]; [|done]. destruct x as [x|]; [|done]. by apply (Hlt lt).
+  Qed.
+
+  Lemma slty_vexcl_rfn_irrel {𝔄} (lt: lty 𝔄) m y ζm ζm' q q' :
+    lty_vshape lt → slty_vexcl m lt (lty_rfn lt y ζm q) = slty_vexcl m lt (lty_rfn lt y ζm' q').
+  Proof.
+    revert m y q q'.
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt0 IH0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
+      using lty_ind'; intros mx y q q' Hv; cbn [lty_vshape] in Hv; try done.
+    - rewrite !lty_rfn_struct !slty_vexcl_struct. f_equal. f_equal.
+      apply hvexcl_fields_rfn_irrel. apply foldr_and_hcmap in Hv. apply HForall_hlookup_iff=> k.
+      intros ????. apply (HForall_hlookup _ _ k IH), (HForall_hlookup _ _ k Hv).
+    - by apply IHc.
+    - cbn [lty_rfn]. destruct (psum_proj i y) as [y'|]; [|done]. cbn [slty_vexcl].
+      rewrite /prfn_sum !psum_proj_pinj. f_equal. by apply IH.
+    - cbn [lty_rfn slty_vexcl]. destruct mx; [|done]. f_equal. apply list_fmap_ext=> ? j _.
+      f_equal. cbn [prfn_list]. rewrite !list_lookup_imap. destruct (_ !! j); cbn [fmap option_fmap option_map]; [by apply IH0|done].
+    - cbn [lty_rfn slty_vexcl]. f_equal. apply list_fmap_ext=> ? j _. f_equal. cbn [prfn_list].
+      rewrite !lookup_app !list_lookup_imap !length_imap.
+      destruct (_ !! j); cbn [fmap option_fmap option_map]; [by apply IH|done].
+    - destruct Hv as (Hr1 & Hr2 & Hv1 & Hv2). rewrite !slty_vexcl_concat_rfn //.
+      destruct mx; by rewrite (IH1 _ _ _ (fcode 0 ++ q')) // (IH2 _ _ _ (fcode 1 ++ q')).
+    - destruct Hv as [Hr Hv]. cbn [lty_rfn slty_vexcl].
+      rewrite !parray_to_list_set; [|by rewrite length_lty_rfn_rpshape // length_array_to_list..].
+      rewrite !slty_vexcl_prfn_list. by apply IH.
+    - cbn [lty_rfn]. case_decide; [|done]. rewrite !slty_vexcl_union /ults_rvexcl. f_equal.
+      apply ults_vexcl_urfn_irrel. apply foldr_and_hcmap in Hv. apply HForall_hlookup_iff=> k.
+      intros lt Hk ????. have Hvk := HForall_hlookup _ _ k Hv. cbn in Hvk. rewrite Hk in Hvk.
+      by apply (HForall_hlookup _ _ k IHu lt Hk).
+    - by apply IHo.
+    - cbn [slty_vexcl lty_rfn prfn_list]. rewrite /arr_rfn. case_decide; [|done].
+      have Hna := lty_rshape_array _ lta.
+      have Hs1 := lty_rfn_lshape lta (parray_set ka wa y) ζm (fcode 0 ++ q).
+      have Hs2 := lty_rfn_lshape lta (parray_set ka wa y) ζm' (fcode 0 ++ q').
+      rewrite /prfn_lshape in Hs1 Hs2.
+      destruct (lty_rshape lta) eqn:Hb; try done.
+      4: by apply slty_vexcl_rsblk.
+      all: rewrite !arr_join_split //; by apply IHa.
+    - cbn [lty_rfn]. destruct (to_xsum y) as [j y']. cbn [slty_vexcl].
+      rewrite /prfn_sum !to_xsum_pinj !hmap_hlookup. f_equal.
+      apply foldr_and_hcmap in Hv. apply (HForall_hlookup _ _ j IHs), (HForall_hlookup _ _ j Hv).
+    - destruct Hv as [Hv1 Hv2]. cbn [lty_rfn slty_vexcl prfn_list]. rewrite !list_lookup_imap.
+      have Hrest : ∀ n, concat ((λ j, if decide (j = px_len pxS 0) then [] else
+          (λ k, j * syn_bsize 𝔄 + k)%nat <$> match imap (λ j0 x, if decide (j0 = px_len pxS 0)
+            then lty_rfn ltX x ζm (fcode j0 ++ q) else lty_rfn ltS x ζm (fcode j0 ++ q)) y !! j with
+            | Some e => slty_vexcl None ltS e | None => lty_excl ltS end) <$> seq 0 n) =
+        concat ((λ j, if decide (j = px_len pxS 0) then [] else
+          (λ k, j * syn_bsize 𝔄 + k)%nat <$> match imap (λ j0 x, if decide (j0 = px_len pxS 0)
+            then lty_rfn ltX x ζm' (fcode j0 ++ q') else lty_rfn ltS x ζm' (fcode j0 ++ q')) y !! j with
+            | Some e => slty_vexcl None ltS e | None => lty_excl ltS end) <$> seq 0 n).
+      { intros n. f_equal. apply list_fmap_ext=> ? j _. case_decide as Hj; [done|].
+        rewrite !list_lookup_imap. destruct (_ !! j); cbn [fmap option_fmap option_map]; [|done].
+        rewrite !decide_False //. f_equal. by apply IHS. }
+      destruct (_ !! px_len pxS 0) as [x|]; cbn [fmap option_fmap option_map].
+      + rewrite !decide_True // (IHX _ _ _ (fcode (px_len pxS 0) ++ q')) //. destruct mx; [|done].
+        by rewrite Hrest.
+      + destruct mx; [|done]. by rewrite Hrest.
+  Qed.
+
   (** The exclusive bytes of a plugged place at the length [m] of its root, at the value [x]
       of the root ([pctx_sexcl] with the siblings at their refinements), from those [Xh] of the
       hole (at its refinement) as a function of the length of the hole. *)

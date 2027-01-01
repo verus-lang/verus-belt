@@ -248,7 +248,7 @@ Section opened.
     pctx_uend K = None →
     vplace_conv_r K lt (OpenedLty lt (lty_fold lt) κo κl) (=) (lft_open κo κl ∗ lft_open κo κl) True.
   Proof.
-    intros Hu. split; [by intros _|].
+    intros Hu. split; [by intros ? ?? ?? -> _|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ??????) "_ _ _ _ _ _ G Tok _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown].
     iModIntro. iExists (pctx_get K x), [], 1%Qp, tπh. iSplit; [done|].
@@ -323,7 +323,7 @@ Section opened.
     pctx_uend K = None →
     vplace_conv_r K (OpenedLty lt ty κo κl) lt (=) True (open_toks κl ∗ open_toks κl).
   Proof.
-    intros Hu. split; [by intros _|].
+    intros Hu. split; [by intros ? ?? ?? -> _|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ??????) "_ _ _ _ _ _ G _ _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown].
     iModIntro. iExists (pctx_get K x), [], 1%Qp, tπh. iSplit; [done|].

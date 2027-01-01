@@ -125,7 +125,7 @@ Internal choices recorded:
   `slty_vexcl_static` holds at every refinement; `pctx_svexcl` is `[]` at a sum/union step of
   another variant (the frame is `False`), and the plug lemma is stated under `pctx_in K x`.
 
-## Stage V3: in progress (clean `make -j16 vos` at 30193a22; the proofs of many files after pctx_xacc.v fail, list below)
+## Stage V3: in progress (clean `make -j16 vos`; 19 files fail `vok`, list below)
 
 Statements repaired (all files elaborate):
 - place_puniq.v: `vplace_conv_pre`/`vplace_conv_bmix` at `hole_xok K lt lt' (λ y y', P y ∧ f y y')`;
@@ -179,7 +179,7 @@ Internal choices recorded (V3):
   (`vplace_conv_r`), `(λ y y', y' = y)` (value-keeping), `(λ y y', y = pctx_get K x.1.2 ∧ y' =
   y)` (`oplace_elt_change_bhole`).
 
-Open problem found in V3 (decide in the next round):
+Open problem found in V3 (solved in round 2, see below):
 - The value equality of `lty_vxeq` for abstract element places needs that `slty_vexcl m lt
   (lty_rfn lt y ζm q)` does not depend on the path `q` (and on `ζm`): e.g. `lty_vxeq (SliceLty
   lte) (ConcatLty (SliceLty lte) (SliceLty lte) px)` (the uniform split,
@@ -196,72 +196,95 @@ Open problem found in V3 (decide in the next round):
   `hole_xokm` can go (the new map does not matter) and `lty_vxeq` of the splits follows from the
   element equality.
 
-## Proof errors of the first `make -k -j16 vok` (at 30193a22)
+## Round 2 of V3 (2027-01-01, on `vexcl-wip`)
 
-The first error of each file (the files after them in the same file are not checked; the
-files that depend on a failing `.vok` are still checked, against `.vos`). `place_res_view.v`
-was killed by `coqc-timeout` after 2700 s (a tactic loops; it builds union nodes by hand at
-lines ~2809, ~2995, ~3022 with `ults_excl`: repair to `ults_vexcl lts rs` first, then look for
-the loop).
-  - `place_own.v:499: The LHS of Hx | (lty_xexcl lt') | does not match any subterm of the goal`
-  - `place_forget.v:136: No applicable tactic.`
-  - `place_deep.v:268: No applicable tactic.`
-  - `place_res.v:370: No applicable tactic.`
-  - `slice_own_place.v:185: Tactic failure: iFrame: cannot frame | (pctx_obgown false true false K2 (lty_size lt) (prfn_pmeta r) | (m + 1) x ζm (false :: q) r tπh (lty_vxexcl lt r) [] tπ' | (Init.Nat.pred `
-  - `place_sum_any_deep.v:176: No applicable tactic.`
-  - `place_res_rslv.v:895: No applicable tactic.`
-  - `place_slice.v:387: (in proof lty_colok_sexcl): Attempt to save an incomplete proof | (there are remaining open goals).`
-  - `place_union_node.v:390: | In environment | o, v, iv : bool | d, g : nat | vm := | (λ (X : syn_type) (o : (λ H : syn_type, option (type H)) X),`
-  - `place_shrblk_conv.v:158: | In environment | 𝔅, 𝔄 : syn_type | Hr : | ∀ (x : ~~ 𝔅) (ζm : blk_map) (q : lpath), prfn_lconv (lty_rfn lt x ζm q) x | Hc :`
-  - `place_opened.v:251: No applicable tactic.`
-  - `place_res_case.v:385: No applicable tactic.`
-  - `slice_focus_place.v:135: | In environment | 𝔄, 𝔅 : syn_type | lt := pctx_plug Ks (SliceLty lte) : lty (sliceₛ 𝔄) | lt' := pctx_plug Ks (SliceAtLty lte (VariableLength pi) lte) : lty (sliceₛ 𝔄) | Unabl`
-  - `place_union.v:881: No applicable tactic.`
-  - `place_proj_cases.v:452: No applicable tactic.`
-  - `place_share_comp.v:1507: | In environment | d, g : nat | Hs : | ∀ i : fin (length 𝔄l), | match lts +!! i with`
-  - `slice_elem_place.v:312: No applicable tactic.`
-  - `slice_uniq_share.v:120: The LHS of (proj2 (pctx_uend_xseen K κ Hu)) | (pctx_xseen K) | does not match any subterm of the goal` — repaired after this run (`hole_xokm_unseen`/`hole_xok_unseen` with `pctx_uend_xseen`/`pctx_ltail_xseen`, `rewrite /hole_rxok`); the file checks completely (fast check against `.vos`).
-  - `slice_box_place.v:243: No applicable tactic.`
-  - `slice_box_arr.v:44: The variable lty_excl_plug_concats was not found in the current | environment.`
-  - `slice_uniq_col.v:234: The LHS of (proj2 (pctx_uend_xseen K κ Hu)) | (pctx_xseen K) | does not match any subterm of the goal` — repaired after this run (`hole_xokm_unseen`/`hole_xok_unseen` with `pctx_uend_xseen`/`pctx_ltail_xseen`, `rewrite /hole_rxok`); the file checks completely (fast check against `.vos`).
-  - `slice_share_place.v:332: The LHS of (proj2 (pctx_uend_xseen K κ Hu)) | (pctx_xseen K) | does not match any subterm of the goal` — repaired after this run (`hole_xokm_unseen`/`hole_xok_unseen` with `pctx_uend_xseen`/`pctx_ltail_xseen`, `rewrite /hole_rxok`); the file checks completely (fast check against `.vos`).
-  - `slice_unblock_place.v:507: The LHS of (proj2 (pctx_uend_xseen K κu Hu)) | (pctx_xseen K) | does not match any subterm of the goal` — repaired after this run (`hole_xokm_unseen`/`hole_xok_unseen` with `pctx_uend_xseen`/`pctx_ltail_xseen`, `rewrite /hole_rxok`); the file checks completely (fast check against `.vos`).
-  - `slice_union_absorb.v:179: The RHS of Hfl | (syn_bsize 𝔇) | does not match any subterm of the goal`
-  - `slice_union_unblock.v:166: The LHS of Hx | (lty_xexcl (UniqBlocked ty κ)) | does not match any subterm of the goal`
-  - `slice_share_own.v:35: The RHS of (xcunblk_excl α lt lt' Hx) | (lty_xexcl lt) | does not match any subterm of the goal`
-  - `slice_union_unblock_own.v:122: The LHS of Hx | (lty_xexcl (UniqBlocked ty κ)) | does not match any subterm of the goal`
-  - `slice_uniq_absorb.v:218: The LHS of (proj2 (pctx_uend_xseen K κ Hu)) | (pctx_xseen K) | does not match any subterm of the goal` — repaired after this run (`hole_xokm_unseen`/`hole_xok_unseen` with `pctx_uend_xseen`/`pctx_ltail_xseen`, `rewrite /hole_rxok`); the file checks completely (fast check against `.vos`).
-  - `slice_enum_place.v:188: No applicable tactic.`
-  - `slice_absorb_dep_box.v:237: Hx is used in hypothesis _the_hidden_goal_.` — repaired after this run (`hole_xokm_unseen`/`hole_xok_unseen` with `pctx_uend_xseen`/`pctx_ltail_xseen`, `rewrite /hole_rxok`); the file checks completely (fast check against `.vos`).
-  - `slice_unblock_own.v:1208: | The LHS of (pctx_obgownb_xh Kt _ _ _ _ _ _ _ _ _ (lty_xexcl Sl') | (lty_xexcl Sl)) | (pctx_obgownb _ _ _ _ Kt _ _ _ _ _ _ _ _ (lty_xexcl Sl') _ _ _ _ _ _) | does not match `
-  - `slice_uniq_unblock.v:527: The LHS of (proj2 (pctx_uend_xseen K κu Hu)) | (pctx_xseen K) | does not match any subterm of the goal` — repaired after this run (`hole_xokm_unseen`/`hole_xok_unseen` with `pctx_uend_xseen`/`pctx_ltail_xseen`, `rewrite /hole_rxok`); the file checks completely (fast check against `.vos`).
-  - `slice_enum_share.v:233: The LHS of (proj2 (pctx_uend_xseen K κu Hu)) | (pctx_xseen K) | does not match any subterm of the goal` — repaired after this run (`hole_xokm_unseen`/`hole_xok_unseen` with `pctx_uend_xseen`/`pctx_ltail_xseen`, `rewrite /hole_rxok`); the file checks completely (fast check against `.vos`).
-  - `slice_enum_unblock.v:722: The LHS of (proj2 (pctx_uend_xseen K κu Hu)) | (pctx_xseen K) | does not match any subterm of the goal` — repaired after this run (`hole_xokm_unseen`/`hole_xok_unseen` with `pctx_uend_xseen`/`pctx_ltail_xseen`, `rewrite /hole_rxok`); the file checks completely (fast check against `.vos`).
-  - `slice_union_col.v:415: The LHS of lty_xexcl_plug | (lty_xexcl (pctx_plug _ _)) | does not match any subterm of the goal`
-  - `place_res_ops.v:2320: The variable elem_of_pctx_excl was not found in the current | environment.`
-  - `slice_unblock_box.v:567: The LHS of (proj2 (pctx_uend_xseen K κu Hu)) | (pctx_xseen K) | does not match any subterm of the goal` — repaired after this run (`hole_xokm_unseen`/`hole_xok_unseen` with `pctx_uend_xseen`/`pctx_ltail_xseen`, `rewrite /hole_rxok`); the file checks completely (fast check against `.vos`).
-  - `place_fat.v:1993: | The LHS of (vroot_bframe_xh K _ _ _ _ _ _ (lty_xexcl lt) (lty_xexcl lt')) | (vroot_bframe K _ _ _ _ _ _ (lty_xexcl lt) _ _ _ _ _ _) | does not match any subterm of the goal`
+The open problem is solved:
+- lpath.v: `lty_vshape` (every `ConcatLty` part and every `AsSliceLty` content is
+  `lty_rpshape`, recursively outside pointees); `slty_vexcl_rfn_irrel : lty_vshape lt →
+  slty_vexcl m lt (lty_rfn lt y ζm q) = slty_vexcl m lt (lty_rfn lt y ζm' q')` (helpers
+  `hvexcl_fields_rfn_irrel`, `ults_vexcl_urfn_irrel`; the `AsArrayLty` case by
+  `slty_vexcl_rsblk`/`arr_join_split`, no shape premise needed there). `slty_vexcl_prfn_list`
+  (from place_proj_cases.v) and `slty_vexcl_concat_rfn` (from pctx_xacc.v) moved here.
+- lty_wf.v: `lty_wfg_vshape : wp_view s = false → lty_wfg s lt → lty_vshape lt`, `lty_wf_vshape`.
+- Internal choice: `hole_xokm` is kept. It is not redundant: replacing it by `hole_xok` needs
+  `lty_vshape` of the new hole at every producer, and every producer proves `hole_xokm` by
+  `pctx_xseen K = false` anyway.
+- place_proj_cases.v: `lty_vxeq_sym`, `slty_vexcl_concat_slice_inr`, `lty_vxeq_concat_slice`
+  (uniform split at a length that does not depend on the length of the slice, elements
+  without blocked leaves; by `lty_rfn_concat_slice_elem`), used by the split/join rules.
 
-Common causes and repairs:
-- `rewrite … Hx` with `Hx : lty_xexcl lt' = lty_xexcl lt` at a frame: the frames are at
-  `lty_vxexcl lt r` now; use `pctx_obgownb_xok`/`vroot_bframe_xh` with `hole_rxok` (from
-  `hole_xok_rxok(_seen)`, `hole_xokm_rxok`, `lty_vxeq`), and change the internal premise of
-  the lemma to the relation form (`oplace_change_bhole_res` in place_own.v:459: `hole_xok K lt
-  lt' f` with the topin of the hole from `ltype_obownb_topin`).
-- "No applicable tactic" at `apply hole_xok_of_eq`/`by intros _`/`xexcl_solve` for a
-  `hole_xok` goal: `hole_xok_solve`, `hole_xok_of_nil`, `hole_xok_unseen`, or the value lemmas
-  (`hole_xok_of_vxeq` with `vxeq_solve`).
-- `lty_excl_plug_concats` is replaced by `lty_vxeq_plug_concats` (place_proj_cases.v).
-- `elem_of_pctx_excl` (place_res_ops.v) is `elem_of_pctx_vexcl` (the `PUnionF` step at
-  `uentries_rfn` of the entries, with `pctx_in`).
-- The closers at refinements (`pctx_vbccloser`, `pctx_vbcloser_gen`) take `hole_rxok`.
+Other repairs of this round (all internal; no printed statement changed):
+- place_res_view.v: the loop was `set_solver` after `hcmap_lookup_inv` on the new `ults_vexcl`
+  slots (line ~2995); now `ults_vexcl_lookup_inv`. The file checks completely (per-sentence
+  timing: slowest `Qed` 32 s).
+- place_own.v: `oplace_change_bhole_res`, `tctx_oplace_change_bhole_rel`,
+  `tctx_oplace_change_bhole` take `hole_xok K lt lt' f` (was `lty_xexcl lt' = lty_xexcl lt`),
+  the frame converted by `pctx_obgownb_xok` with `ltype_obownb_topin`; consumers
+  (place_res.v, place_sum.v, slice_own_place.v, maybe_moved.v, place_own.v) by
+  `hole_xok_solve`/`hole_xok_of_nil`/`hole_xok_of_xnil`.
+- place_res_rslv.v: the field `lty_res_excl` of the record `lty_res` is `lty_vxeq lt lt'`
+  (`lty_res` is printed as `decl` only, so no printed change); `fields_res_vexcl`;
+  `type_resolve_place_instr` uses its value half.
+- place_res_ops.v: `hole_vsame`'s exclusive-bytes conjunct is `lty_vknown lt' → ∀ m,
+  slty_excl m lt ⊆ slty_excl m lt'` (the views bound their exclusive bytes only when the bytes
+  are known, `view_union`'s `nu`); new `pctx_sexcl_mono_vknown`; `hole_vsame_nil` without its
+  emptiness premise (needed for `wp_view_case_sumany`: with D3 (b) the static bytes of
+  `SumAnyLty` are those of every component).
+- place_slice.v: `lty_colok_sexcl` has the `SumAnyLty` case.
+- pctx_acc.v: tactic `hole_rxok_solve` (closer conditions `hole_xcond false`), lemma
+  `hole_xok_of_xnil`; pctx_xacc.v: `lty_vxeq_of_xnil`; place_sum_any.v:
+  `hole_xok_sumany_ofty`; place_union.v imports `bmask_plug`.
+
+Open (next round):
+- The split/join rules with a length that depends on the length of the slice
+  (`ghost_vplace_slice_split_end_elem`, `ghost_vplace_slice_join_len_elem`, place_proj_cases.v
+  ~1504, ~1621): `lty_vxeq`'s value half is at every `m`, and at `EndLength` it only holds at
+  `m = Some (length y)`. Plan: the lemma `pat_blk_lfts (lty_pat lt) = [] → ∀ m, slty_excl m lt
+  = []` (as `lty_colok_sexcl` without the `lty_colok` premise, if it holds; the rules have
+  `pat_blk_lfts (lty_pat lte) = []`), then both sides are `[]` (`lty_vxeq_of_xnil`).
+- The frames rewritten with `pctx_obgownb_xh … (lty_xexcl Sl') (lty_xexcl Sl)` (slice_box_arr.v
+  ~443, slice_unblock_own.v ~1208): at `lty_vxexcl`, the old refinement is not named there;
+  convert the hypothesis `F` (e.g. `iDestruct (pctx_obgownb_xh … with "F")` or name the old
+  refinement).
+- The value versions of the recursion lemmas (`lty_cunblk_excl`/`xcunblk_excl` in
+  place_share_comp.v, used by slice_share_own.v:35, place_share_comp.v:3202;
+  `lty_excl_sliceat_elem` in slice_focus_place.v; the `elem_conv*` conjuncts in
+  slice_elem_place.v, slice_box_place.v, slice_enum_place.v).
+
+## Proof errors of `make -k -j16 vok` (round 2, clean `make -j16 vos`)
+
+19 files fail (the first error of each; files after it in the same file are unchecked, see
+`~/vb-scratch/dt/allerr.py` for all errors of a file). No file times out; every example
+checks.
+  - `place_own.v:1096` (a `hole_xcond` closer condition: `hole_rxok_solve` or the forget case
+    as in place_forget.v)
+  - `place_res.v:370` (`solve_lshape` of `prfn_sum j (lty_rfn (OfRes _) …)`, then the frame at
+    the new hole)
+  - `place_res_ops.v:272` (`pctx_sexcl_mono_vknown`: the `induction K` does not generalize;
+    state it as in `lty_vknown_plug_imp`)
+  - `slice_own_place.v:185` (frame at `lty_vxexcl lt r` vs the expected one)
+  - `place_sum_any_deep.v:511` (`lty_rfn_sumany_pinj`: the goal is now a `hole_rxok`; unfold it
+    first)
+  - `place_union_node.v:390` (hand-built union node: `ults_vexcl` at the entries)
+  - `slice_focus_place.v:135` (`lty_excl_sliceat_elem`: needs its value version)
+  - `place_union.v:881` (`hole_xok_uofty`; also ~1465, ~1592: `ults_excl` → `ults_vexcl` at
+    `pset rs j None`, add `ults_vexcl_set_none`; ~1687 `lty_excl_union`)
+  - `place_share_comp.v:1507` (hand-built union node), `:3202` (`lty_cunblk_excl`: value
+    version), `:3405`
+  - `place_proj_cases.v:453` (`lty_vxeq_plug_concats`, the side goals of
+    `slty_vexcl_concat_rfn`), ~1504, ~1621 (see "Open" above)
+  - `slice_elem_place.v:288`, `slice_box_place.v:215`, `slice_enum_place.v:188` (the
+    `elem_conv*` conjuncts: `lty_vxeq`)
+  - `slice_box_arr.v:44` (the `lty_vxeq_asslice` bullet), `:443` (frame, see "Open")
+  - `slice_union_absorb.v:179`, `slice_union_col.v:415` (`lty_xexcl_plug` at frames)
+  - `slice_unblock_own.v:1208` (frame, see "Open")
+  - `slice_share_own.v:35` (`xcunblk_excl`: value version)
+  - `slice_enum_share.v:319` (`pctx_ltail_xseen` rewrite under the new `hole_rxok`)
 
 ## Plan of the remaining work
 
 V3, rest:
-1. The open problem above (`lty_vshape`, `slty_vexcl_rfn_irrel`): needed for the value half
-   of `lty_vxeq` at abstract element places (the split/join rules, `elem_conv*`), and it would
-   let `hole_xokm` go.
+1. Done (round 2): `lty_vshape`, `slty_vexcl_rfn_irrel`, `lty_wfg_vshape`; `hole_xokm` kept.
 2. The proof errors listed above, in the build order; the files with union nodes built by hand
    (place_res_ops.v, place_union_node.v, place_res_view.v, place_share_comp.v, bown_obs.v
    (builds), place_read.v (done), lty_forget.v (done)): `Xs` of `union_cnode` is

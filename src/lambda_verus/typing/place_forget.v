@@ -134,7 +134,7 @@ Section forget.
     { apply hole_keep_ok, hole_keep_bytes;
         [intros π; by rewrite /= (Hb π)|intros n π; by rewrite Hm prfn_bmask_inl|apply hole_rpin_leaf]. }
     { rewrite /hole_xcond /xb. destruct (pctx_xseen K), (pctx_uexcl K); simpl;
-        first [by intros _; left; split|by intros _; rewrite (slty_excl_forget lt Hfg)|done]. }
+        first [by intros _; left; split|by intros _; rewrite (slty_excl_forget lt Hfg)|by intros _; rewrite (slty_vexcl_forget lt _ _ Hfg)|done]. }
     { iApply prfn_sem_sized. apply sized. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }

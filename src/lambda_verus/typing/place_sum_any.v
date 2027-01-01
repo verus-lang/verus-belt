@@ -142,6 +142,14 @@ Section sum_any.
     by rewrite /prfn_sum /= psum_proj_pinj.
   Qed.
 
+  Lemma hole_xok_sumany_ofty {EL 𝔄l 𝔄} (K: pctx (enumₛ EL 𝔄l) 𝔄) ty (tyl: typel 𝔄l) R :
+    hole_xok K (SumAnyLty EL (hmap (λ _ ty, OfTy ty) tyl)) (OfTy ty) R.
+  Proof.
+    intros _ y y' ζm q _ _. destruct (pinj_cases y) as (j & a & ->).
+    rewrite lty_rfn_sumany_pinj (slty_vexcl_sumany_sum _ tyl) hmap_hlookup.
+    by rewrite /prfn_sum /= psum_proj_pinj.
+  Qed.
+
   (** * Changing the hole of an owned place element *)
 
   (** The conversion of the hole of an owned place element at its byte tree, at the backend

@@ -69,7 +69,7 @@ Section maybe_moved.
     iMod (oplace_change_bhole_res tid p n K (if b then OfTy ty else Moved ty) (MaybeMoved φ ty)
       (=) (dflag_tok φ (1/2) b) True x
       with "Tok2 T") as (y' [<- Hin]) "[_ T]";
-      [by destruct b|done|by destruct b|done|by destruct b|by destruct b|by intros ?? ->|
+      [by destruct b|done|by destruct b|done|by destruct b|destruct b; apply hole_xok_of_nil; by intros ?|by intros ?? ->|
        apply hole_bconv_maybe_moved_intro|].
     rewrite pctx_set_get //. destruct x as [[??]?].
     iModIntro. iExists -[a; _]. iFrame "Obs T". rewrite tctx_elt_dflag Ha. by iFrame.
@@ -105,7 +105,7 @@ Section maybe_moved.
     iMod (oplace_change_bhole_res tid p n K (MaybeMoved φ ty) (if b then OfTy ty else Moved ty)
       (=) (dflag_tok φ (1/2) b)
       (dflag_tok φ 1 b) x with "Tok T") as (y' [<- Hin]) "[Tok T]";
-      [done|apply lty_wf_to_maybe_moved_elim|by destruct b|done|by destruct b|by destruct b|by intros ?? ->|
+      [done|apply lty_wf_to_maybe_moved_elim|by destruct b|done|by destruct b|destruct b; apply hole_xok_of_nil; by intros ?|by intros ?? ->|
        apply hole_bconv_maybe_moved_elim|].
     rewrite pctx_set_get //. destruct x as [[??]?]. iModIntro. by iFrame.
   Qed.

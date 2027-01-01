@@ -177,7 +177,7 @@ Section res_conv.
       (λ post '-[x], post -[x]).
   Proof.
     apply (tctx_oplace_change_bhole _ _ _ _ K);
-      [by intros []|apply lty_wf_to_all=> s; apply lty_wfg_ofres_ofty|done|done|done|done|].
+      [by intros []|apply lty_wf_to_all=> s; apply lty_wfg_ofres_ofty|done|done|done|hole_xok_solve|].
     iIntros (bk iv y ζm q tπ d g tid l Hv) "_ H !>". iExists y, tπ. iSplit; [done|].
     iSplit; [iPureIntro; apply hole_keep_bytes; [done|done|apply hole_rpin_same]|]. by iApply res_bleaf_to_ofty.
   Qed.

@@ -479,7 +479,7 @@ Section slice_own_place.
       +[p ◁ₗown{n'} pctx_plug K (OwnPtrLty n (SliceLty (OfTy ty)))] (λ post '-[x], post -[x]).
   Proof.
     apply (tctx_oplace_change_bhole _ _ _ _ K);
-      [intros []|apply lty_wf_to_all=> s; apply (lty_wfg_own_slice s n ty)|done|done|done|done|].
+      [intros []|apply lty_wf_to_all=> s; apply (lty_wfg_own_slice s n ty)|done|done|done|hole_xok_solve|].
     apply ownptr_slice_unfold_bconv.
   Qed.
 
@@ -489,7 +489,7 @@ Section slice_own_place.
       +[p ◁ₗown{n'} pctx_plug K (OwnPtrLty n (OfTy (slice_ty ty)))] (λ post '-[x], post -[x]).
   Proof.
     apply (tctx_oplace_change_bhole _ _ _ _ K);
-      [intros []|apply lty_wf_to_all=> s; apply (lty_wfg_own_slice_fold s n ty)|done|done|done|done|].
+      [intros []|apply lty_wf_to_all=> s; apply (lty_wfg_own_slice_fold s n ty)|done|done|done|hole_xok_solve|].
     apply ownptr_slice_fold_bconv.
   Qed.
 

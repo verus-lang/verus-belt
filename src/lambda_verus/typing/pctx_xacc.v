@@ -1404,6 +1404,13 @@ Section vxeq.
     exact (f_equal (λ X, X m) H).
   Qed.
 
+  Lemma lty_vxeq_of_xnil {𝔅} (lt lt': lty 𝔅) :
+    lty_xexcl lt = (λ _, []) → lty_xexcl lt' = (λ _, []) → lty_vxeq lt lt'.
+  Proof.
+    intros H H'. split; [by rewrite H H'|]. intros m y ζm q.
+    rewrite !slty_vexcl_nil //; [exact (equal_f H m)|exact (equal_f H' m)].
+  Qed.
+
   Lemma lty_vxeq_refl {𝔅} (lt: lty 𝔅) : lty_vxeq lt lt.
   Proof. by split. Qed.
 
@@ -1414,36 +1421,6 @@ Section vxeq.
     (∀ y y', R y y' → y' = y) → lty_vxeq lt lt' → hole_xok K lt lt' R.
   Proof. intros HR [_ H] _ y y' ζm q ->%HR _. apply H. Qed.
 
-  (** The exclusive bytes of a split slice at its refinement: those of its parts at theirs. *)
-  Lemma slty_vexcl_concat_rfn {𝔄} m (l r: lty (sliceₛ 𝔄)) px xs ζm q :
-    lty_rpshape l → lty_rpshape r →
-    slty_vexcl m (ConcatLty l r px) (lty_rfn (ConcatLty l r px) xs ζm q) =
-      match m with
-      | Some n => slty_vexcl (Some (px_len px n `min` n)) l
-            (lty_rfn l (take (px_len px (length xs)) xs) ζm (fcode 0 ++ q)) ++
-          ((λ j, px_len px n * syn_bsize 𝔄 + j)%nat <$> slty_vexcl (Some (n - px_len px n)) r
-            (lty_rfn r (drop (px_len px (length xs)) xs) ζm (fcode 1 ++ q)))
-      | None => slty_vexcl None l (lty_rfn l (take (px_len px (length xs)) xs) ζm (fcode 0 ++ q)) ++
-          ((λ j, px_len px 0 * syn_bsize 𝔄 + j)%nat <$>
-            slty_vexcl None r (lty_rfn r (drop (px_len px (length xs)) xs) ζm (fcode 1 ++ q)))
-      end.
-  Proof.
-    intros Hl Hr. cbn [slty_vexcl lty_rfn prfn_list].
-    set k := px_len px (length xs).
-    set A := prfn_list (lty_rfn l (take k xs) ζm (fcode 0 ++ q)).
-    set B := prfn_list (lty_rfn r (drop k xs) ζm (fcode 1 ++ q)).
-    have HA : length A = length (take k xs) by apply length_lty_rfn_rpshape.
-    have HB : length B = length (drop k xs) by apply length_lty_rfn_rpshape.
-    have Hlen : length (A ++ B) = length xs.
-    { by rewrite length_app HA HB -length_app take_drop. }
-    rewrite Hlen. fold k.
-    have [Ht Hd] : take k (A ++ B) = A ∧ drop k (A ++ B) = B.
-    { destruct (decide (k ≤ length xs)) as [Hk|Hk].
-      - rewrite take_app_length' ?drop_app_length'; [done| |]; rewrite HA length_take; lia.
-      - have HB0 : B = [] by apply nil_length_inv; rewrite HB length_drop; lia.
-        rewrite HB0 app_nil_r take_ge ?drop_ge //; rewrite HA length_take; lia. }
-    rewrite Ht Hd /A /B !lty_rfn_rpshape_join //.
-  Qed.
 End vxeq.
 
 Ltac vxeq_solve := first [apply lty_vxeq_refl |

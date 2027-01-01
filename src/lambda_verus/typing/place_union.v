@@ -64,7 +64,7 @@ From lrust.typing Require Export type ltype lpath pctx_acc vplace place_own unio
 From lrust.typing Require Import type_context programs lft_contexts uniq_util uniq_bor own shr_bor
   bytes_layout value_ctx unit freeable_util place_puniq place_deep place_write place_pshr
   place_slice place_slice_uniq slice_uniq_place pbrel_nodes pctx_tree lty_wf bown_obs lty_forget
-  place_res_view gmb_cells bown_frepr.
+  place_res_view gmb_cells bown_frepr bmask_plug.
 From lrust.util Require Import proph_bor.
 From lrust.lifetime Require Import lifetime_full.
 From lrust.prophecy Require Import pbrel.

@@ -2992,7 +2992,7 @@ Section lty_share_view2.
         [solve_ndisj|done| |].
       { intros k' Hk'. rewrite /uslots decide_False; [by eexists|].
         intros (j & ks & k'' & Hks & Hk'' & Hlt & Heq)%elem_of_union_excl.
-        rewrite /ults_excl in Hks. apply hcmap_lookup_inv in Hks as (j' & <- & ->).
+        apply ults_vexcl_lookup_inv in Hks as (j' & <- & ->).
         rewrite list_lookup_fmap llookup_lookup /= in Hlt.
         destruct (lts +!! j') as [lt|] eqn:Hj'; [|set_solver].
         apply (Hk j'); [|lia]. apply Hvm, Hsome. by rewrite Hj'. }
