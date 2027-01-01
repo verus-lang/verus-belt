@@ -217,7 +217,7 @@ Section slice_box_place.
   Definition vhole_convh {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (Q: plist (~~) ℭl → Prop)
       (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
     (∀ κ, pctx_uend K = Some κ → uniq_hole_conv κ lt lt' Q P R) ∧
-    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ lty_excl lt' = lty_excl lt ∧
+    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ lty_xexcl lt' = lty_xexcl lt ∧
       ∀ xl, Q xl → ∀ bk E ζm y q tπ d g tid l, (pctx_vfat K → bk = []) → lazyE ⊆ E → P y xl →
       bk_wf bk -∗
       ltype_obownb bk false false false (pctx_hinv K false) lt (pctx_hmode K 0) (lty_pat lt)

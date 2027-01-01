@@ -286,6 +286,10 @@ Section union_leaves.
     lty_excl (UnionLty UL tyl (uofty os)) = [].
   Proof. rewrite lty_excl_union. apply union_excl_nil, ults_excl_uofty. Qed.
 
+  Lemma lty_xexcl_union_uofty {UL 𝔄l} (tyl: typel 𝔄l) os :
+    lty_xexcl (UnionLty UL tyl (uofty os)) = λ _, [].
+  Proof. apply functional_extensionality=> m. exact (lty_excl_union_uofty tyl os). Qed.
+
   (** The entries of a union whose valid fields are leaves: their refinements are values. *)
   Lemma prfn_rsv_uin {UL 𝔄l} rc (xs: plist (λ 𝔅, option (~~𝔅)) 𝔄l) ζl :
     prfn_rsv (𝔄:=unionₛ UL 𝔄l) (inr (rc, uin_entries xs)) ζl.

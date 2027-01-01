@@ -242,15 +242,19 @@ Section view_acc.
   Proof. intros H1 H2 x. rewrite !elem_of_app. naive_solver. Qed.
 
   (** The exclusive bytes of a plugged place only grow with those of the hole. *)
-  Lemma pctx_excl_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) (Xh Xh': list nat) :
-    Xh ⊆ Xh' → pctx_excl K Xh ⊆ pctx_excl K Xh'.
+  Lemma pctx_sexcl_mono {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) (Xh Xh': option nat → list nat) :
+    (∀ m, Xh m ⊆ Xh' m) → pctx_sexcl mx K Xh ⊆ pctx_sexcl mx K Xh'.
   Proof.
-    intros H. induction K; cbn [pctx_excl]; try done.
+    intros H. induction K in mx |- *; cbn [pctx_sexcl]; try done.
     all: try (by apply concat_zip_mid_sub).
     all: try (rewrite /union_excl; apply concat_imap_insert_sub; [|done];
       intros j B B' HB; by apply list_fmap_sub, list_filter_sub).
-    all: simpl; rewrite ?app_nil_r; try apply list_app_sub; try apply list_fmap_sub; done.
+    all: try destruct mx; simpl; rewrite ?app_nil_r; try apply list_app_sub; try apply list_fmap_sub; done.
   Qed.
+
+  Lemma pctx_excl_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) (Xh Xh': option nat → list nat) :
+    (∀ m, Xh m ⊆ Xh' m) → pctx_excl K Xh ⊆ pctx_excl K Xh'.
+  Proof. apply pctx_sexcl_mono. Qed.
 
   (** The conditions on a hole [lt] at [r] closed as [lt'] at [r'] that keep the bytes of the
       unfolded unions on the path: the masks and the denotation of the refinement do not change,
@@ -259,7 +263,7 @@ Section view_acc.
       facts of the hole ([lty_bfacts]) are kept. *)
   Definition hole_vsame {𝔅} (lt lt': lty 𝔅) (r r': prfn 𝔅) : Prop :=
     (∀ n π, prfn_bmask r' n π = prfn_bmask r n π) ∧ (∀ π, prfn_den r' π = prfn_den r π) ∧
-    (lty_vknown lt' → lty_vknown lt) ∧ lty_excl lt ⊆ lty_excl lt' ∧ lty_blft lt ⊆ lty_blft lt' ∧
+    (lty_vknown lt' → lty_vknown lt) ∧ (∀ m, slty_excl m lt ⊆ slty_excl m lt') ∧ lty_blft lt ⊆ lty_blft lt' ∧
     (∀ fb, lty_bfacts lt r fb ⊢ lty_bfacts lt' r' fb).
 
   Lemma hole_vsame_refl {𝔅} (lt: lty 𝔅) r : hole_vsame lt lt r r.
@@ -269,12 +273,12 @@ Section view_acc.
       denotation as a hole whose bytes are not known and that has no byte facts. *)
   Lemma hole_vsame_nil {𝔅} (lt lt': lty 𝔅) r r' :
     (∀ n π, prfn_bmask r' n π = prfn_bmask r n π) → (∀ π, prfn_den r' π = prfn_den r π) →
-    lty_vknown lt' = false → lty_excl lt = [] → lty_blft lt = static →
+    lty_vknown lt' = false → (∀ m, slty_excl m lt = []) → lty_blft lt = static →
     lty_bfacts lt' = (λ _ _, True%I) → hole_vsame lt lt' r r'.
   Proof.
     intros ?? Hk Hx Hb Hf. split_and!; [done|done| | | |].
     - by rewrite Hk.
-    - rewrite Hx. set_solver.
+    - intros m. rewrite Hx. set_solver.
     - rewrite Hb. set_solver.
     - intros fb. rewrite Hf. by iIntros.
   Qed.
@@ -3390,7 +3394,7 @@ Section vcleaf.
       𝔄 lto tyo κo κlo IHo| |Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind';
       intros u Hs; simpl in Hs; try done.
     - (* A struct. *)
-      destruct Hs as [_ Hs]. rewrite ltys_shrin_fix in Hs. cbn [lty_excl].
+      destruct Hs as [_ Hs]. rewrite ltys_shrin_fix in Hs. cbn [slty_excl].
       generalize (struct_goffsets L u' 𝔄l PMThin) as offsets.
       induction IH as [|𝔅 𝔅l lt lts Hlt _ IH']; intros offsets; [by destruct offsets|].
       destruct Hs as [Hs1 Hs2]. destruct offsets as [|o offsets]; [done|]. simpl.
@@ -3417,7 +3421,7 @@ Section vcleaf.
     apply lty_crleaf_comb.
     - done.
     - intros 𝔄 lt β _ Hs. exact (lty_shrinb_excl lt false Hs).
-    - intros 𝔄l Ly lts _ Hk. cbn [lty_excl]. revert Hk.
+    - intros 𝔄l Ly lts _ Hk. cbn [slty_excl]. revert Hk.
       generalize (hcmap (λ _ lt, lty_excl lt) lts) (struct_goffsets Ly false 𝔄l PMThin).
       intros kss offsets Hk. induction Hk as [|ks kss0 -> _ IH] in offsets |- *; [by destruct offsets|].
       destruct offsets as [|o offsets]; [done|]. exact (IH offsets).
@@ -3425,7 +3429,7 @@ Section vcleaf.
     - intros 𝔄l UL tyl lts _ _ Hk. rewrite lty_excl_union. by apply union_excl_nil.
     - constructor.
     - intros 𝔄 𝔄l lt lts _ Hk _ Hks. by constructor.
-    - intros 𝔄 n lt _ Hk. cbn [lty_excl]. rewrite Hk. by induction (seq 0 n).
+    - intros 𝔄 n lt _ Hk. cbn [slty_excl]. rewrite Hk. by induction (seq 0 n).
     - intros 𝔄 l r px _ _ Hk1 _ Hk2. by rewrite /= Hk1 Hk2.
     - constructor.
     - intros 𝔄 𝔄l lts _ Hk. by constructor.
@@ -3843,7 +3847,7 @@ Section vcleaf.
     - split; [constructor|iApply lft_incl_refl].
     - intros 𝔄 𝔄l lt lts _ (Hx1 & Hl1) _ (Hx & Hl). split; [by constructor|by apply lft_incl_inter_mono].
     - intros 𝔄 n lt _ (Hx & Hl). split; [|done].
-      cbn [lty_excl]. rewrite Hx. apply concat_nil_Forall, Forall_fmap, Forall_true=> j. done.
+      cbn [slty_excl]. rewrite Hx. apply concat_nil_Forall, Forall_fmap, Forall_true=> j. done.
     - intros 𝔄 l r px _ _ (Hx1 & Hl1) _ (Hx2 & Hl2).
       split; [by rewrite /= Hx1 Hx2|by apply lft_incl_inter_mono].
     - split_and!; [constructor|done|iApply lft_incl_refl].

@@ -194,11 +194,11 @@ Section sum_any.
     rewrite vroot_xbytes_none.
     (* The frame at the exclusive bytes of the new hole. *)
     iAssert (vroot_bframe K (lty_size lt) (syn_pmeta (pctx_get K x₀)) x₀ ζm
-      (lty_rfn lt' (pctx_get K x₀) ζm (pctx_path K [])) tπh' (lty_excl lt') bkh bs d g tid l)%I
+      (lty_rfn lt' (pctx_get K x₀) ζm (pctx_path K [])) tπh' (lty_xexcl lt') bkh bs d g tid l)%I
       with "[Rest]" as "Rest".
     { destruct (pctx_xseen K) eqn:Hxs.
       - rewrite Hx; [done|by rewrite Hxs].
-      - rewrite /vroot_bframe. by setoid_rewrite (pctx_obgownb_xh K _ _ _ _ _ _ _ _ _ (lty_excl lt) (lty_excl lt')). }
+      - rewrite /vroot_bframe. by setoid_rewrite (pctx_obgownb_xh K _ _ _ _ _ _ _ _ _ (lty_xexcl lt) (lty_xexcl lt')). }
     iCombine "⧗ ⧗k" as "⧗".
     iDestruct (cumulative_time_receipt_mono (lty_num_receipts (pctx_plug K lt') 0 0 + k')
       with "⧗") as "[⧗ $]".
@@ -240,7 +240,7 @@ Section sum_any.
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K (SumAnyLty EL lts)) x ∗ ⧗k'.
   Proof.
     intros Hf Hto Hn Hx. apply (oplace_elt_change_bhole_rc tid p n K); [by intros []|done|by rewrite /= Hf|done| |].
-    { intros Hs. cbn [lty_excl]. by rewrite Hx. }
+    { intros Hs. apply lty_xexcl_ext=> ?. cbn [slty_excl]. by rewrite Hx. }
     intros Hwf bk iv ζm q tπ d g tid' l _. iIntros "_". rewrite lty_rfn_sum. case_match eqn:Ha; last first.
     { cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]". }
     apply psum_proj_Some in Ha. rewrite Ha lty_rfn_sumany_pinj. iIntros "H".
@@ -278,7 +278,7 @@ Section sum_any.
     iApply (oplace_elt_change_bhole_rc tid p n K with "⧗ T");
       [by intros []|apply lty_wf_to_sumany_sum|by rewrite lty_fold_sumany_sum|
        have := lty_num_receipts_sumany_ge (EL:=EL) lts j (pctx_ne K 0 0) (pctx_nmm K 0 0); simpl; lia|
-       intros Hs; cbn [lty_excl]; by rewrite Hx|].
+       intros Hs; apply lty_xexcl_ext=> ?; cbn [slty_excl]; by rewrite Hx|].
     intros _ bk iv ζm q tπ d g tid' l _. iIntros "_". rewrite Hy lty_rfn_sumany_pinj lty_rfn_sum_in. iIntros "H !>".
     iExists tπ. iSplit.
     { iPureIntro. apply hole_keep_bytes; [done|done|by apply hole_rpin_same_marks]. }

@@ -113,7 +113,7 @@ Record lty_res `{!typeG Σ} {𝔄} (E: elctx) (L: llctx) (lt lt': lty 𝔄) (k: 
     pat_okeys (lty_pat lt') ⊆ pat_okeys (lty_pat lt);
   lty_res_nrc : lty_num_receipts lt' = lty_num_receipts lt;
   (* The exclusive bytes are kept (the frame of the hole may see them, [hole_xok]). *)
-  lty_res_excl : lty_excl lt' = lty_excl lt;
+  lty_res_excl : lty_xexcl lt' = lty_xexcl lt;
   (* At a fat position ([v], then at the backend [[]]) or not, at a byte tree and at any
      backend [bk]; the new place is at a byte tree with the same bytes and marks, at [bk]. *)
   (* The place is well-formed at a position outside the views of shared references. *)
@@ -261,7 +261,7 @@ Section lty_res.
     { intros x ζm q. rewrite !lty_rfn_struct. by rewrite (fields_res_rfn E L lts lts' k Φl). }
     { by apply (fields_res_pat E L lts lts' k Φl). }
     { by fun_ext=> e; fun_ext=> mm; apply (fields_res_nrc E L _ _ k Φl). }
-    { cbn [lty_excl]. by rewrite (fields_res_excl E L lts lts' k Φl). }
+    { cbn [slty_excl]. by rewrite (fields_res_excl E L lts lts' k Φl). }
     iIntros (bk v iv G m x ζm q tπ d g D tid l s _ Hv Hw ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #L G #⧖ Own".
     rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
     cbn [ltype_obownb lty_pat]. rewrite !lty_rfn_struct /struct_bnodeb.

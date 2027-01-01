@@ -186,7 +186,7 @@ Section proj_cases.
   Definition vhole_conv {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (Q: plist (~~) ℭl → Prop)
       (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
     (∀ κ, pctx_uend K = Some κ → uniq_hole_conv κ lt lt' Q P R) ∧
-    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ lty_excl lt' = lty_excl lt ∧
+    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ lty_xexcl lt' = lty_xexcl lt ∧
       ∀ xl, Q xl → ∀ bk E m ζm y q tπ d g tid l, P y xl →
       ltype_obownb bk false false false (pctx_hinv K false) lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obownb bk false false false (pctx_hinv K false) lt' m (lty_pat lt') (lty_rfn lt' y ζm q) tπ d g tid l).
@@ -441,11 +441,14 @@ Section proj_cases.
 
   (** The exclusive bytes of a part of a split slice are those of its hole. *)
   Lemma lty_excl_plug_concats {𝔅 𝔄} (Ks: pctx 𝔅 𝔄) (X X': lty 𝔅) :
-    pctx_concats Ks → lty_excl X' = lty_excl X → lty_excl (pctx_plug Ks X') = lty_excl (pctx_plug Ks X).
-  Proof. intros HS Hx. induction Ks; simpl in HS |- *; try done; destruct HS; by erewrite IHKs. Qed.
+    pctx_concats Ks → lty_xexcl X' = lty_xexcl X → lty_xexcl (pctx_plug Ks X') = lty_xexcl (pctx_plug Ks X).
+  Proof. intros _ Hx. by rewrite !lty_xexcl_plug Hx. Qed.
 
   Lemma lty_excl_array_ofty {𝔄} k (ty: type 𝔄) : lty_excl (ArrayLty k (OfTy ty)) = [].
   Proof. cbn. by induction (seq 0 k). Qed.
+
+  Lemma lty_xexcl_array_ofty {𝔄} k (ty: type 𝔄) : lty_xexcl (ArrayLty k (OfTy ty)) = λ _, [].
+  Proof. apply functional_extensionality=> m. exact (lty_excl_array_ofty k ty). Qed.
 
   (** The slice place of an array: as [uniq_hole_conv_asslice] in [Uniq] mode, as
       [asslice_concats_bconv] in [Owned] mode. *)
@@ -453,7 +456,7 @@ Section proj_cases.
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
-    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_excl X' = lty_excl X →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_xexcl X' = lty_xexcl X →
     (∀ xl y ζm q, Q xl → P (pctx_get Ks (array_to_list y)) xl →
       rfn_conv (lty_rfn (AsSliceLty n ty (pctx_plug Ks X)) y ζm q)
         (lty_rfn (AsSliceLty n ty (pctx_plug Ks X')) y ζm q)) →
@@ -475,7 +478,7 @@ Section proj_cases.
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
-    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_excl X' = lty_excl X →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_xexcl X' = lty_xexcl X →
     (∀ xl ys ζm q, Q xl → P ys xl → lty_rfn X' ys ζm q = lty_rfn X ys ζm q) →
     (∀ xl, Q xl → ∀ bk iv E m ζm ys q tπ d g tid l, P ys xl →
       ltype_obownb bk false false false iv X m (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
@@ -861,7 +864,7 @@ Section proj_cases.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_array_ofty.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ ys (_: plist (~~) []), length ys = k));
-        [done|done|done|done|apply pat_blk_array_ofty|by rewrite ?lty_excl_array_ofty| |].
+        [done|done|done|done|apply pat_blk_array_ofty|by rewrite ?lty_excl_array_ofty ?lty_xexcl_array_ofty| |].
       + intros. apply lty_rfn_array_ofty.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l Hy. by apply (slice_to_array_bconv false).
     - by iIntros.
@@ -916,7 +919,7 @@ Section proj_cases.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_array_ofty.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ _ (_: plist (~~) []), True));
-        [done|done|done|done|done|by rewrite ?lty_excl_array_ofty| |].
+        [done|done|done|done|done|by rewrite ?lty_excl_array_ofty ?lty_xexcl_array_ofty| |].
       + intros. symmetry. apply lty_rfn_array_ofty.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l _. by apply (array_to_slice_bconv false).
     - by iIntros.
@@ -976,7 +979,7 @@ Section proj_cases.
     - intros xl y ζm q _ Hy. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_array_slice_elem.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ ys (_: plist (~~) []), length ys = k));
-        [done|done|done|done|by apply pat_blk_array_elem|by rewrite lty_excl_array_elem| |].
+        [done|done|done|done|by apply pat_blk_array_elem|by rewrite ?lty_excl_array_elem ?lty_xexcl_array_elem| |].
       + intros _ ys ζm q _ Hy. by apply lty_rfn_array_slice_elem.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l Hy. by apply (slice_to_array_bconv false).
     - by iIntros.
@@ -1036,7 +1039,7 @@ Section proj_cases.
     - intros xl y ζm q _ Hy. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_array_slice_elem.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ ys (_: plist (~~) []), length ys = k));
-        [done|done|done|done|by apply pat_blk_slice_elem|by rewrite lty_excl_array_elem| |].
+        [done|done|done|done|by apply pat_blk_slice_elem|by rewrite ?lty_excl_array_elem ?lty_xexcl_array_elem| |].
       + intros _ ys ζm q _ Hy. symmetry. by apply lty_rfn_array_slice_elem.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l _. by apply (array_to_slice_bconv false).
     - by iIntros.
@@ -1143,7 +1146,7 @@ Section proj_cases.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_asarray_slice.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ ys (_: plist (~~) []), length ys = k));
-        [done|done|exact Hk|done|done|by rewrite ?lty_excl_array_ofty| |].
+        [done|done|exact Hk|done|done|by rewrite ?lty_excl_array_ofty ?lty_xexcl_array_ofty| |].
       + intros. apply lty_rfn_asarray_slice.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l Hy. by apply slice_to_asarray_bconv.
     - by iIntros.
@@ -1204,7 +1207,7 @@ Section proj_cases.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_asarray_slice.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ _ (_: plist (~~) []), True));
-        [done|exact Hk|done|done|done|by rewrite ?lty_excl_array_ofty| |].
+        [done|exact Hk|done|done|done|by rewrite ?lty_excl_array_ofty ?lty_xexcl_array_ofty| |].
       + intros. symmetry. apply lty_rfn_asarray_slice.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l _. by apply asarray_to_slice_bconv.
     - by iIntros.
@@ -1249,7 +1252,7 @@ Section proj_cases.
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
-    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_excl X' = lty_excl X →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_xexcl X' = lty_xexcl X →
     (∀ xl xs ζm q, Q xl → P (pctx_get Ks xs) xl →
       rfn_conv (lty_rfn (pctx_plug Ks X) xs ζm q) (lty_rfn (pctx_plug Ks X') xs ζm q)) →
     (∀ xl, Q xl → ∀ bk iv E m ζm ys q tπ d g tid l, P ys xl →
@@ -1271,7 +1274,7 @@ Section proj_cases.
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
-    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_excl X' = lty_excl X →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_xexcl X' = lty_xexcl X →
     (∀ xl ys ζm q, Q xl → P ys xl → lty_rfn X' ys ζm q = lty_rfn X ys ζm q) →
     (∀ xl, Q xl → ∀ bk iv E m ζm ys q tπ d g tid l, P ys xl →
       ltype_obownb bk false false false iv X m (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
@@ -1824,7 +1827,7 @@ Section proj_cases.
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_array_ofty.
     - by iIntros.
     - apply (vhole_conv_concats K Ks _ _ _ (λ ys (_: plist (~~) []), length ys = k));
-        [done|done|done|done|apply pat_blk_array_ofty|by rewrite ?lty_excl_array_ofty| |].
+        [done|done|done|done|apply pat_blk_array_ofty|by rewrite ?lty_excl_array_ofty ?lty_xexcl_array_ofty| |].
       + intros. apply lty_rfn_array_ofty.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l Hy. by apply (slice_to_array_bconv false).
     - by iIntros.
@@ -1878,7 +1881,7 @@ Section proj_cases.
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_array_ofty.
     - by iIntros.
     - apply (vhole_conv_concats K Ks _ _ _ (λ _ (_: plist (~~) []), True));
-        [done|done|done|done|done|by rewrite ?lty_excl_array_ofty| |].
+        [done|done|done|done|done|by rewrite ?lty_excl_array_ofty ?lty_xexcl_array_ofty| |].
       + intros. symmetry. apply lty_rfn_array_ofty.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l _. by apply (array_to_slice_bconv false).
     - by iIntros.
@@ -1938,7 +1941,7 @@ Section proj_cases.
     - intros xl y ζm q _ Hy. rewrite /lt /lt' !lty_rfn_plug. by rewrite lty_rfn_array_slice_elem.
     - by iIntros.
     - apply (vhole_conv_concats K Ks _ _ _ (λ ys (_: plist (~~) []), length ys = k));
-        [done|done|done|done|by apply pat_blk_array_elem|by rewrite lty_excl_array_elem| |].
+        [done|done|done|done|by apply pat_blk_array_elem|by rewrite ?lty_excl_array_elem ?lty_xexcl_array_elem| |].
       + intros _ ys ζm q _ Hy. by apply lty_rfn_array_slice_elem.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l Hy. by apply (slice_to_array_bconv false).
     - by iIntros.
@@ -1996,7 +1999,7 @@ Section proj_cases.
     - intros xl y ζm q _ Hy. rewrite /lt /lt' !lty_rfn_plug. by rewrite lty_rfn_array_slice_elem.
     - by iIntros.
     - apply (vhole_conv_concats K Ks _ _ _ (λ ys (_: plist (~~) []), length ys = k));
-        [done|done|done|done|by apply pat_blk_slice_elem|by rewrite lty_excl_array_elem| |].
+        [done|done|done|done|by apply pat_blk_slice_elem|by rewrite ?lty_excl_array_elem ?lty_xexcl_array_elem| |].
       + intros _ ys ζm q _ Hy. symmetry. by apply lty_rfn_array_slice_elem.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l _. by apply (array_to_slice_bconv false).
     - by iIntros.

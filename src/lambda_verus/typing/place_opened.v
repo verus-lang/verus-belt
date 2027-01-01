@@ -390,7 +390,7 @@ Section opened.
       size), e.g. a moved-out leaf of [ty] to one of [ty'] ([opened_conv_moved]), which a value of
       [ty'] can then be written into. Closing needs contents of folded type [ty] again. *)
   Definition opened_conv {𝔅} (lt lt': lty 𝔅) : Prop :=
-    (∀ y ζm q, lty_rfn lt' y ζm q = lty_rfn lt y ζm q) ∧ lty_excl lt' = lty_excl lt ∧
+    (∀ y ζm q, lty_rfn lt' y ζm q = lty_rfn lt y ζm q) ∧ lty_xexcl lt' = lty_xexcl lt ∧
     ∀ bk (v iv: bool) m r tπ d g tid l, (v → bk = []) →
       bk_wf bk -∗ ltype_obownb bk false false v iv lt m (lty_pat lt) r tπ d g tid l -∗
       |={lazyE}=> ltype_obownb bk false false v iv lt' m (lty_pat lt') r tπ d g tid l.
@@ -405,7 +405,7 @@ Section opened.
     pctx_uend K = None → opened_conv lt lt' →
     vplace_conv_r K (OpenedLty lt ty κo κl) (OpenedLty lt' ty κo κl) (=) True True.
   Proof.
-    intros Hu (Hr & Hx & Hc). split; [intros _; by rewrite /= Hx|].
+    intros Hu (Hr & Hx & Hc). split; [intros _; exact Hx|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ?? Hvf ?) "_ _ _ _ #Wf _ G _ _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown]. rewrite /= /opened_bnode. iDestruct "H" as "[Tok H]".
     iDestruct (Hc with "Wf H") as "H"; [done|]. iMod (fupd_mask_mono with "H") as "H"; [set_solver|].

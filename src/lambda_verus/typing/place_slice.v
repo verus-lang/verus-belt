@@ -548,8 +548,12 @@ Section rules.
   Lemma lty_excl_array_elem {𝔄} (lt: lty 𝔄) k :
     lty_colok false lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_excl (ArrayLty k lt) = [].
   Proof.
-    intros Hc Hp. cbn [lty_excl]. rewrite (lty_colok_excl false lt) //. by induction (seq 0 k).
+    intros Hc Hp. cbn [slty_excl]. rewrite (lty_colok_excl false lt) //. by induction (seq 0 k).
   Qed.
+
+  Lemma lty_xexcl_array_elem {𝔄} (lt: lty 𝔄) k :
+    lty_colok false lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_xexcl (ArrayLty k lt) = λ _, [].
+  Proof. intros Hc Hp. apply functional_extensionality=> m. exact (lty_excl_array_elem lt k Hc Hp). Qed.
   (** The receipts of the array place and the slice place of elements without receipts. *)
   Lemma lty_num_receipts_array_slice_elem {𝔄} (lt: lty 𝔄) k :
     (∀ e mm, lty_ncol lt e mm = 0) → lty_num_receipts (ArrayLty k lt) = lty_num_receipts (SliceLty lt).

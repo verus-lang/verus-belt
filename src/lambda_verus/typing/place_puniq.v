@@ -379,9 +379,11 @@ Section puniq.
   Proof. intros Hv. destruct k; simpl; [by apply ltype_obownb_unfat|apply ltype_own_gcp_sized]. Qed.
 
   Lemma vplace_conv_sized {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) κx lt lt' f :
-    hole_xok K lt lt' → vplace_sconv K κx lt lt' f → vplace_conv K κx lt lt' f.
+    (pctx_xseen K → lty_excl lt' = lty_excl lt) → vplace_sconv K κx lt lt' f → vplace_conv K κx lt lt' f.
   Proof.
-    intros Hx Hc. split; [done|].
+    intros Hx Hc. split.
+    { intros Hs. have Hz : syn_sized 𝔅 by apply sized.
+      by rewrite (lty_xexcl_sized lt' Hz) (lty_xexcl_sized lt Hz) (Hx Hs). }
     iIntros (x ζm dh gh D tid lh tπh bkh G E _ ???? Hv ?) "LFT PROPH UNIQ TIME Wf Gk G ⧖ £ ⧗ H".
     rewrite hole_bown_unfat //.
     iMod (Hc with "LFT PROPH UNIQ TIME Wf Gk G ⧖ £ ⧗ H") as (y' ζl' q tπh' ???) "[toks VS]"; [done..|].
@@ -565,7 +567,7 @@ Section puniq.
   Lemma vplace_conv_struct_unfold {𝔅l 𝔄} Lay (K: pctx (structₛ Lay 𝔅l) 𝔄) κx (tyl: typel 𝔅l) :
     vplace_conv K κx (OfTy (struct_ty Lay tyl)) (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) (=).
   Proof.
-    apply vplace_conv_sized; [intros _; by rewrite lty_excl_struct_ofty|].
+    apply vplace_conv_sized; [intros _; by rewrite ?lty_excl_struct_ofty ?lty_xexcl_struct_ofty|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "#LFT #PROPH #UNIQ _ _ #Gk G _ _ _ H".
     have Hrsv : ∀ ζl, prfn_rsv (lty_rfn (OfTy (struct_ty Lay tyl)) (pctx_get K x) ζm (pctx_vpath K)) ζl →
       prfn_rsv (lty_rfn (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) (pctx_get K x) ζm (pctx_vpath K)) (ζl ++ []).
@@ -591,7 +593,7 @@ Section puniq.
   Lemma vplace_conv_struct_fold {𝔅l 𝔄} Lay (K: pctx (structₛ Lay 𝔅l) 𝔄) κx (tyl: typel 𝔅l) :
     vplace_conv K κx (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) (OfTy (struct_ty Lay tyl)) (=).
   Proof.
-    apply vplace_conv_sized; [intros _; by rewrite lty_excl_struct_ofty|].
+    apply vplace_conv_sized; [intros _; by rewrite ?lty_excl_struct_ofty ?lty_xexcl_struct_ofty|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "#LFT #PROPH #UNIQ _ _ #Gk G _ £ _ H".
     iDestruct (lc_weaken 1 with "£") as "£"; [lia|].
     destruct (pctx_uend K) as [κ|] eqn:Hu.

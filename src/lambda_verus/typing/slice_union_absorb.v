@@ -176,7 +176,7 @@ Section slice_union_absorb.
     iApply (ltype_obown_gplug_close Ke [] false (UniqBlocked ty α) m (lty_pat (UniqBlocked ty α))
       (inl (PlaceIn (pctx_get Ke x))) x ζm q tπh bkh tπ d g tid l with "[Hh Fr]"); [done|done|].
     rewrite (pctx_ucpos_mode Ke m HK) (pctx_ucpos_depth Ke d HK).
-    rewrite (ltype_obownb_unfat bkh); [|by rewrite pctx_ucpos_hfat]. cbn [lty_excl lty_size]. rewrite -Hfl. iFrame.
+    rewrite (ltype_obownb_unfat bkh); [|by rewrite pctx_ucpos_hfat]. cbn [slty_excl lty_size]. rewrite -Hfl. iFrame.
   Qed.
 
   (** ** The node: the focused slice place to the uniform one *)

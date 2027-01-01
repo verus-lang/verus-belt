@@ -1231,7 +1231,7 @@ Section slice_unblock_own.
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { intros _. rewrite /lt /lt' !lty_excl_plug. by cbn [lty_excl]. }
+    { intros _. rewrite /lt /lt' !lty_excl_plug. by cbn [slty_excl]. }
     { iApply proph_obs_true=> π. rewrite Hr' /lt lty_rfn_plug -/v0 -/ys -/qt.
       apply pctx_rfn_sem_pmeta_fat; [done|]. rewrite !lty_rfn_sem_sshape //.
       rewrite /ys' length_zip_with Hl Nat.min_id //. }

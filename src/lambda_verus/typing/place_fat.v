@@ -1990,7 +1990,7 @@ Section place_fat.
     iDestruct (vroot_bframe_change K _ _ _ _ _ (lty_rfn lt' (pctx_get K x₀) ζm (pctx_path K [])) _ tπh'
       _ _ _ _ _ _ _ None with "Rest") as "Rest";
       [done|done|by apply hole_keep_cond|by apply hole_keep_ucond|].
-    rewrite vroot_xbytes_none (vroot_bframe_xh K _ _ _ _ _ _ (lty_excl lt) (lty_excl lt')) //.
+    rewrite vroot_xbytes_none (vroot_bframe_xh K _ _ _ _ _ _ (lty_xexcl lt) (lty_xexcl lt')) //.
     iModIntro. iExists -[(((l, bs0), x₀), ζm)]. iFrame "Obs". iSplit; [|done].
     rewrite /tctx_elt_interp. iExists _. iSplit; [done|].
     iSplit; [iPureIntro; apply (lty_wf_plug_change_owned (POwn n K) lt); [done|];
@@ -2035,7 +2035,7 @@ Section place_fat.
     iDestruct (vroot_bframe_change K _ _ _ _ _ (lty_rfn lt' (pctx_get K x₀) ζm (pctx_path K [])) _ tπh'
       _ _ _ _ _ _ _ None with "Rest") as "Rest";
       [done|done|by apply hole_keep_cond|by apply hole_keep_ucond|].
-    rewrite vroot_xbytes_none (vroot_bframe_xh K _ _ _ _ _ _ (lty_excl lt) (lty_excl lt')) //.
+    rewrite vroot_xbytes_none (vroot_bframe_xh K _ _ _ _ _ _ (lty_xexcl lt) (lty_xexcl lt')) //.
     iModIntro. iExists (((l, bs0), x₀), ζm), -[]. iFrame "L Obs".
     iApply vplace_at_own.
     iSplit; [iPureIntro; apply (lty_wf_plug_change_owned (POwn n K) lt); [done|];

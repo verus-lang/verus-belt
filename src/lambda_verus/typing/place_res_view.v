@@ -3755,7 +3755,7 @@ Section lty_share_view4.
     rewrite big_sepL2_sep. iDestruct "V" as "[V #Ss]".
     iDestruct (big_sepL2_const_sepL_l with "V") as "[%Hlb V]". iSplitL "V"; [by iFrame|].
     (* The bytes of the array: those of its elements, side by side. *)
-    rewrite /lty_sv (lty_vsize_sshape (ArrayLty n lt)) //. cbn [lty_vknown lty_blft lty_excl syn_nocellv].
+    rewrite /lty_sv (lty_vsize_sshape (ArrayLty n lt)) //. cbn [lty_vknown lty_blft slty_excl syn_nocellv].
     destruct (syn_sized 𝔄 && lty_vknown lt) eqn:Hk; last first.
     { iSplit; [iApply sv_bytes_unknown|]. iPureIntro. intros [Hs|Hs]; [by apply syn_sized_slice in Hs|done]. }
     apply andb_true_iff in Hk as [Hs Hk]. have ? : Sized 𝔄 by rewrite /Sized Hs.
@@ -3831,7 +3831,7 @@ Section lty_share_view4.
     iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ [[V1 [#S1 %Hl1]] [V2 [#S2 %Hl2]]]] !>".
     cbn [lty_view]. rewrite (concat_node_rfn lt1 lt2 px _ _ xs ζm q) //. iSplitL "V1 V2"; [by iFrame|].
     (* The bytes of the split slice: those of its parts, side by side. *)
-    rewrite /lty_sv (lty_vsize_sshape (ConcatLty lt1 lt2 px)); [|by simpl; split]. cbn [lty_vknown lty_blft lty_excl].
+    rewrite /lty_sv (lty_vsize_sshape (ConcatLty lt1 lt2 px)); [|by simpl; split]. cbn [lty_vknown lty_blft slty_excl].
     iEval (rewrite (lty_vsize_sshape lt1) //) in "S1". iEval (rewrite (lty_vsize_sshape lt2) //) in "S2".
     rewrite (lty_vsize_sshape lt1) // in Hl1. rewrite (lty_vsize_sshape lt2) // in Hl2.
     destruct ((negb (px_end px) || bool_decide (lty_excl lt2 = [])) && lty_vknown lt1 && lty_vknown lt2)

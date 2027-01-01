@@ -3072,7 +3072,8 @@ Section pctx.
 
       [pctx_obgownb bk … r tπh Xh bkh tπ …]: the rest of a place of context [K] at the backend
       [bk] of its root ([ltype_obownb]), at the byte tree [tπ] of the root, for the hole at the
-      refinement [r], the byte tree [tπh], the exclusive bytes [Xh] ([lty_excl]) and the backend
+      refinement [r], the byte tree [tπh], the exclusive bytes [Xh] (as a function of the
+      length of the hole, [lty_xexcl]) and the backend
       [bkh] ([design_docs/union-counting.md], §3.3). The trees of the nodes on the path are
       built from the trees of the siblings and of the hole, and the pointee of each owned
       pointer on the path is at the bytes recorded by the pointer (its pin), in a region of its
@@ -3112,32 +3113,95 @@ Section pctx.
         list_inserts (pctx_hole_offset K x) (prfn_bmask r'' (length (bt_bytes (tπh π))) π)
           (prfn_bmask (pctx_rfn K x ζm q r) n π).
 
-  (** The exclusive bytes of a plugged place ([lty_excl]), from those [Xh] of the hole. *)
-  Fixpoint pctx_excl {𝔅 𝔄} (K: pctx 𝔅 𝔄) (Xh: list nat) : list nat :=
+  (** The exclusive bytes of a plugged place at the length [m] of its root ([slty_excl]), from
+      those [Xh] of the hole as a function of the length of the hole ([lty_xexcl]): the length
+      of the hole is known at a part of the slice place of an array. *)
+  Fixpoint pctx_sexcl {𝔅 𝔄} (m: option nat) (K: pctx 𝔅 𝔄) (Xh: option nat → list nat) : list nat :=
     match K with
-    | PHole => Xh
+    | PHole => Xh m
     | @GPField _ 𝔄lb 𝔄 𝔄la L u lb K la =>
         concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffsets L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin)
-          (hcmap (λ _ lt, lty_excl lt) lb ++ pctx_excl K Xh :: hcmap (λ _ lt, lty_excl lt) la))
+          (hcmap (λ _ lt, lty_excl lt) lb ++ pctx_sexcl None K Xh :: hcmap (λ _ lt, lty_excl lt) la))
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => []
-    | @PSum _ 𝔄l EL _ i _ K => (λ k, enum_offset EL 𝔄l i + k)%nat <$> pctx_excl K Xh
+    | @PSum _ 𝔄l EL _ i _ K => (λ k, enum_offset EL 𝔄l i + k)%nat <$> pctx_sexcl None K Xh
     | @PUnionF _ 𝔄l UL _ os i _ K =>
-        union_excl UL 𝔄l (<[fin_to_nat i := pctx_excl K Xh]> (ults_excl os))
-    | POpened _ _ _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_excl K Xh
+        union_excl UL 𝔄l (<[fin_to_nat i := pctx_sexcl None K Xh]> (ults_excl os))
+    | POpened _ _ _ K => pctx_sexcl m K Xh
+    | PAsSlice n _ K => pctx_sexcl (Some n) K Xh
+    | PAsArray _ _ _ K => pctx_sexcl None K Xh
     | @PConcatL _ 𝔄' K r px =>
-        pctx_excl K Xh ++ ((λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> lty_excl r)
+        match m with
+        | Some n => pctx_sexcl (Some (px_len px n)) K Xh ++
+            ((λ k, px_len px n * syn_bsize 𝔄' + k)%nat <$> slty_excl (Some (n - px_len px n)) r)
+        | None => pctx_sexcl None K Xh ++ ((λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> lty_excl r)
+        end
     | @PConcatR _ 𝔄' l K px =>
-        lty_excl l ++ ((λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> pctx_excl K Xh)
+        match m with
+        | Some n => slty_excl (Some (px_len px n)) l ++
+            ((λ k, px_len px n * syn_bsize 𝔄' + k)%nat <$> pctx_sexcl (Some (n - px_len px n)) K Xh)
+        | None => lty_excl l ++ ((λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> pctx_sexcl None K Xh)
+        end
     | @PElem _ 𝔄' _ K =>
-        concat ((λ j, (λ k, j * syn_bsize 𝔄' + k)%nat <$> pctx_excl K Xh) <$> seq 0 1)
-    | @PSliceAt _ 𝔄' _ px _ K => (λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> pctx_excl K Xh
+        concat ((λ j, (λ k, j * syn_bsize 𝔄' + k)%nat <$> pctx_sexcl None K Xh) <$> seq 0 1)
+    | @PSliceAt _ 𝔄' lt0 px _ K =>
+        match m with
+        | Some n => ((λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> pctx_sexcl None K Xh) ++
+            concat ((λ j, if decide (j = px_len px 0) then [] else
+              (λ k, j * syn_bsize 𝔄' + k)%nat <$> lty_excl lt0) <$> seq 0 n)
+        | None => (λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> pctx_sexcl None K Xh
+        end
     end.
 
-  Lemma lty_excl_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt : lty_excl (pctx_plug K lt) = pctx_excl K (lty_excl lt).
+  (** The exclusive bytes of a plugged place ([lty_excl]), from those [Xh] of the hole. *)
+  Definition pctx_excl {𝔅 𝔄} (K: pctx 𝔅 𝔄) (Xh: option nat → list nat) : list nat :=
+    pctx_sexcl None K Xh.
+
+  Lemma slty_excl_plug {𝔅 𝔄} m (K: pctx 𝔅 𝔄) lt :
+    slty_excl m (pctx_plug K lt) = pctx_sexcl m K (lty_xexcl lt).
   Proof.
-    induction K in lt |- *; simpl; rewrite ?hcmap_app /= ?IHK //.
-    by rewrite hcmap_hlist_set IHK.
+    induction K in m, lt |- *; simpl; rewrite ?hcmap_app /= ?IHK //;
+      try (destruct m; rewrite ?IHK //; fail).
+    - by rewrite hcmap_hlist_set IHK.
   Qed.
+
+  Lemma lty_excl_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt : lty_excl (pctx_plug K lt) = pctx_excl K (lty_xexcl lt).
+  Proof. apply slty_excl_plug. Qed.
+
+  Lemma lty_xexcl_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) lt :
+    lty_xexcl (pctx_plug K lt) = λ m, pctx_sexcl m K (lty_xexcl lt).
+  Proof. apply functional_extensionality=> m. apply slty_excl_plug. Qed.
+
+  (** The length of the hole of [K] at a length [m] of its root ([Some n] at a part of the
+      slice place of an array of [n] elements): the length at which [pctx_sexcl] takes the
+      exclusive bytes of the hole. *)
+  Fixpoint pctx_shlen {𝔅 𝔄} (m: option nat) (K: pctx 𝔅 𝔄) : option nat :=
+    match K with
+    | PHole => m
+    | POpened _ _ _ K => pctx_shlen m K
+    | PAsSlice n _ K => pctx_shlen (Some n) K
+    | PConcatL K _ px => pctx_shlen (match m with Some n => Some (px_len px n) | None => None end) K
+    | PConcatR _ K px => pctx_shlen (match m with Some n => Some (n - px_len px n) | None => None end) K
+    | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
+    | PAsArray _ _ _ K | PSliceAt _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_shlen None K
+    end.
+
+  Definition pctx_hlen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : option nat := pctx_shlen None K.
+
+  Lemma pctx_sexcl_ext {𝔅 𝔄} m (K: pctx 𝔅 𝔄) Xh Xh' :
+    Xh (pctx_shlen m K) = Xh' (pctx_shlen m K) → pctx_sexcl m K Xh = pctx_sexcl m K Xh'.
+  Proof.
+    induction K in m |- *; intros H; cbn [pctx_sexcl pctx_shlen] in *; try done;
+      try (by erewrite IHK); destruct m; by erewrite IHK.
+  Qed.
+
+  (** The exclusive bytes of the hole are used at its length only. *)
+  Lemma pctx_sexcl_hlen {𝔅 𝔄} m (K: pctx 𝔅 𝔄) Xh :
+    pctx_sexcl m K Xh = pctx_sexcl m K (λ _, Xh (pctx_shlen m K)).
+  Proof. by apply pctx_sexcl_ext. Qed.
+
+  Lemma pctx_excl_hlen {𝔅 𝔄} (K: pctx 𝔅 𝔄) Xh :
+    pctx_excl K Xh = pctx_excl K (λ _, Xh (pctx_hlen K)).
+  Proof. apply pctx_sexcl_hlen. Qed.
 
   (** The byte-tree interpretations of the valid fields [os] of an unfolded union, at the flags
       [o], [c] ([union_cnode]). *)
@@ -3147,10 +3211,10 @@ Section pctx.
       | Some lt => Some (λ bk', ltype_obownb bk' o c false false lt m) | None => None end) os.
 
   Fixpoint pctx_obgownb (bk: bkend) (o v iv: bool) {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (pm: ptr_meta)
-      (m: nat) : ~~𝔄 → blk_map → lpath → prfn 𝔅 → proph btree → list nat → bkend → proph btree →
+      (m: nat) : ~~𝔄 → blk_map → lpath → prfn 𝔅 → proph btree → (option nat → list nat) → bkend → proph btree →
       nat → nat → thread_id → thin_ptr → iProp Σ :=
     match K in pctx 𝔅 𝔄 return
-      ~~𝔄 → blk_map → lpath → prfn 𝔅 → proph btree → list nat → bkend → proph btree → nat →
+      ~~𝔄 → blk_map → lpath → prfn 𝔅 → proph btree → (option nat → list nat) → bkend → proph btree → nat →
       nat → thread_id → thin_ptr → iProp Σ with
     | PHole => λ _ _ _ _ tπh _ bkh tπ _ _ _ _, ⌜tπ = tπh ∧ bkh = bk⌝
     | @GPField _ 𝔄lb 𝔄 𝔄la L u lb K la => λ x ζm q r tπh Xh bkh tπ d g tid l,

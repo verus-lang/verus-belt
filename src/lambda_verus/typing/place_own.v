@@ -485,7 +485,7 @@ Section typing.
   Lemma oplace_change_bhole_res {𝔅 𝔄} tid p n (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} (lt lt': lty 𝔅)
       (f: ~~𝔅 → ~~𝔅 → Prop) (R R': iProp Σ) x :
     (lty_snode lt → pctx_hnsl K) → lty_wf_to (pctx_pos (POwn n K)) lt lt' → lty_fold lt' = lty_fold lt →
-    lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_excl lt' = lty_excl lt →
+    lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_xexcl lt' = lty_xexcl lt →
     (∀ y y', f y y' → syn_pmeta y' = syn_pmeta y) →
     hole_bconv_res (pctx_hfat K true) (pctx_mode K 1) R R' lt lt' f →
     R -∗ tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K lt) x ={⊤}=∗
@@ -532,7 +532,7 @@ Section typing.
   Lemma tctx_oplace_change_bhole_rel {𝔅 𝔄} E L p n (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} (lt lt': lty 𝔅)
       (f: ~~𝔅 → ~~𝔅 → Prop) :
     (lty_snode lt → pctx_hnsl K) → lty_wf_to (pctx_pos (POwn n K)) lt lt' → lty_fold lt' = lty_fold lt →
-    lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_excl lt' = lty_excl lt →
+    lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_xexcl lt' = lty_xexcl lt →
     (∀ y y', f y y' → syn_pmeta y' = syn_pmeta y) →
     hole_bconv (pctx_hfat K true) (pctx_mode K 1) lt lt' f →
     tctx_incl E L +[p ◁ₗown{n} pctx_plug K lt] +[p ◁ₗown{n} pctx_plug K lt']
@@ -551,7 +551,7 @@ Section typing.
 
   Lemma tctx_oplace_change_bhole {𝔅 𝔄} E L p n (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} (lt lt': lty 𝔅) :
     (lty_snode lt → pctx_hnsl K) → lty_wf_to (pctx_pos (POwn n K)) lt lt' → lty_fold lt' = lty_fold lt →
-    lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_excl lt' = lty_excl lt →
+    lty_size lt' = lty_size lt → (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → lty_xexcl lt' = lty_xexcl lt →
     hole_bconv (pctx_hfat K true) (pctx_mode K 1) lt lt' (=) →
     tctx_incl E L +[p ◁ₗown{n} pctx_plug K lt] +[p ◁ₗown{n} pctx_plug K lt']
       (λ post '-[x], post -[x]).
@@ -614,9 +614,13 @@ Section typing.
   Lemma lty_excl_struct_ofty {𝔄l} L u (tyl: typel 𝔄l) :
     lty_excl (GStructLty L u (hmap (λ _ ty, OfTy ty) tyl)) = [].
   Proof.
-    cbn [lty_excl]. generalize (struct_goffsets L u 𝔄l PMThin).
+    cbn [slty_excl]. generalize (struct_goffsets L u 𝔄l PMThin).
     induction tyl as [|𝔄 𝔄l ty tyl IH]; intros [|o offsets]; simpl; try done.
   Qed.
+
+  Lemma lty_xexcl_struct_ofty {𝔄l} L u (tyl: typel 𝔄l) :
+    lty_xexcl (GStructLty L u (hmap (λ _ ty, OfTy ty) tyl)) = λ _, [].
+  Proof. apply functional_extensionality=> m. exact (lty_excl_struct_ofty L u tyl). Qed.
 
   Lemma struct_ofty_bconv v m {𝔄l} L (tyl: typel 𝔄l) :
     hole_bconv v m (OfTy (struct_ty L tyl)) (StructLty L (hmap (λ _ ty, OfTy ty) tyl)) (=).
@@ -653,7 +657,7 @@ Section typing.
     apply (tctx_oplace_change_bhole _ _ _ _ K);
       [intros; by apply pctx_hnsl_nslice|apply lty_wf_to_all=> s; apply lty_wfg_unfold_struct; [by apply TCForall_Forall|apply lty_ileafb_hmap_ofty]|
        by rewrite /= lty_fold_ofty_fields|done|by rewrite lty_num_receipts_struct_ofty|
-       by rewrite lty_excl_struct_ofty|].
+       by rewrite ?lty_excl_struct_ofty ?lty_xexcl_struct_ofty|].
     apply struct_ofty_bconv.
   Qed.
 
@@ -665,7 +669,7 @@ Section typing.
     apply (tctx_oplace_change_bhole _ _ _ _ K);
       [intros; by apply pctx_hnsl_nslice|apply lty_wf_to_all=> s; apply lty_wfg_fold_ofty; [by intros []|done]|
        by rewrite /= lty_fold_ofty_fields|done|by rewrite lty_num_receipts_struct_ofty|
-       by rewrite lty_excl_struct_ofty|].
+       by rewrite ?lty_excl_struct_ofty ?lty_xexcl_struct_ofty|].
     apply struct_bconv_ofty.
   Qed.
 
@@ -1109,7 +1113,7 @@ Section typing.
     { lia. }
     { apply hole_ok_same. }
     { rewrite /hole_xcond /xb. destruct (pctx_xseen K), (pctx_uexcl K); simpl;
-        first [by intros _; left; split|by intros _; rewrite !lty_excl_forget|by intros []]. }
+        first [by intros _; left; split|by intros _; rewrite !lty_xexcl_forget|by intros []]. }
     { iApply prfn_sem_sized. apply sized. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }

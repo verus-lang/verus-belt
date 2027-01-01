@@ -2136,25 +2136,70 @@ Section ltype_own.
       filter (λ k, k < default 0%nat ((syn_bsize <$> 𝔅l) !! j))%nat ks) Xs).
 
   (** The exclusive bytes of a place, relative to its location: the bytes of its blocked and
-      drop-blocked leaves, which own their bytes in memory at any backend. *)
-  Fixpoint lty_excl {𝔄} (lt: lty 𝔄) : list nat :=
+      drop-blocked leaves, which own their bytes in memory at any backend. [m] is the length of
+      a slice place when it is known ([Some n]: the slice place of an array of [n] elements,
+      [AsSliceLty n], and its parts); at an unknown length ([None]) a slice place counts the
+      exclusive bytes of its arrays of known length and of the focused elements only. *)
+  Fixpoint slty_excl (m: option nat) {𝔄} (lt: lty 𝔄) : list nat :=
     match lt with
     | @UniqBlocked _ _ 𝔅 _ _ | @DropBlocked _ _ 𝔅 _ _ => seq 0 (syn_bsize 𝔅)
-    | ShrBlocked lt' _ | OpenedLty lt' _ _ _ => lty_excl lt'
-    | AsSliceLty _ _ lt' => lty_excl lt'
-    | AsArrayLty _ _ _ lt' => lty_excl lt'
+    | ShrBlocked lt' _ | OpenedLty lt' _ _ _ => slty_excl m lt'
+    | AsSliceLty n _ lt' => slty_excl (Some n) lt'
+    | AsArrayLty _ _ _ lt' => slty_excl None lt'
     | @GStructLty _ _ 𝔅l L u lts =>
         concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffsets L u 𝔅l PMThin)
-          (hcmap (λ _ lt, lty_excl lt) lts))
-    | @SumLty _ _ 𝔅l EL _ i lt' => (λ k, enum_offset EL 𝔅l i + k)%nat <$> lty_excl lt'
+          (hcmap (λ _ lt, slty_excl None lt) lts))
+    | @SumLty _ _ 𝔅l EL _ i lt' => (λ k, enum_offset EL 𝔅l i + k)%nat <$> slty_excl None lt'
+    | @SliceLty _ _ 𝔅 lt' =>
+        match m with
+        | Some n => concat ((λ j, (λ k, j * syn_bsize 𝔅 + k)%nat <$> slty_excl None lt') <$> seq 0 n)
+        | None => []
+        end
     | @ArrayLty _ _ 𝔅 n lt' =>
-        concat ((λ j, (λ k, j * syn_bsize 𝔅 + k)%nat <$> lty_excl lt') <$> seq 0 n)
-    | @ConcatLty _ _ 𝔅 l r px => lty_excl l ++ ((λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> lty_excl r)
-    | @SliceAtLty _ _ 𝔅 _ px lt_x => (λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> lty_excl lt_x
+        concat ((λ j, (λ k, j * syn_bsize 𝔅 + k)%nat <$> slty_excl None lt') <$> seq 0 n)
+    | @ConcatLty _ _ 𝔅 l r px =>
+        match m with
+        | Some n => slty_excl (Some (px_len px n)) l ++
+            ((λ k, px_len px n * syn_bsize 𝔅 + k)%nat <$> slty_excl (Some (n - px_len px n)) r)
+        | None => slty_excl None l ++ ((λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> slty_excl None r)
+        end
+    | @SliceAtLty _ _ 𝔅 lt0 px lt_x =>
+        match m with
+        | Some n => ((λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> slty_excl None lt_x) ++
+            concat ((λ j, if decide (j = px_len px 0) then [] else
+              (λ k, j * syn_bsize 𝔅 + k)%nat <$> slty_excl None lt0) <$> seq 0 n)
+        | None => (λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> slty_excl None lt_x
+        end
     | @UnionLty _ _ 𝔅l UL _ lts => union_excl UL 𝔅l
-        (hcmap (λ _ ol, match ol with Some lt => lty_excl lt | None => [] end) lts)
+        (hcmap (λ _ ol, match ol with Some lt => slty_excl None lt | None => [] end) lts)
     | _ => []
     end.
+
+  (** The exclusive bytes of a place of a sized type, or of a slice place of unknown length. *)
+  Notation lty_excl lt := (slty_excl None lt).
+
+  (** The exclusive bytes of a place as a function of its length (the exclusive bytes [Xh] of
+      the hole of a context, [pctx_excl]). *)
+  Definition lty_xexcl {𝔄} (lt: lty 𝔄) : option nat → list nat := λ m, slty_excl m lt.
+
+  Lemma lty_xexcl_ext {𝔄} (lt lt': lty 𝔄) :
+    (∀ m, slty_excl m lt = slty_excl m lt') → lty_xexcl lt = lty_xexcl lt'.
+  Proof. intros H. apply functional_extensionality=> m. apply H. Qed.
+
+  (** A place of a sized type is not a slice place: its exclusive bytes do not depend on the
+      length. *)
+  Lemma slty_excl_sized {𝔄} (lt: lty 𝔄) m : syn_sized 𝔄 → slty_excl m lt = lty_excl lt.
+  Proof.
+    induction lt; intros Hs; cbn [slty_excl]; try done; try by rewrite IHlt.
+    all: exfalso; revert Hs; by compute.
+  Qed.
+
+  Lemma lty_xexcl_sized {𝔄} (lt: lty 𝔄) : syn_sized 𝔄 → lty_xexcl lt = λ _, lty_excl lt.
+  Proof. intros Hs. apply functional_extensionality=> m. by apply slty_excl_sized. Qed.
+
+  Lemma lty_xexcl_sized_eq {𝔄} (lt lt': lty 𝔄) :
+    syn_sized 𝔄 → lty_excl lt = lty_excl lt' → lty_xexcl lt = lty_xexcl lt'.
+  Proof. intros Hs H. by rewrite !lty_xexcl_sized // H. Qed.
 
   (** The exclusive bytes of the fields of a union, relative to the fields. *)
   Definition ults_excl {𝔅l} (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) : list (list nat) :=
@@ -3651,6 +3696,8 @@ Section ltype_own.
     | _ => λ _ _ _ _ _, False%I
     end.
 End ltype_own.
+
+Notation lty_excl lt := (slty_excl None lt).
 
 (** The interpretation outside the bodies of unique borrows ([o = false]). *)
 Notation ofty_owned_at := (ofty_owned_atb []).

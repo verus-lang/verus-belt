@@ -671,7 +671,7 @@ Section pctx_tree.
     prfn_lshape lt r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
     ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh (pctx_depth K d) g tid
       (pctx_thin_ptr K (lty_size lt) x l) ∗
-    pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_excl lt) bkh tπ d g tid l ⊢
+    pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_xexcl lt) bkh tπ d g tid l ⊢
     ltype_obownb bk o false v iv (pctx_plug K lt) m (pctx_pat K p) (pctx_rfn K x ζm q r) tπ d g tid l.
   Proof.
     rename select (PctxNoRef K) into HK. rewrite /PctxNoRef in HK.
@@ -851,7 +851,7 @@ Section pctx_tree.
     ltype_obownb bk o false v iv (pctx_plug K lt) m (pctx_pat K p) (pctx_rfn K x ζm q r) tπ d g tid l ⊢
     ∃ tπh bkh, ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh
       (pctx_depth K d) g tid (pctx_thin_ptr K (lty_size lt) x l) ∗
-    pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_excl lt) bkh tπ d g tid l ∗
+    pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_xexcl lt) bkh tπ d g tid l ∗
     ⌜∀ π, length (bt_bytes (tπh π)) = syn_vbsize (pctx_get K x)⌝.
   Proof.
     rename select (PctxNoRef K) into HK. rewrite /PctxNoRef in HK.
@@ -2562,7 +2562,7 @@ Section pctx_tree.
 
   (** The rest of a place at any tree of the root. *)
   Definition pctx_obgownx (o v iv: bool) {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (pm: ptr_meta) (m: nat)
-      (x: ~~𝔄) (ζm: blk_map) (q: lpath) (r: prfn 𝔅) (tπh: proph btree) (Xh: list nat) (bkh: bkend)
+      (x: ~~𝔄) (ζm: blk_map) (q: lpath) (r: prfn 𝔅) (tπh: proph btree) (Xh: option nat → list nat) (bkh: bkend)
       (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ tπ, pctx_obgown o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l.
 
