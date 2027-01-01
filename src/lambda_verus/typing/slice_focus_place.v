@@ -33,8 +33,12 @@ Section slice_focus_place.
 
   Lemma lty_excl_sliceat_elem b {𝔄} (lt: lty 𝔄) px :
     lty_colok b lt = true → pat_blk_lfts (lty_pat lt) = [] →
-    lty_excl (SliceAtLty lt px lt) = lty_excl (SliceLty lt).
-  Proof. intros Hc Hp. by rewrite /= (lty_colok_excl b lt). Qed.
+    lty_xexcl (SliceAtLty lt px lt) = lty_xexcl (SliceLty lt).
+  Proof.
+    intros Hc Hp. have Hx := lty_colok_excl b lt Hc Hp.
+    apply lty_xexcl_ext=> [[n|]]; cbn [slty_excl]; rewrite Hx //=.
+    induction (seq 0 n) as [|j js IH]; [done|]. simpl. by case_decide.
+  Qed.
 
   Lemma lty_num_receipts_sliceat_elem {𝔄} (lt: lty 𝔄) px :
     (∀ e mm, lty_ncol lt e mm = 0) →

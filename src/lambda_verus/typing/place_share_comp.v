@@ -3030,13 +3030,17 @@ Section cunblk.
   Proof. intros H bk v m r tπ d g tid l Hv. by iApply (proj1 (cunblk_bown_gen α) _ _ _ H). Qed.
 
   Lemma cunblk_excl_gen α :
-    (∀ 𝔄 lt lt', lty_cunblk α 𝔄 lt lt' → lty_excl lt' = lty_excl lt) ∧
+    (∀ 𝔄 lt lt', lty_cunblk α 𝔄 lt lt' → ∀ m, slty_excl m lt' = slty_excl m lt) ∧
     (∀ 𝔄l lts lts', ltys_cunblk α 𝔄l lts lts' →
       hcmap (λ _ lt, lty_excl lt) lts' = hcmap (λ _ lt, lty_excl lt) lts) ∧
-    (∀ 𝔄 lt lt', slty_cunblk α 𝔄 lt lt' → lty_excl lt' = lty_excl lt).
-  Proof. apply lty_cunblk_comb; intros; simpl; try congruence. by rewrite H. Qed.
-  Lemma lty_cunblk_excl α {𝔄} (lt lt': lty 𝔄) : lty_cunblk α 𝔄 lt lt' → lty_excl lt' = lty_excl lt.
-  Proof. apply cunblk_excl_gen. Qed.
+    (∀ 𝔄 lt lt', slty_cunblk α 𝔄 lt lt' → ∀ m, slty_excl m lt' = slty_excl m lt).
+  Proof.
+    apply lty_cunblk_comb; intros; try destruct m; simpl;
+      repeat match goal with H : ∀ _, slty_excl _ _ = slty_excl _ _ |- _ => rewrite H; clear H end;
+      try congruence.
+  Qed.
+  Lemma lty_cunblk_excl α {𝔄} (lt lt': lty 𝔄) : lty_cunblk α 𝔄 lt lt' → lty_xexcl lt' = lty_xexcl lt.
+  Proof. intros H. apply lty_xexcl_ext=> m. by apply (cunblk_excl_gen α). Qed.
 
   Lemma cunblk_fold_gen α :
     (∀ 𝔄 lt lt', lty_cunblk α 𝔄 lt lt' → lty_fold lt' = lty_fold lt) ∧
@@ -3317,8 +3321,11 @@ Section cunblk.
   Proof. intros [H|H]; [exact (proj1 (cunblk_rfn_gen α) _ _ _ H)|exact (proj2 (proj2 (cunblk_rfn_gen α)) _ _ _ H)]. Qed.
   Lemma xcunblk_wfg α {𝔄} (lt lt': lty 𝔄) : lty_xcunblk α lt lt' → ∀ s, lty_wfg s lt → lty_wfg s lt'.
   Proof. intros [H|H]; [exact (proj1 (cunblk_wfg_gen α) _ _ _ H)|exact (proj2 (proj2 (cunblk_wfg_gen α)) _ _ _ H)]. Qed.
-  Lemma xcunblk_excl α {𝔄} (lt lt': lty 𝔄) : lty_xcunblk α lt lt' → lty_excl lt' = lty_excl lt.
-  Proof. intros [H|H]; [exact (proj1 (cunblk_excl_gen α) _ _ _ H)|exact (proj2 (proj2 (cunblk_excl_gen α)) _ _ _ H)]. Qed.
+  Lemma xcunblk_excl α {𝔄} (lt lt': lty 𝔄) : lty_xcunblk α lt lt' → lty_xexcl lt' = lty_xexcl lt.
+  Proof.
+    intros [H|H]; apply lty_xexcl_ext=> m;
+      [exact (proj1 (cunblk_excl_gen α) _ _ _ H m)|exact (proj2 (proj2 (cunblk_excl_gen α)) _ _ _ H m)].
+  Qed.
   Lemma xcunblk_nrc_S α {𝔄} (lt lt': lty 𝔄) : lty_xcunblk α lt lt' → ∀ e mm k,
     lty_num_receipts lt' (S e) mm + lty_num_receipts lt 1 k = lty_num_receipts lt (S e) mm + lty_num_receipts lt' 1 k.
   Proof. intros [H|H]; [exact (proj1 (cunblk_nrc_S_gen α) _ _ _ H)|exact (proj2 (proj2 (cunblk_nrc_S_gen α)) _ _ _ H)]. Qed.

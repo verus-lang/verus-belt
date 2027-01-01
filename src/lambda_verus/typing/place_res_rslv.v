@@ -210,7 +210,10 @@ Section lty_res.
   Local Lemma fields_res_excl E L {𝔄l} (lts lts': hlist lty 𝔄l) k Φl :
     fields_res E L lts lts' k Φl →
     hcmap (λ _ lt, lty_excl lt) lts' = hcmap (λ _ lt, lty_excl lt) lts.
-  Proof. induction 1 as [|?????????? [_ _ _ _ Hx _] _ IH]; [done|]. by rewrite /= Hx IH. Qed.
+  Proof.
+    induction 1 as [|?????????? [_ _ _ _ Hx _] _ IH]; [done|].
+    have Hx0 := equal_f Hx None. rewrite /lty_xexcl in Hx0. by rewrite /= Hx0 IH.
+  Qed.
 
   Local Lemma fields_res_upd {iv: bool} E L {𝔄l} (lts lts': hlist lty 𝔄l) k Φl bk G m xs ζm q j offsets tπs
       d g D tid l s u :
@@ -261,7 +264,7 @@ Section lty_res.
     { intros x ζm q. rewrite !lty_rfn_struct. by rewrite (fields_res_rfn E L lts lts' k Φl). }
     { by apply (fields_res_pat E L lts lts' k Φl). }
     { by fun_ext=> e; fun_ext=> mm; apply (fields_res_nrc E L _ _ k Φl). }
-    { cbn [slty_excl]. by rewrite (fields_res_excl E L lts lts' k Φl). }
+    { apply lty_xexcl_ext=> ?. cbn [slty_excl]. by rewrite (fields_res_excl E L lts lts' k Φl). }
     iIntros (bk v iv G m x ζm q tπ d g D tid l s _ Hv Hw ? Hd Hg) "#LFT #LCNT #PROPH #UNIQ #TIME #E #L G #⧖ Own".
     rewrite lty_wfg_struct in Hw. destruct Hw as (_ & _ & _ & _ & _ & Hw).
     cbn [ltype_obownb lty_pat]. rewrite !lty_rfn_struct /struct_bnodeb.

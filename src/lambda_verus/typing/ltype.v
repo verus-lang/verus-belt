@@ -2197,6 +2197,9 @@ Section ltype_own.
   Lemma lty_xexcl_sized {𝔄} (lt: lty 𝔄) : syn_sized 𝔄 → lty_xexcl lt = λ _, lty_excl lt.
   Proof. intros Hs. apply functional_extensionality=> m. by apply slty_excl_sized. Qed.
 
+  Lemma lty_xexcl_nil {𝔄} (lt: lty 𝔄) : (∀ m, slty_excl m lt = []) → lty_xexcl lt = λ _, [].
+  Proof. intros H. apply functional_extensionality=> m. apply H. Qed.
+
   Lemma lty_xexcl_sized_eq {𝔄} (lt lt': lty 𝔄) :
     syn_sized 𝔄 → lty_excl lt = lty_excl lt' → lty_xexcl lt = lty_xexcl lt'.
   Proof. intros Hs H. by rewrite !lty_xexcl_sized // H. Qed.
