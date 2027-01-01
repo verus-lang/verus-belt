@@ -486,7 +486,7 @@ Section slice_union_unblock.
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { by intros _. }
+    { rewrite /hole_xok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
     { iApply proph_obs_true=> π. rewrite !lty_rfn_sem_sshape //. rewrite /ys' length_zip_with Hl Nat.min_id //. }
     { iLeft. iPureIntro. subst lt lt'. cbn [lty_pat]. rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug.
       split; [apply pat_blk_lfts_plug_mono; set_solver|].

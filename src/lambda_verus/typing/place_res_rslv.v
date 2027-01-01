@@ -892,7 +892,7 @@ Section typing.
       { apply lty_rok_rfn. }
       { lia. }
       { apply hole_keep_ok, hole_keep_bytes; [done|by intros; rewrite Hrfn|by apply hole_rpin_same_marks]. }
-      { by intros _. }
+      { first [by apply hole_xok_of_eq|by intros _]. }
       { iApply proph_obs_true=> π. by rewrite Hrfn. }
       { by iLeft. }
       { done. }

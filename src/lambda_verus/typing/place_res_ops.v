@@ -5149,7 +5149,7 @@ Section unblock.
         (syn_vbsize w) fbs.
     { destruct Hfb1 as [[Hlfb Hfv1] [HR1 _]]. split_and!; try done;
         try (intros n' π; by rewrite prfn_bmask_inl).
-      all: try (intros Hs j Hj; apply elem_of_seq in Hj; rewrite syn_vbsize_sized //; lia).
+      all: try (intros Hs ? j Hj; apply elem_of_seq in Hj; rewrite syn_vbsize_sized //; lia).
       all: try (intros Hs Hn; rewrite syn_nocellv_sized // in Hn; destruct Hfv1 as (fv' & Hfv' & Hrep);
         rewrite -ty_fval_eq syn_fval_nocell // in Hfv';
         apply fmap_Some_1 in Hfv' as (v & _ & ->); rewrite fv_top_lift in Hrep;

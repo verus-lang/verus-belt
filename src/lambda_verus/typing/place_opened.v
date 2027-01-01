@@ -405,7 +405,7 @@ Section opened.
     pctx_uend K = None → opened_conv lt lt' →
     vplace_conv_r K (OpenedLty lt ty κo κl) (OpenedLty lt' ty κo κl) (=) True True.
   Proof.
-    intros Hu (Hr & Hx & Hc). split; [intros _; exact Hx|].
+    intros Hu (Hr & Hx & Hc). split; [by apply hole_xok_of_eq|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ?? Hvf ?) "_ _ _ _ #Wf _ G _ _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown]. rewrite /= /opened_bnode. iDestruct "H" as "[Tok H]".
     iDestruct (Hc with "Wf H") as "H"; [done|]. iMod (fupd_mask_mono with "H") as "H"; [set_solver|].

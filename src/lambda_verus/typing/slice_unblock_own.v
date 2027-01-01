@@ -974,6 +974,12 @@ Section slice_unblock_own.
     apply andb_prop in H as [_ H]. by apply IHK.
   Qed.
 
+  Lemma pctx_fat_xseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) : pctx_fat K true = true → pctx_xseen K = false.
+  Proof.
+    induction K; simpl; intros H; try discriminate; try done; try by apply IHK.
+    apply andb_prop in H as [_ H]. by apply IHK.
+  Qed.
+
   Lemma pctx_fat_depth {𝔅 𝔄} (K: pctx 𝔅 𝔄) d : pctx_fat K true = true → pctx_depth K d = d.
   Proof.
     induction K; simpl; intros H; try discriminate; try done; try by apply IHK.
@@ -1198,7 +1204,9 @@ Section slice_unblock_own.
       with "[Hb F]") as "Hb".
     { apply lty_rfn_lshape. }
     { rewrite lty_rfn_pmeta; [|by apply lty_sshape_pmok]. rewrite /ys' /= length_zip_with Hl Nat.min_id //. }
-    { rewrite (pctx_fat_mode Kt 0 Hft) (pctx_fat_depth Kt d' Hft). iFrame. }
+    { rewrite (pctx_fat_mode Kt 0 Hft) (pctx_fat_depth Kt d' Hft). iFrame "Hb".
+      rewrite (pctx_obgownb_xh Kt _ _ _ _ _ _ _ _ _ (lty_xexcl Sl') (lty_xexcl Sl)); [iFrame|].
+      by apply pctx_fat_xseen. }
     set v0' := pctx_set Kt v0 ys'.
     have Hr' : lty_rfn lt' v0' ζm q = pctx_rfn Kt v0 ζm q (lty_rfn Sl' ys' ζm qt).
     { rewrite /lt' lty_rfn_plug /v0' pctx_get_set; [|by apply pctx_fat_in]. by rewrite pctx_rfn_set; [|apply pctx_fat_in]. }
@@ -1231,7 +1239,7 @@ Section slice_unblock_own.
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { intros _. rewrite /lt /lt' !lty_excl_plug. by cbn [slty_excl]. }
+    { rewrite /hole_xok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
     { iApply proph_obs_true=> π. rewrite Hr' /lt lty_rfn_plug -/v0 -/ys -/qt.
       apply pctx_rfn_sem_pmeta_fat; [done|]. rewrite !lty_rfn_sem_sshape //.
       rewrite /ys' length_zip_with Hl Nat.min_id //. }

@@ -383,7 +383,7 @@ Section puniq.
   Proof.
     intros Hx Hc. split.
     { intros Hs. have Hz : syn_sized 𝔅 by apply sized.
-      by rewrite (lty_xexcl_sized lt' Hz) (lty_xexcl_sized lt Hz) (Hx Hs). }
+      by rewrite (slty_excl_sized lt' _ Hz) (slty_excl_sized lt _ Hz) (Hx Hs). }
     iIntros (x ζm dh gh D tid lh tπh bkh G E _ ???? Hv ?) "LFT PROPH UNIQ TIME Wf Gk G ⧖ £ ⧗ H".
     rewrite hole_bown_unfat //.
     iMod (Hc with "LFT PROPH UNIQ TIME Wf Gk G ⧖ £ ⧗ H") as (y' ζl' q tπh' ???) "[toks VS]"; [done..|].
@@ -425,7 +425,9 @@ Section puniq.
       hole_bown bk false false iv lt' k (lty_pat lt') (lty_rfn lt y ζm q) tπ d g tid l) →
     vplace_conv K κx lt lt' (=).
   Proof.
-    intros Hx Hr Hc. apply vplace_conv_sized; [intros Hs; exact (f_equal (λ f, f None) (Hx Hs))|].
+    intros Hx Hr Hc. apply vplace_conv_sized.
+    { intros Hs. have Hz : syn_sized 𝔅 by apply sized.
+      move: (Hx Hs). by rewrite (slty_excl_sized lt' _ Hz) (slty_excl_sized lt _ Hz). }
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "_ _ _ _ _ _ G _ _ _ H".
     iModIntro. iExists (pctx_get K x), [], 1%Qp, tπh. iSplit; [done|].
     iSplit; [iPureIntro; intros ζl; by rewrite app_nil_r Hr|].

@@ -155,7 +155,7 @@ Section shrblk_conv.
        ltype_obownb bk true false false iv lt m (lty_pat lt) (lty_rfn lt x ζm q) (λ _, bt_leaf fbs) d g tid l) →
     vplace_conv_r K (ShrBlocked (OfTy (lty_fold lt)) α) (ShrBlocked lt α) (=) True True.
   Proof.
-    intros Hu Hn Hx Hr Hc. split; [intros _; apply lty_xexcl_sized_eq; [apply sized|by rewrite /= Hx]|].
+    intros Hu Hn Hx Hr Hc. split; [apply hole_xok_of_eq, lty_xexcl_sized_eq; [apply sized|by rewrite /= Hx]|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ?? Hvf ?) "_ _ _ _ _ _ G _ _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown]. rewrite ltype_obownb_unfat //.
     iDestruct (shrblk_leaf_unfold with "H") as (fbs Ht) "H"; [done|apply Hr|intros; apply Hc|].
@@ -178,7 +178,7 @@ Section shrblk_conv.
          ▷^m ty_gho_own (lty_fold lt) x d g tid) →
     vplace_conv_r K (ShrBlocked lt α) (ShrBlocked (OfTy (lty_fold lt)) α) (=) True True.
   Proof.
-    intros Hu Hn Hx Hr Hc. split; [intros _; apply lty_xexcl_sized_eq; [apply sized|by rewrite /= Hx]|].
+    intros Hu Hn Hx Hr Hc. split; [apply hole_xok_of_eq, lty_xexcl_sized_eq; [apply sized|by rewrite /= Hx]|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ?? Hvf ?) "_ _ _ _ _ _ G _ _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown]. rewrite ltype_obownb_unfat //.
     iDestruct (shrblk_leaf_fold with "H") as (fbs Ht) "H"; [done|apply Hr|intros; apply Hc|].

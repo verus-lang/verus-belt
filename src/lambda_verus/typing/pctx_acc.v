@@ -1600,9 +1600,22 @@ Section pctx_acc.
     end.
 
   (** The condition on the exclusive bytes of a new hole [lt'] of [K]: those of the old one
-      [lt], if the frame sees them. *)
+      [lt] at the length at which the frame sees the hole ([pctx_hlen]), if the frame sees
+      them. *)
   Definition hole_xok {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) : Prop :=
-    pctx_xseen K → lty_xexcl lt' = lty_xexcl lt.
+    pctx_xseen K → slty_excl (pctx_hlen K) lt' = slty_excl (pctx_hlen K) lt.
+
+  Lemma hole_xok_of_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) :
+    lty_xexcl lt' = lty_xexcl lt → hole_xok K lt lt'.
+  Proof. intros H _. exact (f_equal (λ X, X (pctx_hlen K)) H). Qed.
+
+  (** Below a union step, the length of the hole does not depend on the length of the root. *)
+  Lemma pctx_xseen_shlen {𝔅 𝔄} (K: pctx 𝔅 𝔄) m :
+    pctx_xseen K → pctx_shlen m K = pctx_hlen K.
+  Proof.
+    rewrite /pctx_hlen. induction K in m |- *; cbn [pctx_xseen pctx_shlen]; intros H; try done;
+      (transitivity (pctx_shlen None K); [by apply IHK|symmetry; by apply IHK]).
+  Qed.
 
   Lemma pctx_sexcl_noreg {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) Xh Xh' :
     pctx_in_region K = false → pctx_sexcl mx K Xh = pctx_sexcl mx K Xh'.
@@ -1629,6 +1642,35 @@ Section pctx_acc.
       rewrite (pctx_excl_noreg K Xh Xh' Hr). by setoid_rewrite IHK.
   Qed.
 
+  (** A frame uses the exclusive bytes of the hole at the length at which it sees the hole
+      ([pctx_hlen]) only. *)
+  Lemma pctx_obgownb_xh_hlen {𝔅 𝔄} (K: pctx 𝔅 𝔄) Xh Xh' :
+    (pctx_xseen K → Xh (pctx_hlen K) = Xh' (pctx_hlen K)) →
+    ∀ (iv o v: bool) bk n pm m x ζm q r tπh bkh tπ d g tid l,
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊣⊢
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh' bkh tπ d g tid l.
+  Proof.
+    induction K; intros Hx iv' o' v' bk' n' pm' m' x' ζm' q' r' tπh' bkh' tπ' d' g' tid' l';
+      cbn [pctx_obgownb]; try done.
+    all: try (have IH : pctx_xseen K → Xh (pctx_hlen K) = Xh' (pctx_hlen K) by
+      (intros H; move: (Hx H); cbn [pctx_hlen pctx_shlen]; rewrite ?(pctx_xseen_shlen K _ H); done)).
+    all: try (by setoid_rewrite (IHK IH)).
+    - destruct (psum_proj _ _); [|done]. by setoid_rewrite (IHK IH).
+    - have IH : pctx_xseen K → Xh (pctx_hlen K) = Xh' (pctx_hlen K).
+      { intros H. apply Hx. cbn [pctx_xseen]. apply orb_True. by right. }
+      have Hex : pctx_excl K Xh = pctx_excl K Xh'.
+      { destruct (pctx_in_region K) eqn:Hr; [|by apply pctx_excl_noreg].
+        apply pctx_sexcl_ext. apply Hx. cbn [pctx_xseen]. apply orb_True. left. by rewrite Hr. }
+      destruct (x'.2 -!! _); [|done]. rewrite Hex. by setoid_rewrite (IHK IH).
+  Qed.
+
+  Lemma pctx_obgownb_xok {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh
+      (lt lt': lty 𝔅) bkh tπ d g tid l :
+    hole_xok K lt lt' →
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh (lty_xexcl lt) bkh tπ d g tid l ⊣⊢
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh (lty_xexcl lt') bkh tπ d g tid l.
+  Proof. intros Hx. apply pctx_obgownb_xh_hlen. intros H. symmetry. by apply Hx. Qed.
+
   (** The modes of an access: shared ([xb = false]) or exclusive ([xb = true],
       [typing/pctx_xacc.v]). If the frame sees the exclusive bytes of the hole ([pctx_xseen K]),
       an exclusive access is to a sized hole that owns its bytes ([lty_forget], [pat_tok]) or
@@ -1641,6 +1683,15 @@ Section pctx_acc.
 
   Definition hole_xcond (xb: bool) {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (p': lpat) : Prop :=
     if xb then pctx_xseen K → lty_forget lt' ∧ pat_tok p' ∨ lty_xleaf lt' p' else hole_xok K lt lt'.
+
+  (** A step that keeps the unions that see the hole and the length at which they see it. *)
+  Lemma hole_xcond_step (xb: bool) {𝔅 𝔄 𝔄'} (K: pctx 𝔅 𝔄) (K': pctx 𝔅 𝔄') (lt lt': lty 𝔅) p' :
+    pctx_xseen K' = pctx_xseen K → (∃ m, pctx_hlen K' = pctx_shlen m K) →
+    hole_xcond xb K' lt lt' p' → hole_xcond xb K lt lt' p'.
+  Proof.
+    intros Hs [mm Hl]. rewrite /hole_xcond /hole_xok Hs. destruct xb; [done|].
+    intros H Hx. rewrite -(pctx_xseen_shlen K mm Hx) -Hl. by apply H.
+  Qed.
 
   (** In a region, a frame that does not see the exclusive bytes of the hole has no union
       step: the hole is at the backend of the root. *)
@@ -2296,7 +2347,8 @@ Section pctx_acc.
   Proof.
     iIntros (iv o v 𝔅 𝔄 K E lt m p r x ζm q tπh bkh tπ d g dh gh tid l _ _ _ _ _ _) "Fr H".
     iModIntro. iExists (lty_xexcl lt), bkh. iSplit; [iPureIntro; split; [done|by right]|]. iFrame.
-    iIntros (lt' p' r' tπh' dh' gh' Hx _ _) "Fr H !>". iExists (lty_xexcl lt). by iFrame.
+    iIntros (lt' p' r' tπh' dh' gh' Hx _ _) "Fr H !>". iExists (lty_xexcl lt'). iFrame "H".
+    iSplit; [done|]. rewrite -(pctx_obgownb_xok K _ _ _ _ _ _ _ _ _ lt lt' _ _ _ _ _ _ Hx). iExact "Fr".
   Qed.
 
   (** A context in a region: through its frame. *)
@@ -2783,8 +2835,8 @@ Section pctx_acc.
     iIntros (lt' p' r' dh' gh' dn gn ζl' qq R ob tπh' Hs' Hf Hsz Hr Hpm' Hrok Hlsh' (? & ? & ? & ?) Hc Hx)
       "#Hsm Oks ⧖ G' P toks VS".
     iMod ("Cl" $! lt' p' r' dh' gh' dn gn ζl' qq R ob tπh'
-      with "[//] [//] [//] [//] [//] [//] [//] [%] [//] [//] Hsm Oks ⧖ G' P toks VS")
-      as (tπ') "(%Hb & Own & $ & $)"; [done|].
+      with "[//] [//] [//] [//] [//] [//] [//] [%] [//] [%] Hsm Oks ⧖ G' P toks VS")
+      as (tπ') "(%Hb & Own & $ & $)"; [done|by apply (hole_xcond_step xb K (PAsSlice n ty K) _ _ _ eq_refl (ex_intro _ _ eq_refl))|].
     have Ex : array_to_list (pctx_xset (PAsSlice n ty K) x ob) = pctx_xset K (array_to_list x) ob.
     { destruct ob; [|done]. simpl.
       by rewrite array_to_list_parray parray_to_list_set ?pctx_bset_length ?length_array_to_list. }
@@ -3368,6 +3420,13 @@ Section pctx_acc.
   Qed.
 
 End pctx_acc.
+
+(** [hole_xok K lt lt']: by [xexcl_solve] at every length, or at the length at which [K] sees
+    the hole. *)
+Ltac hole_xok_solve :=
+  first [solve [apply hole_xok_of_eq; xexcl_solve] |
+    solve [let H := fresh in intros H; clear H;
+      lazymatch goal with |- slty_excl ?m _ = slty_excl ?m _ => destruct m; slty_excl_nil end]].
 
 
 (** * Places rooted at a value

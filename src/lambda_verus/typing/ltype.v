@@ -3737,7 +3737,8 @@ Proof. intros H. induction l as [|a l IH]; [done|]. by rewrite fmap_cons /= H IH
 
 (** Proofs that places without exclusive bytes at any length (no blocked leaves) have none:
     [slty_excl_nil] for [slty_excl m lt = []], [xexcl_solve] for [lty_xexcl lt' = lty_xexcl lt]
-    (and [hole_xok]) when both sides are empty or [lt'] is a split of the uniform [lt]. *)
+    when both sides are empty or [lt'] is a split of the uniform [lt] ([hole_xok_solve] in
+    [typing/pctx_acc.v] for [hole_xok]). *)
 Ltac slty_excl_nil :=
   cbn [slty_excl]; simpl;
   repeat (rewrite concat_fmap_nil_fun; [|intros ?; try case_decide; done]);

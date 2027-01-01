@@ -111,7 +111,7 @@ Section sum_any_deep.
   Proof.
     intros Hf Hx Hwf. destruct (lty_wfg_sumany_inv _ _ Hwf) as (_ & _ & _ & _ & Hc).
     apply (vplace_conv_node_same_bmix K); [done|done|by rewrite /= Hf|done|done| | |done].
-    - intros Hs. apply lty_xexcl_ext=> ?. cbn [slty_excl]. by rewrite Hx.
+    - intros Hs. cbn [slty_excl]. by rewrite Hx.
     - intros bk v iv m y ζm q tπ d g tid l _. rewrite lty_rfn_sum. case_match eqn:Ha; last first.
       { cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]". }
       apply psum_proj_Some in Ha. rewrite Ha lty_rfn_sumany_pinj. iIntros "H". iSplit; [done|].
@@ -129,7 +129,7 @@ Section sum_any_deep.
   Proof.
     intros Hx Hwf. apply (vplace_conv_node_same K);
       [done|done|by rewrite lty_fold_sumany_sum|done|done|apply sumany_sum_pat_sub| | |done].
-    - intros Hs. apply lty_xexcl_ext=> ?. cbn [slty_excl]. by rewrite Hx.
+    - intros Hs. cbn [slty_excl]. by rewrite Hx.
     - intros bk v iv m y ζm q tπ d g tid l [a ->]. rewrite lty_rfn_sumany_pinj lty_rfn_sum_in.
       iIntros "H". iSplit; [done|].
       rewrite (sumany_sum_obown _ _ _ _ _ (sumany_tyl lts)) (pat_nth_sumany (EL:=EL)).
@@ -517,7 +517,7 @@ Section sum_any_deep.
     { apply lty_rfn_lshape. }
     { lia. }
     { rewrite Hy Hr. apply hole_ok_same. }
-    { intros Hs. apply lty_xexcl_ext=> ?. cbn [slty_excl]. by rewrite Hx. }
+    { intros Hs. cbn [slty_excl]. by rewrite Hx. }
     { iApply proph_obs_true=> π. by rewrite Hy Hr. }
     { iLeft. iPureIntro. apply sumany_sum_pat_sub. }
     { done. }

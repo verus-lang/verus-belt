@@ -255,7 +255,7 @@ Section slice_enum_place.
     destruct (pctx_pos_oplace n K) as (Hv & _).
     apply (tctx_oplace_change_bhole _ _ _ _ K);
       [by intros|rewrite /lty_wf_to /lty_wf_at; by apply lty_wfg_slice_elem_noview|by rewrite /= Hf|done|
-       intros e mm; cbn [lty_num_receipts]; apply Hn|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_conv_noview_xexcl])|].
+       intros e mm; cbn [lty_num_receipts]; apply Hn|(first [hole_xok_solve | (apply hole_xok_of_eq; by eapply elem_conv_noview_xexcl) | xexcl_solve | by eapply elem_conv_noview_xexcl])|].
     by apply slice_elem_noview_bconv.
   Qed.
 
@@ -279,7 +279,7 @@ Section slice_enum_place.
     - intros. by apply rfn_conv_slice_elem_noview.
     - by iIntros.
     - apply (vhole_conv_concats_rfn K PHole _ _ (λ _, True) (λ _ _, True));
-        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_conv_noview_xexcl])| |].
+        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|(first [hole_xok_solve | (apply hole_xok_of_eq; by eapply elem_conv_noview_xexcl) | xexcl_solve | by eapply elem_conv_noview_xexcl])| |].
       + intros. by apply rfn_conv_slice_elem_noview.
       + iIntros (xl _ bk iv E' m ζm ys q tπ d g tid l _) "H !>". iSplit; [done|].
         by iApply slice_elem_noview_obown.

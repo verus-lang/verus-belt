@@ -874,7 +874,7 @@ Section union_rules.
     vplace_conv_gen (ℭl:=[]) K (OfTy (union_ty UL tyl)) (UnionLty UL tyl (uleaves tyl vm))
       (λ _, True) (λ y _, upat_p y.2 = vm) True.
   Proof.
-    intros Hap. split; [intros _; by rewrite /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty|].
+    intros Hap. split; [first [apply hole_xok_of_eq; by rewrite /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty | intros _; by rewrite /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty]|].
     iIntros (_ xl x ζm dh gh D tid lh tπh bkh G E _ Hvm ? HE ?? Hv ?)
       "#LFT #PROPH #UNIQ _ #Wf #Gk G _ _ _ H".
     set y := pctx_get K x.
@@ -936,7 +936,7 @@ Section union_rules.
   Lemma vplace_conv_union_fold {UL 𝔄l 𝔄} (K: pctx (unionₛ UL 𝔄l) 𝔄) κx (tyl: typel 𝔄l) os :
     vplace_conv K κx (UnionLty UL tyl (uofty os)) (OfTy (union_ty UL (uftys tyl os))) (=).
   Proof.
-    split; [intros _; by rewrite ?lty_excl_union_uofty ?lty_xexcl_union_uofty|].
+    split; [first [apply hole_xok_of_eq; by rewrite ?lty_excl_union_uofty ?lty_xexcl_union_uofty | intros _; by rewrite ?lty_excl_union_uofty ?lty_xexcl_union_uofty]|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E _ ? HE ?? Hv ?) "#LFT #PROPH #UNIQ _ #Wf #Gk G _ £ _ H".
     iDestruct (lc_weaken 1 with "£") as "£"; [lia|].
     rewrite hole_bown_unfat //.
@@ -993,7 +993,7 @@ Section union_rules.
       uapart UL 𝔄l (hcmap (λ _ o, bool_decide (is_Some o)) (usel tyl (<[fin_to_nat j:=false]> vm))).
     { rewrite hcmap_usel_insert_false. apply uapart_insert_false. }
     destruct (pctx_uend K) as [κ|] eqn:Hu; last first.
-    { apply vplace_conv_sized; [intros _; by rewrite /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty|].
+    { apply vplace_conv_sized; [first [apply hole_xok_of_eq; by rewrite /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty | intros _; by rewrite /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty]|].
       iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "_ _ _ _ #Wf _ G _ _ _ H".
       have HbE : ↑bkN ⊆ E by etrans; [apply bkN_lazyE|]; etrans; [|exact HE]; set_solver.
       rewrite (pctx_kind_owned K) //. cbn [hole_bown]. set y := pctx_get K x.
@@ -2035,7 +2035,7 @@ Section union_write.
       with "LFT PROPH UNIQ [] H1 £f [£f1] P") as "[P H1]";
       [solve_ndisj|by rewrite HfT|done|apply lty_num_receipts_le_of_eq; symmetry; apply lty_num_receipts_union_uofty|done|
        apply lty_wf_to_all=> s; apply lty_wfg_fold_ofty; [by intros []|done]|
-       intros _; by rewrite /lt /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty|intros ??; apply prfn_rsv_in| | |].
+       first [apply hole_xok_of_eq; by rewrite /lt /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty | intros _; by rewrite /lt /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty]|intros ??; apply prfn_rsv_in| | |].
     { iApply (guards_transitive with "Hα"). iApply llftl_intersect_incl_l. }
     { iIntros (G' tπh bkh dh gh ?) "#Wf #UI #G'G G' H".
       iMod (hole_union_fold K static tyl (usel tyl vm) x₀ ζm with "LFT PROPH UNIQ Wf [] G' £f1 H")
@@ -2099,7 +2099,7 @@ Section union_write.
     iMod (vplace_at_change_hole K (OfTy T) lt' x' ζm Dn tid v _ (fractional.half γh)
       with "LFT PROPH UNIQ Hu H1 £u [] Own") as "[Own H1]";
       [solve_ndisj|by rewrite lty_fold_union_leaves|done|apply lty_num_receipts_le_of_eq, lty_num_receipts_union_uofty|
-       apply pat_blk_union_uofty| |intros _; by rewrite /lt' /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty| | |].
+       apply pat_blk_union_uofty| |first [apply hole_xok_of_eq; by rewrite /lt' /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty | intros _; by rewrite /lt' /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty]| | |].
     { intros H. apply (lty_wfg_unfold_union _ T); [by apply TCForall_Forall|apply uofty_ileaf|done]. }
     { intros ζl _. rewrite /lt' /uleaves (lty_rfn_union_uofty _ _ _ _ _ Hp'). apply prfn_rsv_uin. }
     { iIntros (G' tπh bkh dh' gh' ?) "#Wf #UI #G'G G' H".
@@ -2161,7 +2161,7 @@ Section union_write.
       with "LFT PROPH UNIQ [] H1 £f [£f1] P") as ([Hpat Hap]) "[P H1]";
       [solve_ndisj|by rewrite HfT|done|apply lty_num_receipts_le_of_eq; symmetry; apply lty_num_receipts_union_uofty|done|
        apply lty_wf_to_all=> s; apply lty_wfg_fold_ofty; [by intros []|done]|
-       intros _; by rewrite /lt /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty|intros ??; apply prfn_rsv_in| | |].
+       first [apply hole_xok_of_eq; by rewrite /lt /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty | intros _; by rewrite /lt /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty]|intros ??; apply prfn_rsv_in| | |].
     { iApply (guards_transitive with "Hα"). iApply llftl_intersect_incl_l. }
     { iIntros (G' tπh bkh dh gh ?) "#Wf #UI #G'G G' H".
       iMod (hole_union_fold K static tyl (usel tyl vm) x₀ ζm with "LFT PROPH UNIQ Wf [] G' £f1 H")
@@ -2197,7 +2197,7 @@ Section union_write.
     iMod (vplace_at_change_hole K (OfTy T) lt' x' ζm D tid _ _ (fractional.half γh)
       with "LFT PROPH UNIQ Hu H1 £u [] Own") as "[Own H1]";
       [solve_ndisj|by rewrite lty_fold_union_leaves|done|apply lty_num_receipts_le_of_eq, lty_num_receipts_union_uofty|
-       apply pat_blk_union_uofty| |intros _; by rewrite /lt' /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty| | |].
+       apply pat_blk_union_uofty| |first [apply hole_xok_of_eq; by rewrite /lt' /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty | intros _; by rewrite /lt' /uleaves ?lty_excl_union_uofty ?lty_xexcl_union_uofty]| | |].
     { intros Hw. apply (lty_wfg_unfold_union _ T); [by apply TCForall_Forall|apply uofty_ileaf|done]. }
     { intros ζl _. rewrite /lt' /uleaves (lty_rfn_union_uofty _ _ _ _ _ Hp'). apply prfn_rsv_uin. }
     { iIntros (G'' tπh bkh dh' gh' ?) "#Wf #UI #G'G G' H".

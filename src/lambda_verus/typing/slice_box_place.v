@@ -214,7 +214,7 @@ Section slice_box_place.
     intros Hc HP Hh. have Hc' := Hc. destruct Hc' as (Hf & _ & _ & _ & Hn & _).
     apply (tctx_oplace_change_bhole _ _ _ _ K);
       [by intros|apply lty_wf_to_all=> s; by eapply lty_wfg_slice_elem_convU|by rewrite /= Hf|done|
-       intros e mm; cbn [lty_num_receipts]; apply Hn|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_convU_xexcl])|].
+       intros e mm; cbn [lty_num_receipts]; apply Hn|(first [hole_xok_solve | (apply hole_xok_of_eq; by eapply elem_convU_xexcl) | xexcl_solve | by eapply elem_convU_xexcl])|].
     by eapply slice_elem_convU_bconv.
   Qed.
 
@@ -240,7 +240,7 @@ Section slice_box_place.
     intros Hr [Hcu Hco]. destruct (pctx_uend K) as [κ|] eqn:Hu.
     { apply (vplace_conv_gen_hole_rfn K lt lt' Q P R Hr). split; [intros κ' Hκ'; apply Hcu; congruence|]. intros Hn. by rewrite Hu in Hn. }
     destruct (Hco eq_refl) as (Hn & Hn' & Hx & Hc).
-    change (vplace_conv_genmF K lt lt' (λ y ζm, ζm) Q (λ y ζm xl, P y xl) R). split; [first [done|by intros _|by intros ? _]|].
+    change (vplace_conv_genmF K lt lt' (λ y ζm, ζm) Q (λ y ζm xl, P y xl) R). split; [first [done|by intros _|by intros ? _|by apply hole_xok_of_eq]|].
     iIntros (_ xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE Hdl [Hdh Hgh] Hvf ?)
       "_ _ _ #TIME #Wf _ G #⧖ _ ⧗ H".
     have HE' : lazyE ⊆ E by set_solver.
@@ -302,7 +302,7 @@ Section slice_box_place.
         * intros. by eapply rfn_conv_slice_elemU.
         * iIntros (xl _ E' ζm ys q tπ d g tid l _ _) "H". iMod (slice_elem_convU_obown with "H") as "H"; [done|done|].
           by iFrame.
-      + intros Hu. split_and!; [done|done|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_convU_xexcl])|].
+      + intros Hu. split_and!; [done|done|(first [hole_xok_solve | (apply hole_xok_of_eq; by eapply elem_convU_xexcl) | xexcl_solve | by eapply elem_convU_xexcl])|].
         iIntros (xl _ bk E' ζm ys q tπ d g tid l Hvf _ _) "_ H".
         iMod (slice_elem_convU_obown with "H") as "H"; [done|by apply HPh|]. by iFrame.
     - by iIntros.

@@ -70,7 +70,7 @@ Section slice_box_arr.
     - intros. apply rfn_conv_asslice; [done|done|]. by eapply rfn_conv_slice_elemU.
     - by iIntros.
     - apply (vhole_convh_asslice_rfn n K _ PHole _ _ P (λ _, True) (λ _ _, True));
-        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_convU_xexcl])| | |done|done].
+        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|(first [hole_xok_solve | (apply hole_xok_of_eq; by eapply elem_convU_xexcl) | xexcl_solve | by eapply elem_convU_xexcl])| | |done|done].
       + intros. apply rfn_conv_asslice; [done|done|]. by eapply rfn_conv_slice_elemU.
       + iIntros (xl _ bk iv E' m ζm ys q tπ d g tid l HPm _) "H".
         iMod (slice_elem_convU_obown with "H") as "H"; [done|done|]. by iFrame.
@@ -280,7 +280,7 @@ Section slice_box_arr.
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { (try (progress hnf; intros _); first [xexcl_solve | by eapply elem_convU_xexcl]). }
+    { rewrite /hole_xok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
     { iApply proph_obs_true=> π. done. }
     { iLeft. iPureIntro. subst lt lt' Sl Sl'. cbn [lty_pat]. rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug.
       split; [apply pat_blk_lfts_plug_mono; set_solver|].
@@ -439,7 +439,9 @@ Section slice_box_arr.
       with "[Hb F]") as "Hb".
     { apply lty_rfn_lshape. }
     { rewrite lty_rfn_pmeta; [|by apply lty_sshape_pmok]. rewrite /ys' /= length_zip_with Hl Nat.min_id //. }
-    { rewrite (pctx_fat_mode Kt 0 Hft) (pctx_fat_depth Kt d' Hft). iFrame. }
+    { rewrite (pctx_fat_mode Kt 0 Hft) (pctx_fat_depth Kt d' Hft). iFrame "Hb".
+      rewrite (pctx_obgownb_xh Kt _ _ _ _ _ _ _ _ _ (lty_xexcl Sl') (lty_xexcl Sl)); [iFrame|].
+      by apply pctx_fat_xseen. }
     set v0' := pctx_set Kt v0 ys'.
     have Hr' : lty_rfn lt' v0' ζm q = pctx_rfn Kt v0 ζm q (lty_rfn Sl' ys' ζm qt).
     { rewrite /lt' lty_rfn_plug /v0' pctx_get_set; [|by apply pctx_fat_in]. by rewrite pctx_rfn_set; [|apply pctx_fat_in]. }
@@ -473,7 +475,7 @@ Section slice_box_arr.
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { intros _. rewrite /lt /lt' !lty_excl_plug. by cbn [slty_excl]. }
+    { rewrite /hole_xok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
     { iApply proph_obs_true=> π. rewrite Hr' /lt lty_rfn_plug -/v0 -/ys -/qt.
       apply pctx_rfn_sem_pmeta_fat; [done|]. rewrite !lty_rfn_sem_sshape //.
       rewrite /ys' length_zip_with Hl Nat.min_id //. }

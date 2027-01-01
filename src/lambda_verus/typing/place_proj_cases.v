@@ -235,7 +235,7 @@ Section proj_cases.
     vhole_conv K lt lt' Q P R → vhole_convm K lt lt' Q (λ y _ _ xl, P y xl) R.
   Proof.
     intros [Hu Ho]. split; [done|]. intros Hn. destruct (Ho Hn) as (? & ? & Hx & Hc).
-    split_and!; [done|done|by intros _|]. iIntros (xl HQ bk E m ζm y q tπ d g tid l _ HP _ _) "_ H".
+    split_and!; [done|done|by apply hole_xok_of_eq|]. iIntros (xl HQ bk E m ζm y q tπ d g tid l _ HP _ _) "_ H".
     by iApply (Hc with "H").
   Qed.
 

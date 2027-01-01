@@ -645,7 +645,7 @@ Section slice_uniq_share.
     { apply lty_rfn_lshape. }
     { lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { by intros _. }
+    { rewrite /hole_xok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
     { iApply proph_obs_true=> π. by rewrite Hr. }
     { iLeft. iPureIntro. subst lt lt'. cbn [lty_pat].
       rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug.

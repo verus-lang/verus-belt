@@ -1113,7 +1113,7 @@ Section typing.
     { lia. }
     { apply hole_ok_same. }
     { rewrite /hole_xcond /xb. destruct (pctx_xseen K), (pctx_uexcl K); simpl;
-        first [by intros _; left; split|by intros _; rewrite !lty_xexcl_forget|by intros []]. }
+        first [by intros _; left; split|by intros _; rewrite !slty_excl_forget|by intros []]. }
     { iApply prfn_sem_sized. apply sized. }
     { iLeft. iPureIntro. split; apply list_subseteq_nil. }
     { done. }

@@ -3036,11 +3036,11 @@ Section cunblk.
     (∀ 𝔄 lt lt', slty_cunblk α 𝔄 lt lt' → ∀ m, slty_excl m lt' = slty_excl m lt).
   Proof.
     apply lty_cunblk_comb; intros; try destruct m; simpl;
-      repeat match goal with H : ∀ _, slty_excl _ _ = slty_excl _ _ |- _ => rewrite H; clear H end;
+      repeat match goal with H : ∀ _, slty_excl _ _ = slty_excl _ _ |- _ => rewrite ?H; clear H end;
       try congruence.
   Qed.
   Lemma lty_cunblk_excl α {𝔄} (lt lt': lty 𝔄) : lty_cunblk α 𝔄 lt lt' → lty_xexcl lt' = lty_xexcl lt.
-  Proof. intros H. apply lty_xexcl_ext=> m. by apply (cunblk_excl_gen α). Qed.
+  Proof. intros H. apply lty_xexcl_ext=> m. exact (proj1 (cunblk_excl_gen α) _ _ _ H m). Qed.
 
   Lemma cunblk_fold_gen α :
     (∀ 𝔄 lt lt', lty_cunblk α 𝔄 lt lt' → lty_fold lt' = lty_fold lt) ∧
@@ -3402,7 +3402,7 @@ Section cunblk.
     { rewrite -Hrfn. apply lty_rfn_lshape. }
     { lia. }
     { apply hole_ok_same. }
-    { intros _. by apply (xcunblk_excl α). }
+    { apply hole_xok_of_eq. by apply (xcunblk_excl α). }
     { by iApply proph_obs_true. }
     { iLeft. iPureIntro. destruct (xcunblk_blk α _ _ Hcu) as [Hb1 ->].
       split; [done|set_solver]. }
