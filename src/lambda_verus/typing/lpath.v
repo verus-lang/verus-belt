@@ -3131,13 +3131,13 @@ Section pctx.
     | PAsArray _ _ _ K => pctx_sexcl None K Xh
     | @PConcatL _ 𝔄' K r px =>
         match m with
-        | Some n => pctx_sexcl (Some (px_len px n)) K Xh ++
+        | Some n => pctx_sexcl (Some (px_len px n `min` n)) K Xh ++
             ((λ k, px_len px n * syn_bsize 𝔄' + k)%nat <$> slty_excl (Some (n - px_len px n)) r)
         | None => pctx_sexcl None K Xh ++ ((λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> lty_excl r)
         end
     | @PConcatR _ 𝔄' l K px =>
         match m with
-        | Some n => slty_excl (Some (px_len px n)) l ++
+        | Some n => slty_excl (Some (px_len px n `min` n)) l ++
             ((λ k, px_len px n * syn_bsize 𝔄' + k)%nat <$> pctx_sexcl (Some (n - px_len px n)) K Xh)
         | None => lty_excl l ++ ((λ k, px_len px 0 * syn_bsize 𝔄' + k)%nat <$> pctx_sexcl None K Xh)
         end
@@ -3179,7 +3179,7 @@ Section pctx.
     | PHole => m
     | POpened _ _ _ K => pctx_shlen m K
     | PAsSlice n _ K => pctx_shlen (Some n) K
-    | PConcatL K _ px => pctx_shlen (match m with Some n => Some (px_len px n) | None => None end) K
+    | PConcatL K _ px => pctx_shlen (match m with Some n => Some (px_len px n `min` n) | None => None end) K
     | PConcatR _ K px => pctx_shlen (match m with Some n => Some (n - px_len px n) | None => None end) K
     | GPField _ _ _ K _ | GPOwn _ _ K | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K
     | PAsArray _ _ _ K | PSliceAt _ _ _ K | PUniq _ K | PShr _ K | PResUniq _ K => pctx_shlen None K

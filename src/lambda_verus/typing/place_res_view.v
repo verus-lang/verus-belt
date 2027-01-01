@@ -3934,6 +3934,29 @@ Section lty_share_view4.
     intros Hs. exact (share_view_sshape_nil_gen bk lt Hs [] κ m segs ζm q bπ d g g' tid l G E eq_refl).
   Qed.
 
+  (** The exclusive bytes of a place whose size is known from its type, at an unknown length,
+      are among those at any length. *)
+  Lemma slty_excl_vknown_incl {𝔄} (lt: lty 𝔄) n :
+    lty_vknown lt → ∀ k, k ∈ lty_excl lt → k ∈ slty_excl (Some n) lt.
+  Proof.
+    revert n. induction lt; intros n0 Hv x Hin; cbn [slty_excl lty_vknown] in *; try done.
+    - by rewrite slty_excl_sized.
+    - apply andb_prop_elim in Hv as [[Hp Hl]%andb_prop_elim Hr].
+      apply elem_of_app in Hin as [Hin|Hin]; apply elem_of_app; [left; by apply IHlt1|right].
+      apply elem_of_list_fmap in Hin as (x' & -> & Hx'). apply elem_of_list_fmap. exists x'.
+      destruct (px_end px) eqn:He.
+      + simpl in Hp. apply bool_decide_unpack in Hp. rewrite Hp in Hx'. by apply not_elem_of_nil in Hx'.
+      + rewrite (px_len_nend px n0 0 He). split; [done|]. by apply IHlt2.
+  Qed.
+
+  Lemma sv_bytes_slty_excl κ {𝔄} (lt: lty 𝔄) n nc bπ sz g l :
+    sv_bytes κ (lty_excl lt) (lty_vknown lt) nc bπ sz g l -∗
+    sv_bytes κ (slty_excl (Some n) lt) (lty_vknown lt) nc bπ sz g l.
+  Proof.
+    iIntros "(%X & %HX & S)". iExists X. iFrame "S". iPureIntro.
+    intros Hu k Hk Hn. apply slty_excl_vknown_incl; [done|]. by apply HX.
+  Qed.
+
   Lemma share_view_asslice {𝔄} n `{!ArrayLen n} (ty: type 𝔄) (lt: lty (sliceₛ 𝔄)) :
     lty_sshape lt → lty_fold lt = slice_ty ty →
     share_view_bstmt lt → share_view_bstmt (AsSliceLty n ty lt).
@@ -3974,6 +3997,7 @@ Section lty_share_view4.
         iEval (rewrite lty_vsize_sshape //) in "S". rewrite -Hv.
         by iApply (sv_bytes_nc_mono with "S"). }
     iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">($ & V & S) !>".
+    iDestruct (sv_bytes_slty_excl _ _ n with "S") as "S".
     cbn [lty_view]. rewrite (view_asslice_rfn κ n ty lt _ y ζm q) // Hsz. iFrame "V S".
     iApply (lguards_weaken_later with "Pad"). lia.
   Qed.

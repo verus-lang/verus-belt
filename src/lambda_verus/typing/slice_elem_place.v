@@ -128,7 +128,8 @@ Section slice_elem_place.
     (∀ x ζm q, rfn_conv (lty_rfn lte x ζm q) (lty_rfn lte' x ζm q)) ∧
     (∀ (iv: bool) bk m x ζm q tπ d g tid l,
       ltype_obownb bk true false false iv lte m (lty_pat lte) (lty_rfn lte x ζm q) tπ d g tid l ⊢
-      ltype_obownb bk true false false iv lte' m (lty_pat lte') (lty_rfn lte' x ζm q) tπ d g tid l).
+      ltype_obownb bk true false false iv lte' m (lty_pat lte') (lty_rfn lte' x ζm q) tπ d g tid l) ∧
+    lty_xexcl lte' = lty_xexcl lte.
 
   (** An element unfolded into the struct of its fields, and back. *)
   Lemma elem_conv_struct_unfold {𝔄l} `{!TCForall Sized 𝔄l} L (tyl: typel 𝔄l) :
@@ -147,6 +148,7 @@ Section slice_elem_place.
       iDestruct "H" as (bπ Ht' x' fb ->) "[%Hb B]".
       have -> : tπ = λ _, bt_leaf fb. { fun_ext=> π. by rewrite Ht' Hb. }
       iApply struct_ofty_frz_bown. iFrame.
+    - rewrite ?lty_xexcl_struct_ofty; xexcl_solve.
   Qed.
 
   Lemma elem_conv_struct_fold {𝔄l} L (tyl: typel 𝔄l) :
@@ -164,6 +166,7 @@ Section slice_elem_place.
     - iIntros (iv bk m x ζm q tπ d g tid l) "H". rewrite lty_rfn_struct_ofty.
       iDestruct (struct_bown_ofty_frz with "H") as (fb Ht') "[B G]".
       iExists (λ _, fb). iSplit; [done|]. iExists x, fb. by iFrame.
+    - rewrite ?lty_xexcl_struct_ofty; xexcl_solve.
   Qed.
 
   (** An element conversion at a position inside the element reached by struct fields. *)
@@ -212,7 +215,7 @@ Section slice_elem_place.
     pctx_fields Ke → pat_blk_lfts (lty_pat (pctx_plug Ke X)) = [] →
     elem_conv X X' → elem_conv (pctx_plug Ke X) (pctx_plug Ke X').
   Proof.
-    intros HK Hp (Hf & HpX & HpX' & Hc & Hn & Hw & Hv & Hr & Ho). split_and!.
+    intros HK Hp (Hf & HpX & HpX' & Hc & Hn & Hw & Hv & Hr & Ho & Hxe). split_and!.
     - by apply lty_fold_plug_eq'.
     - done.
     - rewrite lty_pat_plug. rewrite lty_pat_plug in Hp.
@@ -227,7 +230,12 @@ Section slice_elem_place.
     - intros y ζm q. rewrite !lty_rfn_plug. by apply rfn_conv_pctx_fields.
     - iIntros (iv bk m y ζm q tπ d g tid l). rewrite !lty_rfn_plug !lty_pat_plug.
       apply obown_plug_fields; [done|]. intros. apply Ho.
+    - by rewrite !lty_xexcl_plug Hxe.
   Qed.
+
+  Lemma elem_conv_xexcl {𝔄} (lte lte': lty 𝔄) :
+    elem_conv lte lte' → lty_xexcl (SliceLty lte') = lty_xexcl (SliceLty lte).
+  Proof. intros (_ & _ & _ & _ & _ & _ & _ & _ & _ & H). by apply lty_xexcl_slice_eq. Qed.
 
   (** ** The slice place of converted elements *)
 
@@ -253,7 +261,7 @@ Section slice_elem_place.
     ltype_obownb bk o false false iv (SliceLty lte') m (lty_pat (SliceLty lte'))
       (lty_rfn (SliceLty lte') ys ζm q) tπ d g tid l.
   Proof.
-    intros (_ & Hp & Hp' & _ & _ & _ & _ & _ & Ho).
+    intros (_ & Hp & Hp' & _ & _ & _ & _ & _ & Ho & _).
     rewrite !ltype_obown_slice_elem //. iDestruct 1 as (tπs Ht) "B". iExists tπs. iSplit; [done|].
     iApply (big_sepL2_mono with "B"). iIntros (j x tπ' _ _) "H". by iApply Ho.
   Qed.
@@ -279,7 +287,7 @@ Section slice_elem_place.
     intros Hc Hh. have Hc' := Hc. destruct Hc' as (Hf & _ & _ & _ & Hn & _).
     apply (tctx_oplace_change_bhole _ _ _ _ K);
       [by intros|apply lty_wf_to_all=> s; by apply lty_wfg_slice_elem_conv|by rewrite /= Hf|done|
-       intros e mm; cbn [lty_num_receipts]; apply Hn|done|].
+       intros e mm; cbn [lty_num_receipts]; apply Hn|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_conv_xexcl])|].
     by apply slice_elem_conv_bconv.
   Qed.
 
@@ -302,7 +310,7 @@ Section slice_elem_place.
     - intros. by apply rfn_conv_slice_elem.
     - by iIntros.
     - apply (vhole_conv_concats_rfn K PHole _ _ (λ _, True) (λ _ _, True));
-        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|done| |].
+        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_conv_xexcl])| |].
       + intros. by apply rfn_conv_slice_elem.
       + iIntros (xl _ bk iv E' m ζm ys q tπ d g tid l _) "H !>". iSplit; [done|].
         by iApply slice_elem_conv_obown.
@@ -347,7 +355,7 @@ Section slice_elem_place.
     - intros. apply rfn_conv_asslice; [done|done|]. by apply rfn_conv_slice_elem.
     - by iIntros.
     - apply (vhole_conv_asslice_rfn n K _ PHole _ _ (λ _, True) (λ _ _, True));
-        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|done| |].
+        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_conv_xexcl])| |].
       + intros. apply rfn_conv_asslice; [done|done|]. by apply rfn_conv_slice_elem.
       + iIntros (xl _ bk iv E' m ζm ys q tπ d g tid l _) "H !>". iSplit; [done|].
         by iApply slice_elem_conv_obown.

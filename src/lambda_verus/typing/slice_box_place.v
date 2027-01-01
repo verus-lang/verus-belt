@@ -76,7 +76,8 @@ Section slice_box_place.
     (∀ x ζm q, rfn_conv (lty_rfn lte x ζm q) (lty_rfn lte' x ζm q)) ∧
     (∀ (iv: bool) bk m x ζm q tπ d g tid l E, P m bk →
       ltype_obownb bk true false false iv lte m (lty_pat lte) (lty_rfn lte x ζm q) tπ d g tid l ={E}=∗
-      ltype_obownb bk true false false iv lte' m (lty_pat lte') (lty_rfn lte' x ζm q) tπ d g tid l).
+      ltype_obownb bk true false false iv lte' m (lty_pat lte') (lty_rfn lte' x ζm q) tπ d g tid l) ∧
+    lty_xexcl lte' = lty_xexcl lte.
 
   (** The modes at which a box is unfolded: [Owned 0] at the backend [[]], [Owned 1]. *)
   Definition box_umode (m: nat) (bk: bkend) : Prop := (m = 0 ∧ bk = []) ∨ m = 1.
@@ -105,6 +106,7 @@ Section slice_box_place.
     - iIntros (iv bk m x ζm q tπ d g tid l E [[-> ->]| ->]) "H".
       + iModIntro. by iApply ofty_box_unfold0.
       + by iApply ofty_box_unfold1.
+    - xexcl_solve.
   Qed.
 
 
@@ -112,7 +114,7 @@ Section slice_box_place.
 
   Lemma elem_conv_convU P {𝔄} (lte lte': lty 𝔄) : elem_conv lte lte' → elem_convU P lte lte'.
   Proof.
-    intros (Hf & Hp & Hp' & Hc & Hn & Hw & Hv & Hr & Ho). split_and!; try done.
+    intros (Hf & Hp & Hp' & Hc & Hn & Hw & Hv & Hr & Ho & Hxe). split_and!; try done.
     iIntros (iv bk m x ζm q tπ d g tid l E _) "H !>". by iApply Ho.
   Qed.
 
@@ -139,7 +141,7 @@ Section slice_box_place.
     pctx_fields Ke → pat_blk_lfts (lty_pat (pctx_plug Ke X)) = [] →
     elem_convU P X X' → elem_convU P (pctx_plug Ke X) (pctx_plug Ke X').
   Proof.
-    intros HK Hp (Hf & HpX & HpX' & Hc & Hn & Hw & Hv & Hr & Ho). split_and!.
+    intros HK Hp (Hf & HpX & HpX' & Hc & Hn & Hw & Hv & Hr & Ho & Hxe). split_and!.
     - by apply lty_fold_plug_eq'.
     - done.
     - rewrite lty_pat_plug. rewrite lty_pat_plug in Hp.
@@ -154,7 +156,12 @@ Section slice_box_place.
     - intros y ζm q. rewrite !lty_rfn_plug. by apply rfn_conv_pctx_fields.
     - iIntros (iv bk m y ζm q tπ d g tid l E HP). rewrite !lty_rfn_plug !lty_pat_plug.
       iApply obown_plug_fields_upd; [done|]. iIntros (iv' tπ' l'). by iApply Ho.
+    - by rewrite !lty_xexcl_plug Hxe.
   Qed.
+
+  Lemma elem_convU_xexcl P {𝔄} (lte lte': lty 𝔄) :
+    elem_convU P lte lte' → lty_xexcl (SliceLty lte') = lty_xexcl (SliceLty lte).
+  Proof. intros (_ & _ & _ & _ & _ & _ & _ & _ & _ & H). by apply lty_xexcl_slice_eq. Qed.
 
   Lemma slice_elem_convU_obown {iv: bool} {o bk 𝔄} P (lte lte': lty 𝔄) m ys ζm q tπ d g tid l E :
     elem_convU P lte lte' → P m bk →
@@ -163,7 +170,7 @@ Section slice_box_place.
     ltype_obownb bk o false false iv (SliceLty lte') m (lty_pat (SliceLty lte'))
       (lty_rfn (SliceLty lte') ys ζm q) tπ d g tid l.
   Proof.
-    intros (_ & Hp & Hp' & _ & _ & _ & _ & _ & Ho) HP.
+    intros (_ & Hp & Hp' & _ & _ & _ & _ & _ & Ho & _) HP.
     rewrite !ltype_obown_slice_elem //. iDestruct 1 as (tπs Ht) "B".
     iAssert ([∗ list] j ↦ x; tπ' ∈ ys; tπs, |={E}=> ltype_obownb bk true false false iv lte' m (lty_pat lte')
         (lty_rfn lte' x ζm []) tπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat))%I with "[B]" as "B".
@@ -207,7 +214,7 @@ Section slice_box_place.
     intros Hc HP Hh. have Hc' := Hc. destruct Hc' as (Hf & _ & _ & _ & Hn & _).
     apply (tctx_oplace_change_bhole _ _ _ _ K);
       [by intros|apply lty_wf_to_all=> s; by eapply lty_wfg_slice_elem_convU|by rewrite /= Hf|done|
-       intros e mm; cbn [lty_num_receipts]; apply Hn|done|].
+       intros e mm; cbn [lty_num_receipts]; apply Hn|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_convU_xexcl])|].
     by eapply slice_elem_convU_bconv.
   Qed.
 
@@ -295,7 +302,7 @@ Section slice_box_place.
         * intros. by eapply rfn_conv_slice_elemU.
         * iIntros (xl _ E' ζm ys q tπ d g tid l _ _) "H". iMod (slice_elem_convU_obown with "H") as "H"; [done|done|].
           by iFrame.
-      + intros Hu. split_and!; [done|done|done|].
+      + intros Hu. split_and!; [done|done|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_convU_xexcl])|].
         iIntros (xl _ bk E' ζm ys q tπ d g tid l Hvf _ _) "_ H".
         iMod (slice_elem_convU_obown with "H") as "H"; [done|by apply HPh|]. by iFrame.
     - by iIntros.
@@ -340,6 +347,7 @@ Section slice_box_place.
     - done.
     - intros x ζm q. apply rfn_conv_box_fold.
     - iIntros (iv bk m x ζm q tπ d g tid l) "H". by iApply ofty_box_fold.
+    - xexcl_solve.
   Qed.
 
   (** ** The rules

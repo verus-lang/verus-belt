@@ -38,7 +38,8 @@ Section slice_union_col.
     (∀ (iv: bool) bk m x ζm q tπ d g tid l E, V x → lazyE ⊆ E →
       bk_wf bk -∗
       ltype_obownb bk true false false iv lte m (lty_pat lte) (lty_rfn lte x ζm q) tπ d g tid l ={E}=∗
-      ltype_obownb bk true false false iv lte' m (lty_pat lte') (lty_rfn lte' x ζm q) tπ d g tid l).
+      ltype_obownb bk true false false iv lte' m (lty_pat lte') (lty_rfn lte' x ζm q) tπ d g tid l) ∧
+    lty_xexcl lte' = lty_xexcl lte.
 
   (** [obown_plug_fields_upd] with a persistent hypothesis [P] of the conversion. *)
   Lemma obown_plug_fields_updP {iv: bool} {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) bk m (X X': lty 𝔅) p p' r r' x ζm q
@@ -64,7 +65,7 @@ Section slice_union_col.
     pctx_fields Ke → pat_blk_lfts (lty_pat (pctx_plug Ke X)) = [] →
     elem_convV V X X' → elem_convV (λ x, V (pctx_get Ke x)) (pctx_plug Ke X) (pctx_plug Ke X').
   Proof.
-    intros HK Hp (Hf & HpX & HpX' & Hc & Hn & Hw & Hv & Hr & Ho). split_and!.
+    intros HK Hp (Hf & HpX & HpX' & Hc & Hn & Hw & Hv & Hr & Ho & Hxe). split_and!.
     - by apply lty_fold_plug_eq'.
     - done.
     - rewrite lty_pat_plug. rewrite lty_pat_plug in Hp.
@@ -79,7 +80,12 @@ Section slice_union_col.
     - intros y ζm q Hy. rewrite !lty_rfn_plug. apply rfn_conv_pctx_fields; [done|by apply Hr].
     - iIntros (iv bk m y ζm q tπ d g tid l E Hy HE) "#Wf". rewrite !lty_rfn_plug !lty_pat_plug.
       iApply (obown_plug_fields_updP with "Wf"); [done|]. iIntros (iv' tπ' l') "#Wf' H". by iApply (Ho with "Wf' H").
+    - by rewrite !lty_xexcl_plug Hxe.
   Qed.
+
+  Lemma elem_convV_xexcl {𝔄} (V: ~~𝔄 → Prop) (lte lte': lty 𝔄) :
+    elem_convV V lte lte' → lty_xexcl (SliceLty lte') = lty_xexcl (SliceLty lte).
+  Proof. intros (_ & _ & _ & _ & _ & _ & _ & _ & _ & H). by apply lty_xexcl_slice_eq. Qed.
 
   Lemma slice_elem_convV_obown {iv: bool} {o bk 𝔄} (V: ~~𝔄 → Prop) (lte lte': lty 𝔄) m ys ζm q tπ d g
       tid l E :
@@ -90,7 +96,7 @@ Section slice_union_col.
     ltype_obownb bk o false false iv (SliceLty lte') m (lty_pat (SliceLty lte'))
       (lty_rfn (SliceLty lte') ys ζm q) tπ d g tid l.
   Proof.
-    intros (_ & Hp & Hp' & _ & _ & _ & _ & _ & Ho) HV HE.
+    intros (_ & Hp & Hp' & _ & _ & _ & _ & _ & Ho & _) HV HE.
     rewrite !ltype_obown_slice_elem //. iIntros "#Wf". iDestruct 1 as (tπs Ht) "B".
     iAssert ([∗ list] j ↦ x; tπ' ∈ ys; tπs, |={E}=> ltype_obownb bk true false false iv lte' m (lty_pat lte')
         (lty_rfn lte' x ζm []) tπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat))%I with "[B]" as "B".
@@ -159,7 +165,7 @@ Section slice_union_col.
         * intros xl ys ζm q _ HV. by eapply rfn_conv_slice_elemV.
         * iIntros (xl _ E' ζm ys q tπ d g tid l HE HV) "H".
           iMod (slice_elem_convV_obown with "[] H") as "H"; [done|done|done|iApply bk_wf_nil|]. by iFrame.
-      + intros Hu. split_and!; [done|done|done|].
+      + intros Hu. split_and!; [done|done|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_convV_xexcl])|].
         iIntros (xl _ bk E' ζm ys q tπ d g tid l Hvf HE HV) "#Wf H".
         iMod (slice_elem_convV_obown with "Wf H") as "H"; [done|done|done|]. by iFrame.
     - by iIntros.
@@ -232,6 +238,7 @@ Section slice_union_col.
       iMod (union_uofty_unfold_b E bk true false iv m tyl (usel tyl vm) y ζm q with "Wf [H]") as "H";
         [etrans; [apply bkN_lazyE|done]|by rewrite hcmap_usel|by rewrite hcmap_usel| |by iFrame].
       rewrite uftys_usel. iEval (cbn [ltype_obownb lty_rfn lty_pat]) in "H". iExact "H".
+    - rewrite ?lty_xexcl_union_uofty; xexcl_solve.
   Qed.
 
   (** ** The rule *)
@@ -405,7 +412,7 @@ Section slice_union_col.
     set X := SliceLty lt. set X' := SliceLty lt'.
     have Hf : lty_fold X' = lty_fold X.
     { rewrite /X /X'. cbn [lty_fold]. f_equal. apply lty_fold_plug_eq'. by rewrite lty_fold_union_uofty. }
-    split; [by intros _|].
+    split; [(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_convV_xexcl])|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E _ ? HE ? Hdh Hvf Hvl)
       "#LFT #PROPH #UNIQ #TIME #Wf #Gk G #⧖D £ ⧗ H".
     set ys := pctx_get K x. set q := pctx_vpath K.

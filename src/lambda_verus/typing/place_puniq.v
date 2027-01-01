@@ -425,7 +425,7 @@ Section puniq.
       hole_bown bk false false iv lt' k (lty_pat lt') (lty_rfn lt y ζm q) tπ d g tid l) →
     vplace_conv K κx lt lt' (=).
   Proof.
-    intros Hx Hr Hc. apply vplace_conv_sized; [done|].
+    intros Hx Hr Hc. apply vplace_conv_sized; [intros Hs; exact (f_equal (λ f, f None) (Hx Hs))|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "_ _ _ _ _ _ G _ _ _ H".
     iModIntro. iExists (pctx_get K x), [], 1%Qp, tπh. iSplit; [done|].
     iSplit; [iPureIntro; intros ζl; by rewrite app_nil_r Hr|].

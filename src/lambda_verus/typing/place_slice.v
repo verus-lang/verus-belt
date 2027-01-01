@@ -390,6 +390,20 @@ Section rules.
     lty_colok b lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_excl lt = [].
   Proof. intros Hc Hp. by apply (lty_colok_sexcl b). Qed.
 
+  Lemma lty_xexcl_slice_elem {𝔄} (lt: lty 𝔄) :
+    lty_colok false lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_xexcl (SliceLty lt) = λ _, [].
+  Proof.
+    intros Hc Hp. apply lty_xexcl_nil=> m. apply (lty_colok_sexcl true); [by rewrite /= Hc|].
+    cbn [lty_pat]. by rewrite pat_blk_lfts_struct /= Hp.
+  Qed.
+
+  Lemma lty_xexcl_slice_eq {𝔄} (lt lt': lty 𝔄) :
+    lty_xexcl lt' = lty_xexcl lt → lty_xexcl (SliceLty lt') = lty_xexcl (SliceLty lt).
+  Proof.
+    intros H. have H' : lty_excl lt' = lty_excl lt := f_equal (λ f, f None) H.
+    apply lty_xexcl_ext=> [[n|]]; cbn [slty_excl]; [by rewrite H'|done].
+  Qed.
+
   Lemma lty_wfg_slice_to_array_elem s {𝔄} (lt: lty 𝔄) k :
     lty_wfg s (SliceLty lt) → lty_wfg s (ArrayLty k lt).
   Proof. destruct s as [r v pt rs kd op mt]; destruct v, pt, rs, kd, op; simpl; naive_solver. Qed.

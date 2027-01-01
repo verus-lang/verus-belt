@@ -172,7 +172,7 @@ Section slice_unblock_box.
       iDestruct (proph_eqz_fst_const with "Eqz") as "Eqz". iExact "Eqz". }
     iSplit.
     { iPureIntro. intros Hr π. rewrite (Hb π) (Hmk π) Hr. done. }
-    iDestruct (pctx_cposs_frame_xh Ke _ _ _ _ _ _ _ _ _ _ _ _ _ (lty_excl (OfTy ty)) with "Fr") as "Fr";
+    iDestruct (pctx_cposs_frame_xh Ke _ _ _ _ _ _ _ _ _ _ _ _ _ (lty_xexcl (OfTy ty)) with "Fr") as "Fr";
       [done|].
     have Hsh' : prfn_lshape (OfTy ty) (inl (PlaceIn x')) by solve_lshape.
     have Hpmx' : prfn_pmeta (inl (PlaceIn x')) = syn_pmeta (pctx_get Ke (pctx_xset Ke y (Some fbs))).

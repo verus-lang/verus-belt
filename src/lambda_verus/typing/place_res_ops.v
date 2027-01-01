@@ -4971,7 +4971,7 @@ Section unblock.
       - destruct Hfv1 as (fv' & _ & Hrep). rewrite -ty_vmty_eq in Hrep.
         rewrite Hlfb /ty_vsize -ty_vmty_eq -(syn_vbsize_vmty R1 x' fbs (fv_top fv')) //.
         apply syn_vbsize_pmeta. by rewrite Hpmx.
-      - intros Hs j Hj. apply elem_of_seq in Hj. rewrite syn_vbsize_sized //. lia.
+      - intros Hs ? j Hj. apply elem_of_seq in Hj. rewrite syn_vbsize_sized //. lia.
       - intros n' π. by rewrite prfn_bmask_inl.
       - intros Hs Hn. rewrite syn_nocellv_sized // in Hn. destruct Hfv1 as (fv' & Hfv' & Hrep).
         rewrite -ty_fval_eq syn_fval_nocell // in Hfv'.

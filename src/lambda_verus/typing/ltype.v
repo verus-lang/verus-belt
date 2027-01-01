@@ -2139,7 +2139,8 @@ Section ltype_own.
       drop-blocked leaves, which own their bytes in memory at any backend. [m] is the length of
       a slice place when it is known ([Some n]: the slice place of an array of [n] elements,
       [AsSliceLty n], and its parts); at an unknown length ([None]) a slice place counts the
-      exclusive bytes of its arrays of known length and of the focused elements only. *)
+      exclusive bytes of its arrays of known length and of the focused elements only. The left
+      part of a split of [n] elements has [px_len px n `min` n] of them, as [take]. *)
   Fixpoint slty_excl (m: option nat) {𝔄} (lt: lty 𝔄) : list nat :=
     match lt with
     | @UniqBlocked _ _ 𝔅 _ _ | @DropBlocked _ _ 𝔅 _ _ => seq 0 (syn_bsize 𝔅)
@@ -2159,7 +2160,7 @@ Section ltype_own.
         concat ((λ j, (λ k, j * syn_bsize 𝔅 + k)%nat <$> slty_excl None lt') <$> seq 0 n)
     | @ConcatLty _ _ 𝔅 l r px =>
         match m with
-        | Some n => slty_excl (Some (px_len px n)) l ++
+        | Some n => slty_excl (Some (px_len px n `min` n)) l ++
             ((λ k, px_len px n * syn_bsize 𝔅 + k)%nat <$> slty_excl (Some (n - px_len px n)) r)
         | None => slty_excl None l ++ ((λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> slty_excl None r)
         end
@@ -2191,7 +2192,7 @@ Section ltype_own.
   Lemma slty_excl_sized {𝔄} (lt: lty 𝔄) m : syn_sized 𝔄 → slty_excl m lt = lty_excl lt.
   Proof.
     induction lt; intros Hs; cbn [slty_excl]; try done; try by rewrite IHlt.
-    all: exfalso; revert Hs; by compute.
+    all: exfalso; by apply (syn_sized_slice _ Hs).
   Qed.
 
   Lemma lty_xexcl_sized {𝔄} (lt: lty 𝔄) : syn_sized 𝔄 → lty_xexcl lt = λ _, lty_excl lt.
@@ -2203,6 +2204,35 @@ Section ltype_own.
   Lemma lty_xexcl_sized_eq {𝔄} (lt lt': lty 𝔄) :
     syn_sized 𝔄 → lty_excl lt = lty_excl lt' → lty_xexcl lt = lty_xexcl lt'.
   Proof. intros Hs H. by rewrite !lty_xexcl_sized // H. Qed.
+
+  Local Lemma concat_seq_shift (E: list nat) (sz a b k: nat) :
+    (λ x, a * sz + x)%nat <$> concat ((λ j, (λ x, j * sz + x)%nat <$> E) <$> seq b k) =
+    concat ((λ j, (λ x, j * sz + x)%nat <$> E) <$> seq (a + b) k).
+  Proof.
+    induction k as [|k IH] in b |- *; [done|]. rewrite /= fmap_app -Nat.add_succ_r -IH.
+    f_equal. rewrite -list_fmap_compose. apply list_fmap_ext=> ??? /=. lia.
+  Qed.
+
+  (** A split of a uniform slice place has the exclusive bytes of the whole. *)
+  Lemma slty_excl_concat_slice {𝔄} (lt: lty 𝔄) px m :
+    slty_excl m (ConcatLty (SliceLty lt) (SliceLty lt) px) = slty_excl m (SliceLty lt).
+  Proof.
+    destruct m as [n|]; cbn [slty_excl]; [|done].
+    destruct (decide (px_len px n ≤ n)) as [Ha|Ha].
+    - rewrite (Nat.min_l _ _ Ha) concat_seq_shift Nat.add_0_r.
+      have -> : seq 0 n = seq 0 (px_len px n) ++ seq (0 + px_len px n) (n - px_len px n).
+      { rewrite -seq_app. f_equal. lia. }
+      by rewrite fmap_app concat_app.
+    - rewrite Nat.min_r; [|lia]. by rewrite (_ : n - px_len px n = 0); [rewrite /= app_nil_r|lia].
+  Qed.
+
+  Lemma lty_xexcl_concat_slice {𝔄} (lt: lty 𝔄) px :
+    lty_xexcl (ConcatLty (SliceLty lt) (SliceLty lt) px) = lty_xexcl (SliceLty lt).
+  Proof. apply lty_xexcl_ext=> m. apply slty_excl_concat_slice. Qed.
+
+  Lemma lty_xexcl_asslice_eq {𝔄} n `{!ArrayLen n} (ty: type 𝔄) (lt lt': lty (sliceₛ 𝔄)) :
+    lty_xexcl lt' = lty_xexcl lt → lty_xexcl (AsSliceLty n ty lt') = lty_xexcl (AsSliceLty n ty lt).
+  Proof. intros H. apply lty_xexcl_ext=> m. exact (f_equal (λ f, f (Some n)) H). Qed.
 
   (** The exclusive bytes of the fields of a union, relative to the fields. *)
   Definition ults_excl {𝔅l} (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) : list (list nat) :=
@@ -3701,6 +3731,21 @@ Section ltype_own.
 End ltype_own.
 
 Notation lty_excl lt := (slty_excl None lt).
+
+Lemma concat_fmap_nil_fun {A B} (f: A → list B) (l: list A) : (∀ a, f a = []) → concat (f <$> l) = [].
+Proof. intros H. induction l as [|a l IH]; [done|]. by rewrite fmap_cons /= H IH. Qed.
+
+(** Proofs that places without exclusive bytes at any length (no blocked leaves) have none:
+    [slty_excl_nil] for [slty_excl m lt = []], [xexcl_solve] for [lty_xexcl lt' = lty_xexcl lt]
+    (and [hole_xok]) when both sides are empty or [lt'] is a split of the uniform [lt]. *)
+Ltac slty_excl_nil :=
+  cbn [slty_excl]; simpl;
+  repeat (rewrite concat_fmap_nil_fun; [|intros ?; try case_decide; done]);
+  rewrite ?app_nil_r; try done.
+Ltac xexcl_solve :=
+  try (progress hnf; intros _);
+  first [done | solve [slty_excl_nil] | solve [rewrite ?lty_xexcl_concat_slice; done] |
+    solve [apply lty_xexcl_ext; intros [?|]; slty_excl_nil]].
 
 (** The interpretation outside the bodies of unique borrows ([o = false]). *)
 Notation ofty_owned_at := (ofty_owned_atb []).

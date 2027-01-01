@@ -318,7 +318,7 @@ Section shrblk_conv.
       + cbn [lty_shrinb]. split_and!; done.
       + apply (lty_wfg_ofty_asslice s n ty (array_ty n ty)). by eapply lty_wfg_shrblk_ofty.
     - by intros ?? ->.
-    - apply (vplace_conv_shrblk_unfold K (AsSliceLty n ty (SliceLty (OfTy ty))) α); [done|done|done| |].
+    - apply (vplace_conv_shrblk_unfold K (AsSliceLty n ty (SliceLty (OfTy ty))) α); [done|done|xexcl_solve| |].
       + intros. rewrite lty_rfn_asslice_slice. apply prfn_lconv_fields_in.
       + intros. rewrite lty_rfn_asslice_slice. apply ofty_array_frz_bown.
   Qed.
@@ -345,7 +345,7 @@ Section shrblk_conv.
       have Hs' := lty_wfg_shrblk_elim s (AsSliceLty n ty (SliceLty (OfTy ty))) α eq_refl Hs.
       by apply (lty_wfg_fold_ofty s (AsSliceLty n ty (SliceLty (OfTy ty)))); [intros []| |].
     - by intros ?? ->.
-    - apply (vplace_conv_shrblk_fold K (AsSliceLty n ty (SliceLty (OfTy ty))) α); [done|done|done| |].
+    - apply (vplace_conv_shrblk_fold K (AsSliceLty n ty (SliceLty (OfTy ty))) α); [done|done|xexcl_solve| |].
       + intros. rewrite lty_rfn_asslice_slice. apply prfn_lconv_fields_in.
       + intros. rewrite lty_rfn_asslice_slice. apply asslice_bown_ofty_array_frz.
   Qed.

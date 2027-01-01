@@ -335,7 +335,7 @@ Section slice_unblock_own.
     iSplit.
     { iPureIntro. split; [done|]. intros π. rewrite (Hb π) (Hmk π) (pctx_fields_region Ke HK) (pctx_fields_rmk Ke _ HK).
       by rewrite bt_marks_leaf Hlf. }
-    iDestruct (pctx_fields_frame_xh Ke _ _ _ _ _ _ _ _ _ _ _ _ _ (lty_excl (OfTy ty)) with "Fr") as "Fr"; [done|].
+    iDestruct (pctx_fields_frame_xh Ke _ _ _ _ _ _ _ _ _ _ _ _ _ (lty_xexcl (OfTy ty)) with "Fr") as "Fr"; [done|].
     have Hsh' : prfn_lshape (OfTy ty) (inl (PlaceIn x')) by solve_lshape.
     iApply (ltype_obown_gplug_close Ke [] false (OfTy ty) m (lty_pat (OfTy ty))
       (inl (PlaceIn x')) y ζm q (λ _, bt_leaf fbs) [] tπ' _ _ tid l Hsh' (eq_trans Hpm' Hpmx)).

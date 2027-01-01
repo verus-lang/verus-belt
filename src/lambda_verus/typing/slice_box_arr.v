@@ -41,7 +41,7 @@ Section slice_box_arr.
     intros HKs HX HX' Hf Hp Hx Hr Hc HP0 HPh. split.
     - intros κ _. apply (uniq_hole_conv_asslice_rfn κ n ty Ks X X'); [done..|].
       intros xl Hq E ζm ys q tπ d g tid l _ Hy. by apply (Hc xl Hq [] false E 0).
-    - intros Hu. split_and!; [done|done|by apply (lty_excl_plug_concats Ks X X')|].
+    - intros Hu. split_and!; [done|done|by apply lty_xexcl_asslice_eq, (lty_excl_plug_concats Ks X X')|].
       iIntros (xl Hq bk E ζm y q tπ d g tid l Hvf _ Hy) "_ H".
       iApply (asslice_concats_bconv n ty Ks X X' (λ ys, P ys xl) R (pctx_hmode K 0) E HKs HX HX'
         (λ ζm' ys q tπ d g tid l HPy, Hc xl Hq bk _ E _ ζm' ys q tπ d g tid l (HPh Hu bk Hvf) HPy) y ζm q tπ d g tid l Hy with "H").
@@ -70,7 +70,7 @@ Section slice_box_arr.
     - intros. apply rfn_conv_asslice; [done|done|]. by eapply rfn_conv_slice_elemU.
     - by iIntros.
     - apply (vhole_convh_asslice_rfn n K _ PHole _ _ P (λ _, True) (λ _ _, True));
-        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|done| | |done|done].
+        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|(try (progress hnf; intros _); first [xexcl_solve | by eapply elem_convU_xexcl])| | |done|done].
       + intros. apply rfn_conv_asslice; [done|done|]. by eapply rfn_conv_slice_elemU.
       + iIntros (xl _ bk iv E' m ζm ys q tπ d g tid l HPm _) "H".
         iMod (slice_elem_convU_obown with "H") as "H"; [done|done|]. by iFrame.
@@ -280,7 +280,7 @@ Section slice_box_arr.
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { by intros _. }
+    { (try (progress hnf; intros _); first [xexcl_solve | by eapply elem_convU_xexcl]). }
     { iApply proph_obs_true=> π. done. }
     { iLeft. iPureIntro. subst lt lt' Sl Sl'. cbn [lty_pat]. rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug.
       split; [apply pat_blk_lfts_plug_mono; set_solver|].

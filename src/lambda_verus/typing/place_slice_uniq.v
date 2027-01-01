@@ -698,7 +698,7 @@ Section uniq_slice.
       + trans lazyE; [|set_solver]. rewrite /lazyE. solve_ndisj.
       + iApply (guards_transitive with "Gk"). iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
         by iApply pctx_ulft_uend.
-    - apply vplace_conv_sized; [by intros _|].
+    - apply vplace_conv_sized; [xexcl_solve|].
       iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "_ _ _ _ _ _ G _ _ _ H".
       rewrite (pctx_kind_owned K) //. cbn [hole_bown].
       iDestruct "H" as (bπ Ht y fbs -> Hb) "[B Gh]".
@@ -731,7 +731,7 @@ Section uniq_slice.
       + iApply (guards_transitive with "Gk"). iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
         by iApply pctx_ulft_uend.
       + iApply (guards_transitive with "Gk"). by iApply pctx_ulft_uend_fold_l.
-    - apply vplace_conv_sized; [by intros _|].
+    - apply vplace_conv_sized; [xexcl_solve|].
       iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "_ _ _ _ _ _ G _ _ _ H".
       rewrite (pctx_kind_owned K) //. cbn [hole_bown]. rewrite lty_rfn_asslice_slice.
       iDestruct (asslice_bown_ofty_array_frz with "H") as (fbs Ht) "[B Gh]".
