@@ -186,7 +186,7 @@ Section proj_cases.
   Definition vhole_conv {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (Q: plist (~~) ℭl → Prop)
       (P: ~~𝔅 → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
     (∀ κ, pctx_uend K = Some κ → uniq_hole_conv κ lt lt' Q P R) ∧
-    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ lty_xexcl lt' = lty_xexcl lt ∧
+    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ lty_vxeq lt lt' ∧
       ∀ xl, Q xl → ∀ bk E m ζm y q tπ d g tid l, P y xl →
       ltype_obownb bk false false false (pctx_hinv K false) lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obownb bk false false false (pctx_hinv K false) lt' m (lty_pat lt') (lty_rfn lt' y ζm q) tπ d g tid l).
@@ -198,7 +198,7 @@ Section proj_cases.
   Definition vhole_convm {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (Q: plist (~~) ℭl → Prop)
       (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
     (∀ κ, pctx_uend K = Some κ → uniq_hole_convm κ lt lt' Q P R) ∧
-    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ hole_xok K lt lt' ∧
+    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ hole_xok K lt lt' (λ y y', y' = y) ∧
       ∀ xl, Q xl → ∀ bk E m ζm y q tπ d g tid l, (pctx_vfat K → bk = []) → P y ζm q xl →
       lazyE ⊆ E → ptr_valid_range l (syn_vbsize y) →
       ⧖((m + S d) `max` g) -∗
@@ -210,7 +210,8 @@ Section proj_cases.
       (Q: plist (~~) ℭl → Prop)
       (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
     (∀ κ, pctx_uend K = Some κ → uniq_hole_convmF κ lt lt' F Q P R) ∧
-    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ hole_xok K lt lt' ∧
+    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧
+      hole_xokm K lt lt' (λ y ζm, F y (pctx_vpath K) ζm) ∧
       ∀ xl, Q xl → ∀ bk E m ζm y q tπ d g tid l, (pctx_vfat K → bk = []) → P y ζm q xl →
       lazyE ⊆ E → ptr_valid_range l (syn_vbsize y) →
       ⧖((m + S d) `max` g) -∗
@@ -223,7 +224,8 @@ Section proj_cases.
       (Q: plist (~~) ℭl → Prop)
       (P: ~~𝔅 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
     (∀ κ, pctx_uend K = Some κ → uniq_hole_convmFI κ lt lt' F Q P R) ∧
-    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧ hole_xok K lt lt' ∧
+    (pctx_uend K = None → lty_fatb lt = false ∧ lty_fatb lt' = false ∧
+      hole_xokm K lt lt' (λ y ζm, F y (pctx_vpath K) ζm) ∧
       ∀ xl, Q xl → ∀ bk E m ζm y q tπ d g tid l, (pctx_vfat K → bk = []) → P y ζm q xl →
       lazyE ⊆ E → ptr_valid_range l (syn_vbsize y) →
       ⧖((m + S d) `max` g) -∗
@@ -235,7 +237,7 @@ Section proj_cases.
     vhole_conv K lt lt' Q P R → vhole_convm K lt lt' Q (λ y _ _ xl, P y xl) R.
   Proof.
     intros [Hu Ho]. split; [done|]. intros Hn. destruct (Ho Hn) as (? & ? & Hx & Hc).
-    split_and!; [done|done|by apply hole_xok_of_eq|]. iIntros (xl HQ bk E m ζm y q tπ d g tid l _ HP _ _) "_ H".
+    split_and!; [done|done|by apply hole_xok_of_vxeq|]. iIntros (xl HQ bk E m ζm y q tπ d g tid l _ HP _ _) "_ H".
     by iApply (Hc with "H").
   Qed.
 
@@ -440,9 +442,43 @@ Section proj_cases.
   Qed.
 
   (** The exclusive bytes of a part of a split slice are those of its hole. *)
-  Lemma lty_excl_plug_concats {𝔅 𝔄} (Ks: pctx 𝔅 𝔄) (X X': lty 𝔅) :
-    pctx_concats Ks → lty_xexcl X' = lty_xexcl X → lty_xexcl (pctx_plug Ks X') = lty_xexcl (pctx_plug Ks X).
-  Proof. intros _ Hx. by rewrite !lty_xexcl_plug Hx. Qed.
+  Lemma lty_vxeq_plug_concats {𝔄 𝔅} (Ks: pctx (sliceₛ 𝔄) 𝔅) (X X': lty (sliceₛ 𝔄)) :
+    pctx_concats Ks → lty_sshape X → lty_sshape X' → lty_vxeq X X' → lty_vxeq (pctx_plug Ks X) (pctx_plug Ks X').
+  Proof.
+    intros HKs HX HX' [Hx Hv]. split; [by rewrite !lty_xexcl_plug Hx|].
+    induction Ks; cbn [pctx_concats] in HKs; try done; destruct HKs as [Hr HKs]; intros m y ζm q;
+      cbn [pctx_plug].
+    - rewrite !slty_vexcl_concat_rfn;
+        [|by apply lty_sshape_rpshape|by apply lty_sshape_rpshape, lty_sshape_concats..].
+      destruct m; by rewrite IHKs.
+    - rewrite !slty_vexcl_concat_rfn;
+        [|by apply lty_sshape_rpshape, lty_sshape_concats|by apply lty_sshape_rpshape..].
+      destruct m; by rewrite IHKs.
+  Qed.
+
+  (** Slice-typed places whose exclusive bytes read the refinement through its elements. *)
+  Local Lemma slty_vexcl_prfn_list_gen {𝔄} (lt: lty 𝔄) :
+    match 𝔄 return lty 𝔄 → Prop with
+    | sliceₛ _ => λ lt, ∀ m r, slty_vexcl m lt (inr (prfn_list r)) = slty_vexcl m lt r
+    | _ => λ _, True
+    end lt.
+  Proof.
+    induction 𝔄, lt using lty_ind'; try done; try (destruct 𝔄; done);
+      try (destruct 𝔄; try done; intros m r; cbn [slty_vexcl]; by auto).
+  Qed.
+
+  Lemma slty_vexcl_prfn_list {𝔄} m (lt: lty (sliceₛ 𝔄)) r :
+    slty_vexcl m lt (inr (prfn_list r)) = slty_vexcl m lt r.
+  Proof. exact (slty_vexcl_prfn_list_gen lt m r). Qed.
+
+  Lemma lty_vxeq_asslice {𝔄} n `{!ArrayLen n} (ty: type 𝔄) (lt lt': lty (sliceₛ 𝔄)) :
+    lty_rpshape lt → lty_rpshape lt' → lty_vxeq lt lt' → lty_vxeq (AsSliceLty n ty lt) (AsSliceLty n ty lt').
+  Proof.
+    intros Hs Hs' [Hx Hv]. split; [by apply lty_xexcl_asslice_eq|]. intros m y ζm q.
+    cbn [slty_vexcl lty_rfn].
+    rewrite !parray_to_list_set; [|by rewrite length_lty_rfn_rpshape // length_array_to_list..].
+    by rewrite !slty_vexcl_prfn_list Hv.
+  Qed.
 
   Lemma lty_excl_array_ofty {𝔄} k (ty: type 𝔄) : lty_excl (ArrayLty k (OfTy ty)) = [].
   Proof. cbn. by induction (seq 0 k). Qed.
@@ -456,7 +492,7 @@ Section proj_cases.
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
-    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_xexcl X' = lty_xexcl X →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_vxeq X X' →
     (∀ xl y ζm q, Q xl → P (pctx_get Ks (array_to_list y)) xl →
       rfn_conv (lty_rfn (AsSliceLty n ty (pctx_plug Ks X)) y ζm q)
         (lty_rfn (AsSliceLty n ty (pctx_plug Ks X')) y ζm q)) →
@@ -469,7 +505,8 @@ Section proj_cases.
     intros HKs HX HX' Hf Hp Hx Hr Hc. split.
     - intros κ _. apply (uniq_hole_conv_asslice_rfn κ n ty Ks X X'); [done..|].
       intros xl Hq E ζm ys q tπ d g tid l _ Hy. by apply (Hc xl Hq [] false E 0).
-    - intros _. split_and!; [done|done|by apply lty_xexcl_asslice_eq, (lty_excl_plug_concats Ks X X')|]. intros xl Hq bk E m ζm y q tπ d g tid l Hy.
+    - intros _. split_and!; [done|done|apply lty_vxeq_asslice; [by apply lty_sshape_rpshape, lty_sshape_concats..|
+      by apply (lty_vxeq_plug_concats Ks X X')]|]. intros xl Hq bk E m ζm y q tπ d g tid l Hy.
       exact (asslice_concats_bconv n ty Ks X X' (λ ys, P ys xl) R m E HKs HX HX'
         (λ ζm' ys q tπ d g tid l HPy, Hc xl Hq bk _ E m ζm' ys q tπ d g tid l HPy) y ζm q tπ d g tid l Hy).
   Qed.
@@ -478,7 +515,7 @@ Section proj_cases.
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
-    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_xexcl X' = lty_xexcl X →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_vxeq X X' →
     (∀ xl ys ζm q, Q xl → P ys xl → lty_rfn X' ys ζm q = lty_rfn X ys ζm q) →
     (∀ xl, Q xl → ∀ bk iv E m ζm ys q tπ d g tid l, P ys xl →
       ltype_obownb bk false false false iv X m (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
@@ -1252,7 +1289,7 @@ Section proj_cases.
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
-    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_xexcl X' = lty_xexcl X →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_vxeq X X' →
     (∀ xl xs ζm q, Q xl → P (pctx_get Ks xs) xl →
       rfn_conv (lty_rfn (pctx_plug Ks X) xs ζm q) (lty_rfn (pctx_plug Ks X') xs ζm q)) →
     (∀ xl, Q xl → ∀ bk iv E m ζm ys q tπ d g tid l, P ys xl →
@@ -1264,7 +1301,7 @@ Section proj_cases.
     - intros κ _. apply (uniq_hole_conv_slice_rfn κ Ks X X');
         [done|done|done|done|rewrite Hp; apply list_subseteq_nil|done|].
       intros xl Hq E ζm ys q tπ d g tid l _ Hy. by apply (Hc xl Hq [] false E 0).
-    - intros _. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by apply (lty_excl_plug_concats Ks X X')|].
+    - intros _. split_and!; [by apply lty_sshape_fatb, lty_sshape_concats..|by apply (lty_vxeq_plug_concats Ks X X')|].
       intros xl Hq bk E m ζm y q tπ d g tid l Hy.
       exact (concats_bconv Ks X X' (λ ys, P ys xl) R m E ζm HKs HX HX'
         (λ ys q tπ d g tid l HPy, Hc xl Hq bk _ E m ζm ys q tπ d g tid l HPy) y q tπ d g tid l Hy).
@@ -1274,7 +1311,7 @@ Section proj_cases.
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄))
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
-    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_xexcl X' = lty_xexcl X →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_vxeq X X' →
     (∀ xl ys ζm q, Q xl → P ys xl → lty_rfn X' ys ζm q = lty_rfn X ys ζm q) →
     (∀ xl, Q xl → ∀ bk iv E m ζm ys q tπ d g tid l, P ys xl →
       ltype_obownb bk false false false iv X m (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
@@ -1293,7 +1330,7 @@ Section proj_cases.
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
     lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') ⊆ pat_blk_lfts (lty_pat X) →
-    (pctx_uend K = None → hole_xok K (pctx_plug Ks X) (pctx_plug Ks X')) →
+    (pctx_uend K = None → hole_xok K (pctx_plug Ks X) (pctx_plug Ks X') (λ y y', y' = y)) →
     (∀ xl xs ζm q, Q xl → P (pctx_get Ks xs) xl →
       rfn_conv (lty_rfn (pctx_plug Ks X) xs ζm q) (lty_rfn (pctx_plug Ks X') xs ζm q)) →
     (∀ xl, Q xl → ∀ bk iv E m ζm ys q tπ d g tid l, P ys xl →

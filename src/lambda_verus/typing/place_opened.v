@@ -33,7 +33,7 @@ Section opened.
       hole's backend [bkh], as [vplace_conv], with a token for [pctx_ulft K lt] only). *)
   Definition vplace_conv_r {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (f: ~~𝔅 → ~~𝔅 → Prop)
       (Rin Rout: iProp Σ) : Prop :=
-    hole_xok K lt lt' ∧
+    hole_xok K lt lt' f ∧
     ∀ (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Timeless G → lazyE ∪ ↑timeN ⊆ E →
       pctx_dlev K ≤ D → dh < D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
@@ -100,14 +100,16 @@ Section opened.
     iDestruct (pctx_vbptrs_hvalid with "P") as %Hhv.
     iAssert (fractional.half γh &&{↑NllftG}&&> @[pctx_ulft K lt])%I as "#Hul".
     { iApply (guards_transitive with "Hu"). by iApply pctx_ulft_uincl. }
+    iDestruct (hole_bown_topin with "H") as %Htop.
     iMod (Hconv x₀ ζm dh gh D tid _ tπh bkh (fractional.half γh) with "LFT PROPH UNIQ TIME Wf Hul H2 Rin ⧖ £c ⧗ H")
       as (y' ζl' q tπh' Hfy) "(#Hsm & %Hrsv & %Hhok & toks & VS)"; [solve_ndisj|lia|lia|done|exact Hhv|].
     iMod ("Cl" $! lt' (lty_rfn lt' y' ζm (pctx_vpath K)) dh gh D ζl' q
-      (fractional.half γh ∗ Rout)%I None tπh' with "[//] [//] [//] [//] [%] [%] [//] [%] [//] [//] Hsm [] ⧖ G' P toks [VS]")
+      (fractional.half γh ∗ Rout)%I None tπh' with "[//] [//] [//] [//] [%] [%] [//] [%] [//] [%] Hsm [] ⧖ G' P toks [VS]")
       as "(Own & H1 & H2 & Rout)".
     { rewrite !lty_rfn_pmeta //. by apply Hfm. }
     { apply lty_rok_rfn. }
     { lia. }
+    { by eapply hole_xok_rxok_seen. }
     { by iRight. }
     { iIntros "toks". iMod ("VS" with "toks") as "($ & $ & $)". done. }
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
@@ -390,7 +392,7 @@ Section opened.
       size), e.g. a moved-out leaf of [ty] to one of [ty'] ([opened_conv_moved]), which a value of
       [ty'] can then be written into. Closing needs contents of folded type [ty] again. *)
   Definition opened_conv {𝔅} (lt lt': lty 𝔅) : Prop :=
-    (∀ y ζm q, lty_rfn lt' y ζm q = lty_rfn lt y ζm q) ∧ lty_xexcl lt' = lty_xexcl lt ∧
+    (∀ y ζm q, lty_rfn lt' y ζm q = lty_rfn lt y ζm q) ∧ (∀ m r, slty_vexcl m lt' r = slty_vexcl m lt r) ∧
     ∀ bk (v iv: bool) m r tπ d g tid l, (v → bk = []) →
       bk_wf bk -∗ ltype_obownb bk false false v iv lt m (lty_pat lt) r tπ d g tid l -∗
       |={lazyE}=> ltype_obownb bk false false v iv lt' m (lty_pat lt') r tπ d g tid l.
@@ -405,7 +407,7 @@ Section opened.
     pctx_uend K = None → opened_conv lt lt' →
     vplace_conv_r K (OpenedLty lt ty κo κl) (OpenedLty lt' ty κo κl) (=) True True.
   Proof.
-    intros Hu (Hr & Hx & Hc). split; [by apply hole_xok_of_eq|].
+    intros Hu (Hr & Hx & Hc). split; [intros _ y y' ζm q -> _; cbn [slty_vexcl lty_rfn]; by rewrite Hr Hx|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ?? Hvf ?) "_ _ _ _ #Wf _ G _ _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown]. rewrite /= /opened_bnode. iDestruct "H" as "[Tok H]".
     iDestruct (Hc with "Wf H") as "H"; [done|]. iMod (fupd_mask_mono with "H") as "H"; [set_solver|].

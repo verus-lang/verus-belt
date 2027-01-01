@@ -50,6 +50,29 @@ Section uniq_slice.
 
   (** ** Changing the referent of a unique borrow, with a precondition *)
 
+  (** The condition on the exclusive bytes of the hole ([hole_xok]) for a conversion that keeps
+      the value [y] of the hole and takes the new refinement at the blocking map [G y ζm]. *)
+  Definition hole_xokm {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (G: ~~𝔅 → blk_map → blk_map) : Prop :=
+    pctx_xseen K → ∀ y y' ζm q, y' = y → lty_topin lt y →
+      slty_vexcl (pctx_hlen K) lt' (lty_rfn lt' y' (G y ζm) q) = slty_vexcl (pctx_hlen K) lt (lty_rfn lt y ζm q).
+
+  Lemma hole_xokm_rxok {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) G y ζm q :
+    hole_xokm K lt lt' G → (pctx_xseen K → lty_topin lt y) →
+    hole_rxok K lt (lty_rfn lt y ζm q) lt' (lty_rfn lt' y (G y ζm) q).
+  Proof. intros H Ht Hs. apply H; auto. Qed.
+
+  Lemma hole_xokm_of_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) G :
+    lty_sumany_free lt → lty_sumany_free lt' → lty_xexcl lt' = lty_xexcl lt → hole_xokm K lt lt' G.
+  Proof. intros Hf Hf' H Hs y y' ζm q _ _. by apply hole_rxok_of_eq. Qed.
+
+  Lemma hole_xokm_of_nil {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) G :
+    (∀ m, slty_excl m lt = []) → (∀ m, slty_excl m lt' = []) → hole_xokm K lt lt' G.
+  Proof. intros H H' Hs y y' ζm q _ _. by apply hole_rxok_of_nil. Qed.
+
+  Lemma hole_xokm_unseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) G :
+    pctx_xseen K = false → hole_xokm K lt lt' G.
+  Proof. intros H Hs. by rewrite H in Hs. Qed.
+
   (** As [vplace_conv] (the value does not change; the hole at its backend [bkh]; a token for
       [pctx_ulft K lt] only), consuming the facts [Q] of a context [T], under the precondition
       [P] (on the value of the hole, the blocking map and the context), and learning the fact
@@ -58,7 +81,7 @@ Section uniq_slice.
       the new refinement of the hole is taken at it. *)
   Definition vplace_conv_genmF {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: ~~𝔅 → blk_map → blk_map)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
-    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    hole_xokm K lt lt' F ∧ (lty_hok K lt' →
     ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
       Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
@@ -80,7 +103,7 @@ Section uniq_slice.
 
   Definition vplace_conv_genm {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
-    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    hole_xok K lt lt' (λ y y', y' = y) ∧ (lty_hok K lt' →
     ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
       Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
@@ -126,7 +149,7 @@ Section uniq_slice.
   Definition vplace_conv_genmW {𝔅 𝔄 ℭl W} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: W → ~~𝔅 → blk_map → blk_map)
       (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (κx: lft) : Prop :=
-    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    (∀ w, hole_xokm K lt lt' (F w)) ∧ (lty_hok K lt' →
     ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
       Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
@@ -152,7 +175,7 @@ Section uniq_slice.
   Definition vplace_conv_genmWI {𝔅 𝔄 ℭl W} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: W → ~~𝔅 → blk_map → blk_map)
       (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (κx: lft) : Prop :=
-    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    (∀ w, hole_xokm K lt lt' (F w)) ∧ (lty_hok K lt' →
     ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
       Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
@@ -190,7 +213,7 @@ Section uniq_slice.
       (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (κx: lft)
       (Pp: iProp Σ) : Prop :=
-    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    (∀ w, hole_xokm K lt lt' (F w)) ∧ (lty_hok K lt' →
     ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
       Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
@@ -227,7 +250,7 @@ Section uniq_slice.
       (S: W → ~~𝔅 → blk_map → Prop) (Φ: W → ~~𝔅 → blk_map → proph_asn → Prop)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) (κx: lft)
       (Pp: iProp Σ) (c': nat) : Prop :=
-    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    (∀ w, hole_xokm K lt lt' (F w)) ∧ (lty_hok K lt' →
     ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
       Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
@@ -321,15 +344,17 @@ Section uniq_slice.
     { iApply (guards_transitive with "Hux"). iApply llftl_incl_glb.
       - iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|by iApply pctx_ulft_uincl].
       - iApply llftl_intersect_incl_r. }
+    iDestruct (hole_bown_topin with "H") as %Htop.
     iMod (Hconv Hs xl x₀ ζm dh gh D tid _ tπh bkh (fractional.half γh) with "LFT PROPH UNIQ Mix Pp TIME Wf Hul H2 ⧖ £c ⧗ ⧗x H")
       as "[%HR (%w & %ζl' & %q & %tπh' & %HS & #Hsm & %Hrsv & %Hhok & toks & VS)]"; [done|done|solve_ndisj|lia|lia|done|exact Hhv|exact Hhpm|].
     set ζm' := F w (pctx_get K x₀) ζm.
     iMod ("Cl" $! lt' (lty_rfn lt' (pctx_get K x₀) ζm' (pctx_vpath K)) dh gh D ζl' q
-      (fractional.half γh ∗ ⟨π, Φ w (pctx_get K x₀) ζm π⟩)%I None tπh' with "[//] [//] [//] [//] [%] [%] [//] [%] [//] [//] Hsm [] ⧖ G' P toks VS")
+      (fractional.half γh ∗ ⟨π, Φ w (pctx_get K x₀) ζm π⟩)%I None tπh' with "[//] [//] [//] [//] [%] [%] [//] [%] [//] [%] Hsm [] ⧖ G' P toks VS")
       as "(Own & H1 & H2 & #ObΦ)".
     { by rewrite !lty_rfn_pmeta. }
     { apply lty_rok_rfn. }
     { lia. }
+    { by apply (hole_xokm_rxok K lt lt' (F w)). }
     { by iRight. }
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iExists (x₀, ζm'), f. iFrame "L". iSplitR "Obs"; last first.
@@ -425,7 +450,7 @@ Section uniq_slice.
       blocked lifetimes ([pat_mix]), as in [vplace_conv_genmWI]. *)
   Definition vplace_conv_genmFI {𝔅 𝔄 ℭl} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (F: ~~𝔅 → blk_map → blk_map)
       (Q: plist (~~) ℭl → Prop) (P: ~~𝔅 → blk_map → plist (~~) ℭl → Prop) (R: Prop) : Prop :=
-    hole_xok K lt lt' ∧ (lty_hok K lt' →
+    hole_xokm K lt lt' F ∧ (lty_hok K lt' →
     ∀ xl (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, Q xl → P (pctx_get K x) ζm xl →
       Timeless G → lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D ∧ gh ≤ D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
@@ -460,7 +485,7 @@ Section uniq_slice.
     vplace_conv_genmFI K lt lt' F Q P R →
     vplace_conv_genmWI K lt lt' (λ _: unit, F) (λ _ _ _, True) (λ _ _ _ _, True) Q P R κx.
   Proof.
-    intros [Hx Hc]. split; [done|].
+    intros [Hx Hc]. split; [by intros _|].
     iIntros (Hok xl x ζm dh gh D tid lh tπh bkh G E HQ HP ? HE ??? Hvl)
       "LFT PROPH UNIQ Mix TIME Wf #Gk G ⧖ £ ⧗ H".
     iAssert (G &&{↑NllftG}&&> @[pctx_ulft K lt])%I as "#Gk'".
@@ -698,7 +723,7 @@ Section uniq_slice.
       + trans lazyE; [|set_solver]. rewrite /lazyE. solve_ndisj.
       + iApply (guards_transitive with "Gk"). iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
         by iApply pctx_ulft_uend.
-    - apply vplace_conv_sized; [xexcl_solve|].
+    - apply vplace_conv_sized; [hole_xok_solve|].
       iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "_ _ _ _ _ _ G _ _ _ H".
       rewrite (pctx_kind_owned K) //. cbn [hole_bown].
       iDestruct "H" as (bπ Ht y fbs -> Hb) "[B Gh]".
@@ -731,7 +756,7 @@ Section uniq_slice.
       + iApply (guards_transitive with "Gk"). iApply llftl_incl_trans; [iApply llftl_intersect_incl_l|].
         by iApply pctx_ulft_uend.
       + iApply (guards_transitive with "Gk"). by iApply pctx_ulft_uend_fold_l.
-    - apply vplace_conv_sized; [xexcl_solve|].
+    - apply vplace_conv_sized; [hole_xok_solve|].
       iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "_ _ _ _ _ _ G _ _ _ H".
       rewrite (pctx_kind_owned K) //. cbn [hole_bown]. rewrite lty_rfn_asslice_slice.
       iDestruct (asslice_bown_ofty_array_frz with "H") as (fbs Ht) "[B Gh]".

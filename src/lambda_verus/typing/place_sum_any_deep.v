@@ -47,7 +47,7 @@ Section sum_any_deep.
       converted at the same byte tree and the same refinement, in both modes. *)
   Lemma vplace_conv_node_same_bmix {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} κx (lt lt': lty 𝔅) P :
     lty_is_cpd lt → lty_is_cpd lt' → lty_fold lt' = lty_fold lt → lty_pmok lt → lty_pmok lt' →
-    hole_xok K lt lt' →
+    hole_xok K lt lt' (λ y y', P y ∧ y = y') →
     (∀ bk v iv m y ζm q tπ d g tid l, P y →
       ltype_obownb bk false false v iv lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ⊢
       ⌜lty_rfn lt' y ζm q = lty_rfn lt y ζm q⌝ ∗
@@ -75,7 +75,7 @@ Section sum_any_deep.
 
   Lemma vplace_conv_node_same {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) `{!PctxNoShr K} κx (lt lt': lty 𝔅) P :
     lty_is_cpd lt → lty_is_cpd lt' → lty_fold lt' = lty_fold lt → lty_pmok lt → lty_pmok lt' →
-    pat_blk_lfts (lty_pat lt') ⊆ pat_blk_lfts (lty_pat lt) → hole_xok K lt lt' →
+    pat_blk_lfts (lty_pat lt') ⊆ pat_blk_lfts (lty_pat lt) → hole_xok K lt lt' (λ y y', P y ∧ y = y') →
     (∀ bk v iv m y ζm q tπ d g tid l, P y →
       ltype_obownb bk false false v iv lt m (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ⊢
       ⌜lty_rfn lt' y ζm q = lty_rfn lt y ζm q⌝ ∗
@@ -105,13 +105,12 @@ Section sum_any_deep.
   Lemma vplace_conv_sum_sumany {EL 𝔄l 𝔄} (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K} κx
       (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) :
     sumany_tyl lts = hlist_set tyl i (lty_fold (lts +!! i)) →
-    (pctx_xseen K → lty_excl (lts +!! i) = []) →
     lty_wf_at (pctx_pos K) (SumAnyLty EL lts) →
     vplace_conv_bmix K κx (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) (λ _, True) (=).
   Proof.
-    intros Hf Hx Hwf. destruct (lty_wfg_sumany_inv _ _ Hwf) as (_ & _ & _ & _ & Hc).
+    intros Hf Hwf. destruct (lty_wfg_sumany_inv _ _ Hwf) as (_ & _ & _ & _ & Hc).
     apply (vplace_conv_node_same_bmix K); [done|done|by rewrite /= Hf|done|done| | |done].
-    - intros Hs. cbn [slty_excl]. by rewrite Hx.
+    - apply hole_xok_sum_sumany. by intros ?? [_ ->].
     - intros bk v iv m y ζm q tπ d g tid l _. rewrite lty_rfn_sum. case_match eqn:Ha; last first.
       { cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]". }
       apply psum_proj_Some in Ha. rewrite Ha lty_rfn_sumany_pinj. iIntros "H". iSplit; [done|].
@@ -122,14 +121,13 @@ Section sum_any_deep.
   (** The converse at the variant [j] of the value. *)
   Lemma vplace_conv_sumany_sum {EL 𝔄l 𝔄} (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K} κx
       (lts: hlist lty 𝔄l) j :
-    (pctx_xseen K → lty_excl (lts +!! j) = []) →
     lty_wf_at (pctx_pos K) (SumLty EL (sumany_tyl lts) j (lts +!! j)) →
     vplace_conv_pre K κx (SumAnyLty EL lts) (SumLty EL (sumany_tyl lts) j (lts +!! j))
       (λ y, ∃ a, y = pinj j a) (=).
   Proof.
-    intros Hx Hwf. apply (vplace_conv_node_same K);
+    intros Hwf. apply (vplace_conv_node_same K);
       [done|done|by rewrite lty_fold_sumany_sum|done|done|apply sumany_sum_pat_sub| | |done].
-    - intros Hs. cbn [slty_excl]. by rewrite Hx.
+    - apply hole_xok_sumany_sum. intros ?? [? <-]. by split.
     - intros bk v iv m y ζm q tπ d g tid l [a ->]. rewrite lty_rfn_sumany_pinj lty_rfn_sum_in.
       iIntros "H". iSplit; [done|].
       rewrite (sumany_sum_obown _ _ _ _ _ (sumany_tyl lts)) (pat_nth_sumany (EL:=EL)).
@@ -331,8 +329,7 @@ Section sum_any_deep.
       payload or included in [pctx_blft K] ([lty_blk_ok]); [k] steps pay for the receipts that
       the place gains. *)
   Lemma type_sum_sumany_vplace_skips_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄)
-      `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) k
-      `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! i)])} :
+      `{!PctxNoShr K} `{!PctxVRoot K} (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) k :
     lctx_lft_alive E L (pctx_lft K) →
     sumany_tyl lts = hlist_set tyl i (lty_fold (lts +!! i)) →
     lty_wf_to (pctx_pos K) (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) →
@@ -349,12 +346,12 @@ Section sum_any_deep.
        by apply pctx_hnsl_nslice|done|by intros ?? ->|]].
     - intros post [[x₀ ζm] []] mask π Hπ. split; [done|].
       intros [x₀' ζm'] Hζ Hin (y' & <- & Hx). simpl in *. subst. by rewrite pctx_set_get.
-    - intros Hwf. apply (vplace_conv_sum_sumany K); [done|by apply pctx_no_excl_blocked_under_union_one|done].
+    - intros Hwf. apply (vplace_conv_sum_sumany K); [done|done].
   Qed.
 
   (** The same with the receipts of the payload and only lifetimes that the payload blocks. *)
   Lemma type_sum_sumany_vplace_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K}
-      `{!PctxVRoot K} (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! i)])} :
+      `{!PctxVRoot K} (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) :
     lctx_lft_alive E L (pctx_lft K) →
     sumany_tyl lts = hlist_set tyl i (lty_fold (lts +!! i)) →
     lty_wf_to (pctx_pos K) (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) →
@@ -373,7 +370,7 @@ Section sum_any_deep.
   (** The variant known to the specification: an enum at any variant is the sum place at that
       variant (without reading its discriminant). *)
   Lemma type_sumany_sum_vplace_instr {EL 𝔄l 𝔄} E L I p (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxNoShr K}
-      `{!PctxVRoot K} (lts: hlist lty 𝔄l) j `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! j)])} :
+      `{!PctxVRoot K} (lts: hlist lty 𝔄l) j :
     lctx_lft_alive E L (pctx_lft K) →
     typed_instr E L I +[p ◁ₗ pctx_plug K (SumAnyLty EL lts)] (Seq Skip Skip)
       (const +[p ◁ₗ pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j))])
@@ -386,14 +383,13 @@ Section sum_any_deep.
        by apply pctx_hnsl_nslice|apply lty_wf_to_sumany_sum|by intros ?? ->|]].
     - intros post [[x₀ ζm] []] mask π [Hj Hπ]. split; [done|].
       intros [x₀' ζm'] Hζ Hin (y' & <- & Hx). simpl in *. subst. by rewrite pctx_set_get.
-    - intros Hwf. apply (vplace_conv_sumany_sum K); [by apply pctx_no_excl_blocked_under_union_one|done].
+    - intros Hwf. apply (vplace_conv_sumany_sum K); done.
   Qed.
 
   (** The case on the variant of the value of an enum at any variant (a ghost step, no
       discriminant read): the continuation is typed with the sum place at every variant. *)
   Lemma type_sumany_vplace_elim {EL 𝔄l 𝔄 𝔄l' ℭ} E L I (C: cctx ℭ) p (K: pctx (enumₛ EL 𝔄l) 𝔄)
-      `{!PctxNoShr K} `{!PctxVRoot K} (lts: hlist lty 𝔄l)
-      `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts)} (T: tctx 𝔄l') e trs :
+      `{!PctxNoShr K} `{!PctxVRoot K} (lts: hlist lty 𝔄l) (T: tctx 𝔄l') e trs :
     Closed [] e →
     lctx_lft_alive E L (pctx_lft K) →
     (∀ j, typed_body E L I C (p ◁ₗ pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j)) +:: T) e
@@ -405,9 +401,6 @@ Section sum_any_deep.
     destruct (to_xsum (pctx_get K x.1)) as [j a] eqn:Ej.
     have Hy : pctx_get K x.1 = pinj j a.
     { by rewrite -(semi_iso' to_xsum of_xsum (pctx_get K x.1)) Ej. }
-    have ? : PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! j)]).
-    { rewrite /PctxNoExclBlockedUnderUnion. destruct (pctx_xseen K) eqn:Hxs; [|done]. simpl.
-      rewrite (pctx_no_excl_blocked_under_union_hcmap K lts j); [done|by rewrite Hxs]. }
     iApply (type_let' +[_] (const +[p ◁ₗ pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j))]) _
       (trs j) T I C BAnon (Seq Skip Skip) e E L with "[e] LFT LCNT TIME PROPH UNIQ E L I C T [Obs]").
     - by apply type_sumany_sum_vplace_instr.
@@ -444,8 +437,7 @@ Section sum_any_deep.
       [i]. The discriminant is read from the rest of the bytes of the variant, or with the bytes
       of the payload ([sumany_discr]); the first step (the address) gives the credits. *)
   Lemma type_case_vplace_sumany_deep {EL 𝔄l 𝔄 𝔅l 𝔇} E L I (C: cctx 𝔇) p (K: pctx (enumₛ EL 𝔄l) 𝔄)
-      `{!PctxNoShr K} `{!PctxVRoot K} (lts: hlist lty 𝔄l)
-      `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts)} (T: tctx 𝔅l) el el' trl :
+      `{!PctxNoShr K} `{!PctxVRoot K} (lts: hlist lty 𝔄l) (T: tctx 𝔅l) el el' trl :
     IntoPlistc el el' → sumany_discr EL lts →
     lctx_lft_alive E L (pctx_lft K) →
     ([∗ nat] i < length 𝔄l, typed_body E L I C
@@ -472,7 +464,6 @@ Section sum_any_deep.
     have Hwf' : lty_wf (pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j))).
     { apply (lty_wf_plug_to K (SumAnyLty EL lts)); [done|apply lty_fold_sumany_sum|done]. }
     have Hwfa' := lty_wf_plug K _ Hwf'.
-    have Hx : pctx_xseen K → lty_excl (lts +!! j) = [] by apply pctx_no_excl_blocked_under_union_hcmap.
     have Hr : ∀ q, lty_rfn (SumLty EL (sumany_tyl lts) j (lts +!! j)) (pinj j a) ζm q =
       lty_rfn (SumAnyLty EL lts) (pinj j a) ζm q.
     { intros q. by rewrite lty_rfn_sumany_pinj lty_rfn_sum_in. }
@@ -517,7 +508,7 @@ Section sum_any_deep.
     { apply lty_rfn_lshape. }
     { lia. }
     { rewrite Hy Hr. apply hole_ok_same. }
-    { intros Hs. cbn [slty_excl]. by rewrite Hx. }
+    { intros _. rewrite Hy lty_rfn_sumany_pinj lty_rfn_sum_in. symmetry. apply slty_vexcl_sumany_sum. }
     { iApply proph_obs_true=> π. by rewrite Hy Hr. }
     { iLeft. iPureIntro. apply sumany_sum_pat_sub. }
     { done. }

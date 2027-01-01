@@ -531,9 +531,10 @@ Section lty_forget.
       by rewrite -(ty_align_eq ty).
     - (* UnionLty *)
       have Hf' := proj1 (lty_forget_union UL tyl ults) Hf.
-      have Hx : union_excl UL 𝔄l (ults_excl ults) = [].
-      { by rewrite -(lty_excl_union UL tyl) (lty_excl_forget _ Hf). }
       cbn [ltype_obownb]. rewrite /union_cnode. destruct r as [?|[rc rs]]; [done|].
+      have Hx : union_excl UL 𝔄l (ults_vexcl ults rs) = [].
+      { rewrite -(slty_vexcl_union None UL tyl ults (inr (rc, rs))). apply slty_vexcl_nil.
+        by rewrite (lty_excl_forget _ Hf). }
       change (hmap (G:=λ 𝔅, option (ucfun 𝔅)) (λ _ ol, match ol with
         | Some lt => Some (λ bk', ltype_obownb bk' o false false false lt m) | None => None end) ults)
         with (ults_bcs o false m ults).
@@ -784,10 +785,11 @@ Section lty_forget.
     - (* UnionLty: the valid fields that may embed cells are exchanged for their memory and
          forgotten; the other bytes are plain *)
       have Hf' := proj1 (lty_forget_union UL tyl ults) Hfg.
-      have Hx : union_excl UL 𝔄l (ults_excl ults) = [].
-      { by rewrite -(lty_excl_union UL tyl) (lty_excl_forget (UnionLty UL tyl ults) Hfg). }
       cbn [ltype_own_ogcp]. rewrite /union_onode /union_cnode.
       destruct r as [?|[rc rs]]; [by iIntros "_ (%tπ & [])"|].
+      have Hx : union_excl UL 𝔄l (ults_vexcl ults rs) = [].
+      { rewrite -(slty_vexcl_union None UL tyl ults (inr (rc, rs))). apply slty_vexcl_nil.
+        by rewrite (lty_excl_forget (UnionLty UL tyl ults) Hfg). }
       change (hmap (G:=λ 𝔅, option (ucfun 𝔅)) (λ _ ol, match ol with
         | Some lt => Some (λ bk', ltype_obownb bk' o false false false lt m) | None => None end) ults)
         with (ults_bcs o false m ults).

@@ -1382,3 +1382,69 @@ Section xacc.
     pctx_vbacc_res_gen true false K lt r x ζm D tid v E G.
   Proof. intros. iApply (vroot_bacc_m true K lt); first [exact hole_xhook_excl|done]. Qed.
 End xacc.
+
+(** * The exclusive bytes of conversions that keep the value
+
+  [lty_vxeq lt lt']: the new place [lt'] has the exclusive bytes of [lt] at every length, as
+  place types ([lty_xexcl]) and at the refinements of every value ([slty_vexcl]): the
+  condition on the exclusive bytes of the conversions of the hole that keep its value
+  ([vhole_conv], the element conversions of slices). Without enums at any variant the first
+  gives the second ([lty_vxeq_of_eq]). *)
+Section vxeq.
+  Context `{!typeG Σ}.
+
+  Definition lty_vxeq {𝔅} (lt lt': lty 𝔅) : Prop :=
+    lty_xexcl lt' = lty_xexcl lt ∧
+    ∀ m y ζm q, slty_vexcl m lt' (lty_rfn lt' y ζm q) = slty_vexcl m lt (lty_rfn lt y ζm q).
+
+  Lemma lty_vxeq_of_eq {𝔅} (lt lt': lty 𝔅) :
+    lty_sumany_free lt → lty_sumany_free lt' → lty_xexcl lt' = lty_xexcl lt → lty_vxeq lt lt'.
+  Proof.
+    intros Hf Hf' H. split; [done|]. intros m y ζm q. rewrite !slty_vexcl_static //.
+    exact (f_equal (λ X, X m) H).
+  Qed.
+
+  Lemma lty_vxeq_refl {𝔅} (lt: lty 𝔅) : lty_vxeq lt lt.
+  Proof. by split. Qed.
+
+  Lemma lty_vxeq_xexcl {𝔅} (lt lt': lty 𝔅) : lty_vxeq lt lt' → lty_xexcl lt' = lty_xexcl lt.
+  Proof. by intros []. Qed.
+
+  Lemma hole_xok_of_vxeq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R :
+    (∀ y y', R y y' → y' = y) → lty_vxeq lt lt' → hole_xok K lt lt' R.
+  Proof. intros HR [_ H] _ y y' ζm q ->%HR _. apply H. Qed.
+
+  (** The exclusive bytes of a split slice at its refinement: those of its parts at theirs. *)
+  Lemma slty_vexcl_concat_rfn {𝔄} m (l r: lty (sliceₛ 𝔄)) px xs ζm q :
+    lty_rpshape l → lty_rpshape r →
+    slty_vexcl m (ConcatLty l r px) (lty_rfn (ConcatLty l r px) xs ζm q) =
+      match m with
+      | Some n => slty_vexcl (Some (px_len px n `min` n)) l
+            (lty_rfn l (take (px_len px (length xs)) xs) ζm (fcode 0 ++ q)) ++
+          ((λ j, px_len px n * syn_bsize 𝔄 + j)%nat <$> slty_vexcl (Some (n - px_len px n)) r
+            (lty_rfn r (drop (px_len px (length xs)) xs) ζm (fcode 1 ++ q)))
+      | None => slty_vexcl None l (lty_rfn l (take (px_len px (length xs)) xs) ζm (fcode 0 ++ q)) ++
+          ((λ j, px_len px 0 * syn_bsize 𝔄 + j)%nat <$>
+            slty_vexcl None r (lty_rfn r (drop (px_len px (length xs)) xs) ζm (fcode 1 ++ q)))
+      end.
+  Proof.
+    intros Hl Hr. cbn [slty_vexcl lty_rfn prfn_list].
+    set k := px_len px (length xs).
+    set A := prfn_list (lty_rfn l (take k xs) ζm (fcode 0 ++ q)).
+    set B := prfn_list (lty_rfn r (drop k xs) ζm (fcode 1 ++ q)).
+    have HA : length A = length (take k xs) by apply length_lty_rfn_rpshape.
+    have HB : length B = length (drop k xs) by apply length_lty_rfn_rpshape.
+    have Hlen : length (A ++ B) = length xs.
+    { by rewrite length_app HA HB -length_app take_drop. }
+    rewrite Hlen. fold k.
+    have [Ht Hd] : take k (A ++ B) = A ∧ drop k (A ++ B) = B.
+    { destruct (decide (k ≤ length xs)) as [Hk|Hk].
+      - rewrite take_app_length' ?drop_app_length'; [done| |]; rewrite HA length_take; lia.
+      - have HB0 : B = [] by apply nil_length_inv; rewrite HB length_drop; lia.
+        rewrite HB0 app_nil_r take_ge ?drop_ge //; rewrite HA length_take; lia. }
+    rewrite Ht Hd /A /B !lty_rfn_rpshape_join //.
+  Qed.
+End vxeq.
+
+Ltac vxeq_solve := first [apply lty_vxeq_refl |
+  apply lty_vxeq_of_eq; [simpl; tauto|simpl; tauto|xexcl_solve]].

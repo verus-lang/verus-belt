@@ -32,45 +32,32 @@ Implicit Type 𝔄 𝔅: syn_type.
 (** The folded types of the components. *)
 Notation sumany_tyl lts := (hmap (λ _ lt, lty_fold lt) lts).
 
-(** The exclusive bytes [Xs] (of components of an enum at any variant) are empty if the frame
-    sees the bytes of the hole as exclusive bytes of an unfolded union ([pctx_xseen K]): the
-    exclusive bytes of an enum at any variant are empty ([lty_excl]), so the frame keeps its
-    exclusive bytes when the enum becomes a sum place at a variant whose component has none.
-    Decided by computation; true on every path without such a union step. *)
-Section no_excl_blocked_under_union.
-  Context `{!typeG Σ}.
-
-  Class PctxNoExclBlockedUnderUnion {𝔅 𝔄} (K: pctx 𝔅 𝔄) (Xs: list (list nat)) : Prop :=
-    pctx_no_excl_blocked_under_union : implb (pctx_xseen K) (forallb (λ X, bool_decide (X = [])) Xs).
-
-  Lemma pctx_no_excl_blocked_under_union_elem {𝔅 𝔄} (K: pctx 𝔅 𝔄) Xs `{!PctxNoExclBlockedUnderUnion K Xs} X :
-    X ∈ Xs → pctx_xseen K → X = [].
-  Proof.
-    rename select (PctxNoExclBlockedUnderUnion K Xs) into H. rewrite /PctxNoExclBlockedUnderUnion in H. intros HX Hx.
-    destruct (pctx_xseen K); [|done]. simpl in H. apply forallb_True in H.
-    rewrite Forall_forall in H. specialize (H X HX). by apply bool_decide_unpack in H.
-  Qed.
-
-  Lemma pctx_no_excl_blocked_under_union_hcmap {𝔅 𝔄 𝔄l} (K: pctx 𝔅 𝔄) (lts: hlist lty 𝔄l)
-      `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts)} j :
-    pctx_xseen K → lty_excl (lts +!! j) = [].
-  Proof.
-    apply (pctx_no_excl_blocked_under_union_elem K (hcmap (λ _ lt, lty_excl lt) lts)). apply elem_of_list_lookup_2 with (fin_to_nat j).
-    by rewrite hcmap_lookup.
-  Qed.
-
-  Lemma pctx_no_excl_blocked_under_union_one {𝔅 𝔄 ℭ} (K: pctx 𝔅 𝔄) (lt: lty ℭ) `{!PctxNoExclBlockedUnderUnion K ([lty_excl lt])} :
-    pctx_xseen K → lty_excl lt = [].
-  Proof. apply (pctx_no_excl_blocked_under_union_elem K [lty_excl lt]). by left. Qed.
-End no_excl_blocked_under_union.
-Global Hint Extern 0 (PctxNoExclBlockedUnderUnion _ _) => exact I : typeclass_instances.
-
 Section sum_any.
   Context `{!typeG Σ}.
 
   Lemma lty_rfn_sumany_pinj {EL 𝔄l} (lts: hlist lty 𝔄l) j a ζm q :
     lty_rfn (SumAnyLty EL lts) (pinj j a) ζm q = prfn_sum (EL:=EL) j (lty_rfn (lts +!! j) a ζm (false :: q)).
   Proof. by rewrite /= to_xsum_pinj hmap_hlookup. Qed.
+
+  (** At a refinement of variant [j], the exclusive bytes of an enum at any variant are those of
+      the sum place at variant [j] whose payload is the component [j]. *)
+  Lemma slty_vexcl_sumany_sum {EL 𝔄l} m (tyl: typel 𝔄l) (lts: hlist lty 𝔄l) j r :
+    slty_vexcl m (SumAnyLty EL lts) (prfn_sum j r) = slty_vexcl m (SumLty EL tyl j (lts +!! j)) (prfn_sum j r).
+  Proof. rewrite /prfn_sum /= to_xsum_pinj psum_proj_pinj hmap_hlookup. done. Qed.
+
+  Lemma hole_xok_sum_sumany {EL 𝔄l 𝔄} (K: pctx (enumₛ EL 𝔄l) 𝔄) (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) R :
+    (∀ y y', R y y' → y' = y) → hole_xok K (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) R.
+  Proof.
+    intros HR _ y y' ζm q ->%HR [a Ha]. apply psum_proj_Some in Ha. subst y.
+    rewrite lty_rfn_sumany_pinj lty_rfn_sum_in. apply slty_vexcl_sumany_sum.
+  Qed.
+
+  Lemma hole_xok_sumany_sum {EL 𝔄l 𝔄} (K: pctx (enumₛ EL 𝔄l) 𝔄) (tyl: typel 𝔄l) j (lts: hlist lty 𝔄l) R :
+    (∀ y y', R y y' → y' = y ∧ ∃ a, y = pinj j a) → hole_xok K (SumAnyLty EL lts) (SumLty EL tyl j (lts +!! j)) R.
+  Proof.
+    intros HR _ y y' ζm q (-> & a & ->)%HR _.
+    rewrite lty_rfn_sumany_pinj lty_rfn_sum_in. symmetry. apply slty_vexcl_sumany_sum.
+  Qed.
 
   Lemma lty_fold_sumany_sum {EL 𝔄l} (lts: hlist lty 𝔄l) j :
     lty_fold (SumLty EL (sumany_tyl lts) j (lts +!! j)) = lty_fold (SumAnyLty EL lts).
@@ -147,6 +134,14 @@ Section sum_any.
   Lemma pinj_cases {EL 𝔄l} (y: ~~ (enumₛ EL 𝔄l)) : ∃ j a, y = pinj j a.
   Proof. apply psum_pinj_surj. Qed.
 
+  Lemma hole_xok_ofty_sumany {EL 𝔄l 𝔄} (K: pctx (enumₛ EL 𝔄l) 𝔄) ty (tyl: typel 𝔄l) R :
+    hole_xok K (OfTy ty) (SumAnyLty EL (hmap (λ _ ty, OfTy ty) tyl)) R.
+  Proof.
+    intros _ y y' ζm q _ _. destruct (pinj_cases y') as (j & a & ->).
+    rewrite lty_rfn_sumany_pinj (slty_vexcl_sumany_sum _ tyl) hmap_hlookup.
+    by rewrite /prfn_sum /= psum_proj_pinj.
+  Qed.
+
   (** * Changing the hole of an owned place element *)
 
   (** The conversion of the hole of an owned place element at its byte tree, at the backend
@@ -168,7 +163,7 @@ Section sum_any.
       k k' :
     (lty_snode lt → pctx_hnsl K) → lty_wf_to (pctx_pos (POwn n K)) lt lt' → lty_fold lt' = lty_fold lt →
     lty_num_receipts lt' (pctx_ne K 0 0) (pctx_nmm K 0 0) + k' ≤ lty_num_receipts lt (pctx_ne K 0 0) (pctx_nmm K 0 0) + k →
-    hole_xok K lt lt' →
+    hole_xok K lt lt' (λ y y', y = pctx_get K x.1.2 ∧ y' = y) →
     (lty_wf_at (pctx_pos (POwn n K)) lt' → elt_bconv (pctx_hfat K true) (pctx_mode K 1) lt lt' (pctx_get K x.1.2)) →
     ⧗k -∗ tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K lt) x ={⊤}=∗
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K lt') x ∗ ⧗k'.
@@ -185,6 +180,7 @@ Section sum_any.
     iDestruct (vroot_bown_gplug_pmeta with "Own") as %Hpm.
     iDestruct (vroot_bown_gplug_open_rfn with "Own") as (tπh bkh) "(H & Rest & _)"; [by destruct Hvr|].
     iDestruct (vroot_bframe_hole_bk with "Rest") as "[%Hbv #BK]".
+    iDestruct (ltype_obownb_topin with "H") as %Htop.
     iMod (Hown Hwf' with "BK H") as (tπh' Hc) "H"; [done|].
     have Hpm' : prfn_pmeta (lty_rfn lt' (pctx_get K x₀) ζm (pctx_path K [])) = syn_pmeta (pctx_get K x₀).
     { have Hok' : lty_pmok lt' by apply (lty_pmok_of_wf_to (POwn n K) lt lt' Hwf Hto).
@@ -194,9 +190,11 @@ Section sum_any.
     rewrite vroot_xbytes_none.
     (* The frame at the exclusive bytes of the new hole. *)
     iAssert (vroot_bframe K (lty_size lt) (syn_pmeta (pctx_get K x₀)) x₀ ζm
-      (lty_rfn lt' (pctx_get K x₀) ζm (pctx_path K [])) tπh' (lty_xexcl lt') bkh bs d g tid l)%I
+      (lty_rfn lt' (pctx_get K x₀) ζm (pctx_path K [])) tπh'
+      (lty_vxexcl lt' (lty_rfn lt' (pctx_get K x₀) ζm (pctx_path K []))) bkh bs d g tid l)%I
       with "[Rest]" as "Rest".
-    { rewrite /vroot_bframe. by setoid_rewrite (pctx_obgownb_xok K _ _ _ _ _ _ _ _ _ lt lt' _ _ _ _ _ _ Hx). }
+    { rewrite /vroot_bframe. by setoid_rewrite (pctx_obgownb_xok K _ _ _ _ _ _ _ _ _ lt lt' _ _ _ _ _ _ _ _
+        (hole_xok_rxok K lt lt' _ (pctx_get K x₀) (pctx_get K x₀) ζm (pctx_path K []) Hx (conj eq_refl eq_refl) Htop)). }
     iCombine "⧗ ⧗k" as "⧗".
     iDestruct (cumulative_time_receipt_mono (lty_num_receipts (pctx_plug K lt') 0 0 + k')
       with "⧗") as "[⧗ $]".
@@ -211,7 +209,8 @@ Section sum_any.
 
   Lemma oplace_elt_change_bhole {𝔅 𝔄} tid p n (K: pctx 𝔅 𝔄) `{!PctxOwnedPath K} (lt lt': lty 𝔅) x :
     (lty_snode lt → pctx_hnsl K) → lty_wf_to (pctx_pos (POwn n K)) lt lt' → lty_fold lt' = lty_fold lt →
-    (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) → hole_xok K lt lt' →
+    (∀ e mm, lty_num_receipts lt' e mm ≤ lty_num_receipts lt e mm) →
+    hole_xok K lt lt' (λ y y', y = pctx_get K x.1.2 ∧ y' = y) →
     (lty_wf_at (pctx_pos (POwn n K)) lt' → elt_bconv (pctx_hfat K true) (pctx_mode K 1) lt lt' (pctx_get K x.1.2)) →
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K lt) x ={⊤}=∗
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K lt') x.
@@ -233,12 +232,11 @@ Section sum_any.
     lty_wf_to (pctx_pos (POwn n K)) (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) →
     lty_num_receipts (SumAnyLty EL lts) (pctx_ne K 0 0) (pctx_nmm K 0 0) + k' ≤
       lty_num_receipts (lts +!! i) (pctx_ne K 0 0) (pctx_nmm K 0 0) + k →
-    (pctx_xseen K → lty_excl (lts +!! i) = []) →
     ⧗k -∗ tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K (SumLty EL tyl i (lts +!! i))) x ={⊤}=∗
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K (SumAnyLty EL lts)) x ∗ ⧗k'.
   Proof.
-    intros Hf Hto Hn Hx. apply (oplace_elt_change_bhole_rc tid p n K); [by intros []|done|by rewrite /= Hf|done| |].
-    { intros Hs. cbn [slty_excl]. by rewrite Hx. }
+    intros Hf Hto Hn. apply (oplace_elt_change_bhole_rc tid p n K); [by intros []|done|by rewrite /= Hf|done| |].
+    { apply hole_xok_sum_sumany. by intros ?? [_ ->]. }
     intros Hwf bk iv ζm q tπ d g tid' l _. iIntros "_". rewrite lty_rfn_sum. case_match eqn:Ha; last first.
     { cbn [ltype_obownb]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]". }
     apply psum_proj_Some in Ha. rewrite Ha lty_rfn_sumany_pinj. iIntros "H".
@@ -253,12 +251,11 @@ Section sum_any.
     sumany_tyl lts = hlist_set tyl i (lty_fold (lts +!! i)) →
     lty_wf_to (pctx_pos (POwn n K)) (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) →
     (∀ e mm, lty_num_receipts (SumAnyLty EL lts) e mm ≤ lty_num_receipts (lts +!! i) e mm) →
-    (pctx_xseen K → lty_excl (lts +!! i) = []) →
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K (SumLty EL tyl i (lts +!! i))) x ={⊤}=∗
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K (SumAnyLty EL lts)) x.
   Proof.
-    intros Hf Hto Hn Hx. iIntros "T". iMod cumulative_time_receipt_0 as "⧗".
-    iMod (oplace_elt_sum_sumany_rc _ _ _ K tyl i lts x 0 0 Hf Hto with "⧗ T") as "[$ _]"; [|done|done].
+    intros Hf Hto Hn. iIntros "T". iMod cumulative_time_receipt_0 as "⧗".
+    iMod (oplace_elt_sum_sumany_rc _ _ _ K tyl i lts x 0 0 Hf Hto with "⧗ T") as "[$ _]"; [|done..].
     specialize (Hn (pctx_ne K 0 0) (pctx_nmm K 0 0)). lia.
   Qed.
 
@@ -266,17 +263,17 @@ Section sum_any.
       whose payload is the component [j]. *)
   Lemma oplace_elt_sumany_sum_rc {EL 𝔄l 𝔄} tid p n (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxOwnedPath K}
       (lts: hlist lty 𝔄l) j x :
-    (∃ a, pctx_get K x.1.2 = pinj j a) → (pctx_xseen K → lty_excl (lts +!! j) = []) →
+    (∃ a, pctx_get K x.1.2 = pinj j a) →
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K (SumAnyLty EL lts)) x ={⊤}=∗
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j))) x ∗
     ⧗(lty_num_receipts (SumAnyLty EL lts) (pctx_ne K 0 0) (pctx_nmm K 0 0) -
       lty_num_receipts (lts +!! j) (pctx_ne K 0 0) (pctx_nmm K 0 0)).
   Proof.
-    intros [a Hy] Hx. iIntros "T". iMod cumulative_time_receipt_0 as "⧗".
+    intros [a Hy]. iIntros "T". iMod cumulative_time_receipt_0 as "⧗".
     iApply (oplace_elt_change_bhole_rc tid p n K with "⧗ T");
       [by intros []|apply lty_wf_to_sumany_sum|by rewrite lty_fold_sumany_sum|
        have := lty_num_receipts_sumany_ge (EL:=EL) lts j (pctx_ne K 0 0) (pctx_nmm K 0 0); simpl; lia|
-       first [intros Hs; cbn [slty_excl]; by rewrite Hx | intros Hs; apply lty_xexcl_ext=> ?; cbn [slty_excl]; by rewrite Hx]|].
+       apply hole_xok_sumany_sum; intros ?? [-> ->]; split; [done|by exists a]|].
     intros _ bk iv ζm q tπ d g tid' l _. iIntros "_". rewrite Hy lty_rfn_sumany_pinj lty_rfn_sum_in. iIntros "H !>".
     iExists tπ. iSplit.
     { iPureIntro. apply hole_keep_bytes; [done|done|by apply hole_rpin_same_marks]. }
@@ -286,10 +283,10 @@ Section sum_any.
 
   Lemma oplace_elt_sumany_sum {EL 𝔄l 𝔄} tid p n (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxOwnedPath K}
       (lts: hlist lty 𝔄l) j x :
-    (∃ a, pctx_get K x.1.2 = pinj j a) → (pctx_xseen K → lty_excl (lts +!! j) = []) →
+    (∃ a, pctx_get K x.1.2 = pinj j a) →
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K (SumAnyLty EL lts)) x ={⊤}=∗
     tctx_elt_interp tid (p ◁ₗown{n} pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j))) x.
-  Proof. iIntros (Hy Hx) "T". by iMod (oplace_elt_sumany_sum_rc with "T") as "[$ _]". Qed.
+  Proof. iIntros (Hy) "T". by iMod (oplace_elt_sumany_sum_rc with "T") as "[$ _]". Qed.
 
   (** * Introduction: the join of paths that opened different variants *)
 
@@ -298,7 +295,7 @@ Section sum_any.
       variants (in a join, the payloads of the other paths), with no more receipts than the
       payload. *)
   Lemma tctx_oplace_sum_sumany {EL 𝔄l 𝔄} E L p n (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxOwnedPath K}
-      (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! i)])} :
+      (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) :
     sumany_tyl lts = hlist_set tyl i (lty_fold (lts +!! i)) →
     lty_wf_to (pctx_pos (POwn n K)) (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) →
     (∀ j e mm, lty_num_receipts (lts +!! j) e mm ≤ lty_num_receipts (lts +!! i) e mm) →
@@ -307,7 +304,7 @@ Section sum_any.
   Proof.
     intros Hf Hto Hn. split; [intros ?? Heq [? []] ??; simpl; by apply Heq|].
     iIntros (G tid [x []] mask post ?) "_ _ _ _ _ _ $ [T _] Obs".
-    iMod (oplace_elt_sum_sumany with "T") as "T"; [done|done| |by apply pctx_no_excl_blocked_under_union_one|].
+    iMod (oplace_elt_sum_sumany with "T") as "T"; [done|done| |].
     { intros e mm. apply (foldr_max_hcmap_lub (λ 𝔅 (lt: lty 𝔅), lty_num_receipts lt e mm))=> j. apply Hn. }
     iModIntro. iExists -[x]. by iFrame.
   Qed.
@@ -318,7 +315,7 @@ Section sum_any.
       not); the [k] steps pay them. *)
   Lemma type_sum_sumany_oplace_instr {EL 𝔄l 𝔄} E L I p n (K: pctx (enumₛ EL 𝔄l) 𝔄)
       `{!PctxOwnedPath K} (tyl: typel 𝔄l) i (lts: hlist lty 𝔄l) k
-      `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! i)])} :
+      :
     sumany_tyl lts = hlist_set tyl i (lty_fold (lts +!! i)) →
     lty_wf_to (pctx_pos (POwn n K)) (SumLty EL tyl i (lts +!! i)) (SumAnyLty EL lts) →
     lty_num_receipts (pctx_plug K (SumAnyLty EL lts)) 0 0 ≤
@@ -332,7 +329,7 @@ Section sum_any.
     have Hm : ↑advN ∪ ↑timeN ⊆ (⊤: coPset) by solve_ndisj.
     iApply (wp_skips ⊤ k Skip _ D Hm ltac:(apply _) with "TIME ⧖"). iIntros "⧗k _".
     iMod (oplace_elt_sum_sumany_rc tid p n K tyl i lts x k 0 with "⧗k [T]") as "[T _]";
-      [done|done| |by apply pctx_no_excl_blocked_under_union_one| |].
+      [done|done| | |].
     { rewrite !lty_num_receipts_plug in Hn. cbn [lty_num_receipts] in Hn |- *. lia. }
     { iApply tctx_elt_vplace_at. iExists v, D. by iFrame "∗#%". }
     wp_seq. iExists -[x]. iFrame "L I Obs T".
@@ -377,7 +374,7 @@ Section sum_any.
         - apply hole_rpin_nomarks. intros π. by rewrite Hm'. }
       rewrite ltype_obownb_unfat // lty_rfn_sumany_pinj (sumany_sum_obown _ _ _ _ _ tyl) (pat_nth_sumany (EL:=EL)).
       rewrite lty_rfn_sum_in. rewrite !hmap_hlookup. iFrame "L1". done.
-    - done.
+    - apply hole_xok_ofty_sumany.
     - intros e mm. apply (foldr_max_hcmap_lub (λ 𝔅 (lt: lty 𝔅), lty_num_receipts lt e mm))=> j'.
       by rewrite hmap_hlookup.
     - by rewrite /= hmap_ofty_fold.
@@ -399,7 +396,7 @@ Section sum_any.
   (** A conversion that holds at every variant (to the same target) holds at any variant: the
       enum is at the variant of its value. *)
   Lemma tctx_incl_oplace_sumany_elim {EL 𝔄l 𝔄 𝔅l ℭl} E L p n (K: pctx (enumₛ EL 𝔄l) 𝔄)
-      `{!PctxOwnedPath K} (lts: hlist lty 𝔄l) `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts)}
+      `{!PctxOwnedPath K} (lts: hlist lty 𝔄l)
       (T: tctx 𝔅l) (T': tctx ℭl) trs :
     (∀ j, tctx_incl E L (p ◁ₗown{n} pctx_plug K (SumLty EL (sumany_tyl lts) j (lts +!! j)) +:: T) T'
       (trs j)) →
@@ -414,7 +411,7 @@ Section sum_any.
     have Hy : pctx_get K x.1.2 = pinj j a.
     { by rewrite -(semi_iso' to_xsum of_xsum (pctx_get K x.1.2)) Ej. }
     iMod (oplace_elt_sumany_sum _ p n K lts j x with "Tp") as "Tp";
-      [by exists a|by apply (pctx_no_excl_blocked_under_union_hcmap K lts)|].
+      [by exists a|].
     iApply ((proj2 (H j)) with "LFT LCNT PROPH UNIQ E L G [Tp T] Obs").
     iSplitL "Tp"; [iExact "Tp"|iExact "T"].
   Qed.
@@ -427,11 +424,7 @@ Section sum_any.
       +[p ◁ₗown{n} pctx_plug K (OfTy (enum_ty EL tyl))] (λ post '-[x], post -[x]).
   Proof.
     eapply tctx_incl_impl.
-    { have ? : PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) (hmap (λ _ ty, OfTy ty) tyl)).
-      { rewrite /PctxNoExclBlockedUnderUnion. destruct (pctx_xseen K); [|done]. simpl. apply forallb_True, Forall_forall.
-        intros X (k & Hk)%elem_of_list_lookup_1.
-        apply hcmap_lookup_inv in Hk as (j & <- & ->). by rewrite hmap_hlookup. }
-      apply (tctx_incl_oplace_sumany_elim _ _ _ _ K _ +[] _
+    { apply (tctx_incl_oplace_sumany_elim _ _ _ _ K _ +[] _
         (λ _ (post: predl [oplaceₛ 𝔄]) '-[x], post -[x])).
       intros j. rewrite hmap_ofty_fold hmap_hlookup. apply (tctx_fold_oplace_sum _ _ _ _ K). }
     - intros post [x []] mask π Hπ. simpl. by destruct (to_xsum _).
@@ -441,8 +434,7 @@ Section sum_any.
   (** The components are converted at their variants (each in place, keeping the folded
       types). *)
   Lemma tctx_oplace_sumany_map {EL 𝔄l 𝔄} E L p n (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxOwnedPath K}
-      (lts lts': hlist lty 𝔄l) `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts)}
-      `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts')} trs :
+      (lts lts': hlist lty 𝔄l) trs :
     sumany_tyl lts' = sumany_tyl lts →
     lty_wf_to (pctx_pos (POwn n K)) (SumAnyLty EL lts) (SumAnyLty EL lts') →
     (∀ j e mm, lty_num_receipts (SumAnyLty EL lts') e mm ≤ lty_num_receipts (lts' +!! j) e mm) →
@@ -461,7 +453,7 @@ Section sum_any.
     have Hy : pctx_get K x.1.2 = pinj j a.
     { by rewrite -(semi_iso' to_xsum of_xsum (pctx_get K x.1.2)) Ej. }
     iMod (oplace_elt_sumany_sum _ p n K lts j x with "Tp") as "Tp";
-      [by exists a|by apply (pctx_no_excl_blocked_under_union_hcmap K lts)|].
+      [by exists a|].
     iMod ((proj2 (H j)) with "LFT LCNT PROPH UNIQ E L G [Tp] Obs") as ([x' []]) "(G & [Tp _] & Obs)".
     { iSplitL "Tp"; [iExact "Tp"|done]. }
     iMod (oplace_elt_sum_sumany _ p n K (sumany_tyl lts) j lts' x' with "Tp") as "Tp".
@@ -469,14 +461,13 @@ Section sum_any.
       by rewrite -Hf Ej' hlist_set_hlookup. }
     { intros _. apply Hto, (lty_wf_plug (POwn n K)), Hwf. }
     { apply Hn. }
-    { by apply (pctx_no_excl_blocked_under_union_hcmap K lts'). }
     iModIntro. iExists -[x']. by iFrame.
   Qed.
 
   (** The variant known to the specification: an enum at any variant is the sum place at that
       variant (without reading its discriminant). *)
   Lemma tctx_oplace_sumany_sum {EL 𝔄l 𝔄} E L p n (K: pctx (enumₛ EL 𝔄l) 𝔄) `{!PctxOwnedPath K}
-      (lts: hlist lty 𝔄l) i `{!PctxNoExclBlockedUnderUnion K ([lty_excl (lts +!! i)])} :
+      (lts: hlist lty 𝔄l) i :
     tctx_incl E L +[p ◁ₗown{n} pctx_plug K (SumAnyLty EL lts)]
       +[p ◁ₗown{n} pctx_plug K (SumLty EL (sumany_tyl lts) i (lts +!! i))]
       (λ post '-[x], λ mask π, (∃ y, pctx_get K x.1.2 = pinj i y) ∧ post -[x] mask π).
@@ -485,7 +476,7 @@ Section sum_any.
     iIntros (G tid [x []] mask post ?) "_ _ #PROPH _ _ _ $ [Tp _] #Obs".
     iMod (proph_obs_sat with "PROPH Obs") as "(%π & %Hπ & _)"; [done|].
     have Hy : ∃ a, pctx_get K x.1.2 = pinj i a by simpl in Hπ; naive_solver.
-    iMod (oplace_elt_sumany_sum _ p n K lts i x with "Tp") as "Tp"; [exact Hy|by apply pctx_no_excl_blocked_under_union_one|].
+    iMod (oplace_elt_sumany_sum _ p n K lts i x with "Tp") as "Tp"; [exact Hy|].
     iModIntro. iExists -[x]. iFrame "Tp".
     iApply (proph_obs_impl with "Obs"). by intros π' [_ ?].
   Qed.
@@ -885,8 +876,7 @@ Section unblock.
       at the variant of its value. The receipts held by the enum (those of the variant that holds
       the most) pay for the unblocking at each variant. *)
   Lemma unblock_tctx_oplace_sumany1 {EL 𝔄l 𝔄} p n α (K: pctx (enumₛ EL 𝔄l) 𝔄)
-      `{!PctxOwnedPath K} (lts lts': hlist lty 𝔄l) `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts)}
-      `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts')} E L fs :
+      `{!PctxOwnedPath K} (lts lts': hlist lty 𝔄l) E L fs :
     sumany_tyl lts' = sumany_tyl lts →
     lty_wf_to (pctx_pos (POwn n K)) (SumAnyLty EL lts) (SumAnyLty EL lts') →
     (∀ j e mm, lty_num_receipts (SumAnyLty EL lts') e mm + lty_num_receipts (lts +!! j) e mm ≤
@@ -904,7 +894,7 @@ Section unblock.
     have Hy : pctx_get K x.1.2 = pinj j a.
     { by rewrite -(semi_iso' to_xsum of_xsum (pctx_get K x.1.2)) Ej. }
     iMod (oplace_elt_sumany_sum_rc _ p n K lts j x with "Tp") as "[Tp ⧗]";
-      [by exists a|by apply (pctx_no_excl_blocked_under_union_hcmap K lts)|].
+      [by exists a|].
     iMod (Hj j G tid -[x] with "LFT LCNT TIME PROPH UNIQ E L G †α [Tp]") as (d xl') "[⧖ Upd]";
       [iSplitL "Tp"; [iExact "Tp"|done]|].
     destruct xl' as [x' []].
@@ -917,14 +907,12 @@ Section unblock.
     { intros _. apply Hto, (lty_wf_plug (POwn n K)), Hwf. }
     { have := Hn j (pctx_ne K 0 0) (pctx_nmm K 0 0).
       have := lty_num_receipts_sumany_ge (EL:=EL) lts j (pctx_ne K 0 0) (pctx_nmm K 0 0). lia. }
-    { by apply (pctx_no_excl_blocked_under_union_hcmap K lts'). }
     iModIntro. iFrame "G". iSplitL "Tp"; [iSplitL "Tp"; [iExact "Tp"|done]|]. done.
   Qed.
 
   (** The unblocking of an enum at any variant and of the rest of the context. *)
   Lemma unblock_tctx_oplace_sumany {EL 𝔄l 𝔄 𝔄l1 𝔄l1'} p n α (K: pctx (enumₛ EL 𝔄l) 𝔄)
-      `{!PctxOwnedPath K} (lts lts': hlist lty 𝔄l) `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts)}
-      `{!PctxNoExclBlockedUnderUnion K (hcmap (λ _ lt, lty_excl lt) lts')} (T: tctx 𝔄l1) (T': tctx 𝔄l1') E L f fs :
+      `{!PctxOwnedPath K} (lts lts': hlist lty 𝔄l) (T: tctx 𝔄l1) (T': tctx 𝔄l1') E L f fs :
     sumany_tyl lts' = sumany_tyl lts →
     lty_wf_to (pctx_pos (POwn n K)) (SumAnyLty EL lts) (SumAnyLty EL lts') →
     (∀ j e mm, lty_num_receipts (SumAnyLty EL lts') e mm + lty_num_receipts (lts +!! j) e mm ≤

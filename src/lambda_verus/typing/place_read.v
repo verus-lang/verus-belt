@@ -660,8 +660,9 @@ Section crleaf.
       have Hvm : ∀ j: fin (length 𝔄l), vm !! fin_to_nat j = Some true ↔ is_Some (lts +!! j).
       { intros j. rewrite /vm hcmap_lookup /cs hmap_hlookup.
         destruct (lts +!! j); simpl; split; intros Hs'; try done; by [eexists|destruct Hs']. }
-      have Hexcl : ∀ k, k ∉ union_excl UL 𝔄l (ults_excl lts).
-      { intros k. rewrite -(lty_excl_union UL tyl lts) Hex. apply not_elem_of_nil. }
+      have Hexcl : ∀ k, k ∉ union_excl UL 𝔄l (ults_vexcl lts rs).
+      { intros k. rewrite -(slty_vexcl_union None UL tyl lts (inr (rc, rs))) (slty_vexcl_nil _ _ _ Hex).
+        apply not_elem_of_nil. }
       iIntros "#W Own". iEval (cbn [ltype_obownb]) in "Own". iEval (rewrite /union_cnode) in "Own".
       iDestruct "Own" as (Hpat Hap γ fbs tπs (Hlen & Hal & Htp & Hfr & Hcp & Htd & Hms & Hxnd) Hγ)
         "(#S & Sl & Cs)".
@@ -695,7 +696,7 @@ Section crleaf.
         by apply (Hmk0 i j Hi). }
       iSplit.
       { iPureIntro. intros n π. apply prfn_bmask_union_none. intros j a Ha. by apply (Hmk j a). }
-      iExists (Rc ∗ bkslots γ l fbs (uslots UL 𝔄l vm (union_excl UL 𝔄l (ults_excl lts))))%I.
+      iExists (Rc ∗ bkslots γ l fbs (uslots UL 𝔄l vm (union_excl UL 𝔄l (ults_vexcl lts rs))))%I.
       iSplit; [iPureIntro; apply _|]. iFrame "Rc Sl". iSplitL "Clc".
       { iIntros "[Rc Sl]". iDestruct ("Clc" with "Rc") as "Cs".
         cbn [ltype_obownb]. rewrite /union_cnode. iSplit; [done|]. iSplit; [done|].
@@ -703,7 +704,7 @@ Section crleaf.
       iIntros "!>" (G2) "#Gl #GR".
       iDestruct ("Gc" $! G2 with "[]") as "Gc'".
       { iApply (guards_transitive with "GR"). iApply guards_weaken_sep_l. }
-      iAssert (G2 &&{↑NllftG}&&> bkslots γ l fbs (uslots UL 𝔄l vm (union_excl UL 𝔄l (ults_excl lts))))%I
+      iAssert (G2 &&{↑NllftG}&&> bkslots γ l fbs (uslots UL 𝔄l vm (union_excl UL 𝔄l (ults_vexcl lts rs))))%I
         as "#GSl".
       { iApply (guards_transitive with "GR"). iApply guards_weaken_sep_r. }
       (* The guards of the valid fields. *)
@@ -1028,7 +1029,7 @@ Section cpd_acc.
       ⌜lty_size lt' = lty_size lt⌝ -∗ ⌜∀ ζl, prfn_rsv r ζl → prfn_rsv r' ζl⌝ -∗
       ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜lty_rok lt' (lty_pat lt') r'⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
       ⌜D ≤ D' ∧ dh' + pctx_dlev K ≤ D' ∧ gh' ≤ D'⌝ -∗
-      ⌜hole_ok K (pctx_kind K (Owned 0) x) None r r' tπh tπh'⌝ -∗ ⌜hole_xok K lt lt'⌝ -∗
+      ⌜hole_ok K (pctx_kind K (Owned 0) x) None r r' tπh tπh'⌝ -∗ ⌜hole_rxok K lt r lt' r'⌝ -∗
       ⟨π, sem_pmeta (prfn_den r' π) = sem_pmeta (prfn_den r π)⟩ -∗
       (⌜pat_blk_lfts (lty_pat lt') ⊆ pat_blk_lfts (lty_pat lt) ∧
           pat_okeys (lty_pat lt') ⊆ pat_okeys (lty_pat lt)⌝ ∨
