@@ -1035,6 +1035,24 @@ The column absorb/unblock for a slice place of known length below a union field 
 - Estimate: one round for the partial exchange and the absorb, one for the unblock and the
   example.
 
+### Closing of round 9 (2027-01-02)
+
+Closed after R9.1 (context budget). `make clean`, then `make -j16 vos`, `make -j16 vok` and
+`make -j16`: no errors, no "Solve Obligations tactic returned error"; no `Admitted`/`admit` in
+the sources of `slice-leftovers-9`. `make interface-axioms`: `functional_extensionality_dep`,
+`Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (379 checked theorems); every
+`!assumptions` module is in `!require-only`. `tools/interface/closure_check.py`: 0 missing. The
+regenerated interface is committed.
+
+#### Printed changes against `origin/main` (91226de8), final classification
+
+| items | change | class |
+|---|---|---|
+| `pick_a_type`, `pick_e_type`, `pick_po_type` (examples/union_sum_join.v) | new examples | new items |
+
+No existing printed statement changed: the diff of `design_docs/interface.md` against
+`origin/main` has the status lines only (the count of checked theorems 376 to 379).
+
 ### Remaining items (not done on `slice-leftovers-9`)
 
 1. Example 2's specification proof (above, on the WIP branch).
