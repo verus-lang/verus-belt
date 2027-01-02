@@ -289,16 +289,9 @@ V4 (state of round 3):
   entry, the prose sentence of the enums-at-any-variant section and the clauses on the class in
   the descriptions of the 10 rules are removed; the description of `lty_excl` gives the
   `SumAnyLty` case (D3 (b)).
-- Not started: the examples 1, 3, 4 of the design §4 (and 2 if it needs no new rule), with Rust
-  in comments, RustHorn specs, manifest `@check` and `!assumptions` entries. Plan for
-  example 1 (`union U { a: Option<u32>, b: u64 }`, `u: &mut U`): (IL) at `b` and (U) at `a` below
-  the borrow as `set_a_mut` in examples/union.v; the case on `u.a` (`type_case_vplace_sum_deep`
-  at `K = PUniq α (PUnionF UL tyl os 0 w PHole)`); the reborrow of the payload at a local
-  lifetime in the `Some` arm; the join by `type_sum_sumany_vplace_skips_instr` (as
-  `join_skip_uniq` in examples/sum_any_uniq.v) below the union field; after `Endlft`,
-  `type_sumany_vplace_elim`, `unblock_tctx_vplace_deep`, the folds of the payload, the enum and
-  (F) the union. Examples 3 and 4 follow the same shape (3: `union W { e: E, raw: [u8; 16] }`,
-  4: the write to the sibling `u.p.n` between the join and the use of `r`).
+- The examples 1, 3, 4 of the design §4 are done in slice-leftovers round 9
+  (examples/union_sum_join.v, `design_docs/slice-leftovers-handover.md`, "Round 9"); example 2
+  types with the existing rules, the proof of its specification is not finished.
 
 Printed changes of the vexcl work (against origin/main, all approved or weakenings):
 | item | change | class |

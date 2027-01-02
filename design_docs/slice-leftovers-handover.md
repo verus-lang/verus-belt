@@ -969,3 +969,81 @@ existing column rules at a seen union are at `pctx_hlen K = None`, or at the who
 unique borrow) and a partial exchange at the union node: the bytes of the column move between
 the union's counting and the blocked leaves (a version of `pctx_obgownb_xexch`/`_xret` for a
 subset of the bytes of the hole, whose counters are at count 1: no valid sibling covers them).
+
+## Round 9 (branches `slice-leftovers-9` (clean states) and `slice-leftovers-9-wip`, from `origin/main` 91226de8)
+
+Scope (coordinator, 2027-01-02): the vexcl examples 1, 3, 4 (and 2) of `design_docs/vexcl-design.md`
+§4; then R8.2's array part; then the rest of the queue (round 7's remaining items).
+
+### R9.1 The vexcl examples (joins of enums at any variant below a union field)
+
+examples/union_sum_join.v (new). No new rule, no changed rule: the joins below a seen union
+hold after the vexcl merge (D4: `PctxNoExclBlockedUnderUnion` removed).
+- `pick_a_type` (example 1): `match u.a { Some(ref mut x) => r = x, None => r = other }; *r =
+  ( *r ).wrapping_add(1)` for `u: &mut U`, `union U { a: Option<u32>, b: u64 }`, `other: &mut u32`
+  (one lifetime `'a`). (IL) at `b`, (U) at `a`; `type_case_vplace_deep` at `PUniq α (PUnionF …
+  PHole)`; at `Some` the payload borrowed at `α` through `PSum` below the union field, `other`
+  resolved, the join by `type_sum_sumany_vplace_instr`; at `None` the join by
+  `type_sum_sumany_vplace_skips_instr` (2 steps) and `r = other`. The continuation gives `u` up
+  at the joined place (`tctx_drop_vplace_uniq`, the enum at any variant below the union field)
+  and increments `*r`. RustHorn's specification on the valid fields of the union.
+- `pick_e_type` (example 3): `union W { e: E, raw: [u64; 2] }`, `enum E { A(u32), B(u64) }`
+  (payloads overlapping across the variants): the same at `A`/`B`.
+- `pick_po_type` (example 4): `union U2 { p: P, w: u64 }`, `struct P { o: Option<u32>, n: u32
+  }`: the join at `p.o`, then `u.p.n = 3` (the write below the union whose sibling is the enum at
+  any variant with a blocked payload), `*r` incremented.
+- Internal choices: the join at the outer lifetime `α` instead of a local one (the Rust
+  function's `r` has a local region; the typing with `α` is a valid choice since `u` is not used
+  after the join), and `u` given up at the joined place instead of an `Endlft`/unblock/fold
+  sequence (the unblock below a union in the `Some` variant is covered by other examples).
+- Notes for such examples: the continuation specification that mentions `pctx_bset` is a
+  definition with `simpl never` (`k_po_spec`): `pe_simpl_subst` (a `simpl`) does not finish on it
+  otherwise; the transformer of the write at a union field is closed by `cbn [pctx_bset pctx_set
+  pctx_get pctx_hole_offset pctx_in_region]; reflexivity` (as in round 7); in the final proofs,
+  `cbn - [uniq_bor_future lty_rfn prfn_den]` keeps the future of the borrow (rewrite with
+  `uniq_bor_future_eq` and `uniq_prvar_app_irrel` in the hypothesis), and `rewrite decide_True`
+  does not match the dependent `if` of `lty_rfn_union`: `case_decide` instead. `cbn -[` is parsed
+  as the notation `-[`: write `cbn - [`.
+- Example 2 (the slice element, `v: &mut [(U, u32)]`, the match on `v[i].0.a`, `v[i].1 = 5`,
+  `*r` incremented): the typing derivation goes through with the existing rules (focus of the
+  element, (IL) and (U) at the focused element's union, `type_case_vplace_deep` and both joins at
+  `PSliceAt … (PField … (PUnionF …))`, the write of `.1` at the focused element, `v` given up
+  with the element focused). The proof of its RustHorn specification (the final value through
+  the refinement of `SliceAtLty` after the write, `vals_den`) is not finished: it is on
+  `slice-leftovers-9-wip` (examples/union_sum_join_slice.v, not in `_CoqProject`, with
+  `Admitted`). What is left: the two cases of the final implication (the current value after
+  `pctx_bset`/`pctx_set` at the focused element is a large computed term; a lemma computing it,
+  as `vals_den`, is the way).
+
+### R8.2's array part: assessed, not started
+
+The column absorb/unblock for a slice place of known length below a union field (`union U { a:
+[(u32, u32); 4], b: [u8; 32] }`, `&mut u.a[i].0` while writing `u.a[k].1`). What is needed:
+- The absorb `type_vplace_slice_absorb_union_instr` / `ghost_vplace_slice_absorb_union`
+  (slice_union_absorb.v) and the unblock rules have `is_Some (pctx_uend K) ∨ pctx_ltail K = true`:
+  their proofs use `pctx_xseen K = false`. At `K = … PUnionF … (PAsSlice …)` the union above sees
+  the hole at `pctx_hlen K = Some 4`, and the exclusive bytes of the hole change: from the focused
+  element's column (`slty_vexcl (Some 4) (SliceAtLty lt px lt')`) to the columns of all 4
+  elements (`SliceLty lt'`). So the frame's union node must give the counters of the column
+  bytes of the other elements to their phantom blocked leaves: a partial version of
+  `pctx_obgownb_xexch` (pctx_xacc.v:1024; it exchanges all the bytes of the hole, from `λ _, []`
+  to `λ _, seq 0 (length fbs)`) for a subset `S` of the hole's offsets (`Xh` from `X0` to `X0 ∪
+  S`, the bytes of `S` at count 1 under `PctxUExcl K`), and the reverse (`_xret`) for the unblock.
+- New printed rules (new items): the absorb and the column unblock at `pctx_hlen K = Some n`
+  below a seen union, with `PctxUExcl K` (no valid sibling covers the array), in `Uniq` mode
+  first.
+- Estimate: one round for the partial exchange and the absorb, one for the unblock and the
+  example.
+
+### Remaining items (not done on `slice-leftovers-9`)
+
+1. Example 2's specification proof (above, on the WIP branch).
+2. R8.2's array part (above); its enum-payload part (a column of `Some` payloads of a union field
+   of the elements) also needs the partial exchange.
+3. The `Owned` form of `unblock_tctx_vplace_slice_col_sumany` (plan in round 7).
+4. Stage 9, the rest: the field-focused column unfold; shared fields through union columns.
+5. Prophecy-dependent `&mut` referents in the column form (`syn_pindep 𝔇 = false`).
+6. The D3 (b) freeze (plan in `design_docs/slice-unfold-handover.md`).
+7. Arrays that are struct fields (`&mut s.a[i].0`; plan in `design_docs/slice-unfold-handover.md`).
+8. The column unblock at a split part in `Owned` mode below a unique borrow without a box.
+9. The split-part version of the element-wise rules (optional).
