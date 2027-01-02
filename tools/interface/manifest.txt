@@ -1471,9 +1471,9 @@ Definitions of the side conditions of the place rules below.
 @print pctx_no_sum -- no enum-variant step
 @print pctx_no_shr -- structural: no `&shr` or resolved-`&uniq` step (`PctxNoShr K := pctx_no_shr K`)
 @print pctx_owned -- structural: an owned path, through no reference (no `&uniq`, `&shr`, resolved `&uniq` or opened node; only boxes, fields, variants, union fields, slice steps) (`PctxOwnedPath K := pctx_owned K`)
-@print PctxNoExclBlockedUnderUnion -- the exclusive bytes `Xs` (of the components of an enum at any variant) are empty if the frame sees the bytes of the hole as exclusive bytes of an unfolded union (`pctx_xseen K`); decided by computation (`Hint Extern 0 (PctxNoExclBlockedUnderUnion _ _) => exact I`), true on every path without such a union step
 @print pctx_xseen -- the exclusive bytes of the hole are seen by the frame: a field step of an unfolded union on the path has the hole in its region (no pointer step between them, `pctx_in_region`)
-@print lty_excl -- the exclusive bytes of a place, relative to its location: the bytes of its blocked and drop-blocked leaves (they own their bytes in memory at any backend); none below a pointer
+@print slty_excl -- the exclusive bytes of a place at a length `m` of a slice place (`Some n`: those of the elements below `n`; `None`: a sized place, or a slice place of unknown length, whose elements give none)
+@print lty_excl -- the exclusive bytes of a place, relative to its location: the bytes of its blocked and drop-blocked leaves (they own their bytes in memory at any backend); none below a pointer; at an enum at any variant, those of every component at its offset (an over-approximation: in memory only the component of the variant of the value owns its bytes)
 @print union_excl -- the exclusive bytes of the fields of a union at their offsets (those in the range of the field)
 @print pctx_wty -- the place type after a write: any place that owns its bytes (`lty_forget`, compound places included) becomes a leaf of its folded type, or, on an owned path without sums, of any type of the same layout
 @print lty_wres -- the old contents of a write can be resolved
@@ -1597,7 +1597,7 @@ Giving back a shared-blocked or drop-blocked place after its lifetime.
 @check unblock_tctx_vplace_slice_comp -- the same at a slice-typed hole below a unique borrow (e.g. the whole referent of `&mut [T]`, `pctx_hnsl K`): the slice nodes unblocked by `slty_cunblk` (a uniform slice whose column is shared, `scunblk_slice`), at least one part given back
 @check unblock_tctx_oplace_slice_comp -- the same on an owned path (`PctxOwnedPath K`, e.g. a `Box<[T]>` value, no unique borrow above), at a slice-typed hole (`pctx_hnsl K`): the slice nodes unblocked by `slty_cunblk` are given back; no receipt is needed
 @check unblock_tctx_oplace_drop -- when `α` ends, a drop-blocked leaf `DropBlocked ty α` of a place rooted at an owned location becomes `Moved ty`, at the same value (its cells dropped); the unions of the path have no valid sibling of the hole's field (`PctxUExcl K`, as `unblock_tctx_oplace`)
-@check unblock_tctx_oplace_sumany -- unblock the leaves of an enum at any variant: by an unblocking of the sum place at each variant (e.g. `unblock_tctx_oplace` at the payload); the relation is a case on the variant; the receipts of the variant that holds the most pay; neither the old nor the new components have exclusive bytes (`PctxNoExclBlockedUnderUnion`)
+@check unblock_tctx_oplace_sumany -- unblock the leaves of an enum at any variant: by an unblocking of the sum place at each variant (e.g. `unblock_tctx_oplace` at the payload); the relation is a case on the variant; the receipts of the variant that holds the most pay
 
 ## Resolve
 
@@ -1760,22 +1760,18 @@ Enums at any variant (`typing/place_sum_any.v`): the join of paths that opened d
 variants of an owned enum (below unique borrows: `typing/place_sum_any_deep.v`, below). A
 component is accessed after a case (`type_case_vplace_sumany_deep`) or
 at the variant known to the specification; the whole node is joined, eliminated, resolved
-(`lty_resolve_sumany`), forgotten (`lty_forget`) or dropped (`edt_ok_enum_any`). Below an
-unfolded union field whose exclusive bytes the frame sees (`pctx_xseen K`), the rules that turn
-the enum into a sum place at a variant or back need components without exclusive bytes
-(`PctxNoExclBlockedUnderUnion K Xs`: every list of `Xs` is empty; decided by computation, true on every path
-without such a union step).
+(`lty_resolve_sumany`), forgotten (`lty_forget`) or dropped (`edt_ok_enum_any`).
 A join by a continuation with a signature per variant (`type_cont_norec_multi`) needs no enum at
 any variant: the code after it sees a sum place at a known variant, whose discriminant is read by
 `type_case_vplace_sum_deep` and which is dropped by `edt_ok_enum_known`.
 
-@check tctx_oplace_sum_sumany -- (join) a sum place at variant `i` as an enum at any variant whose component `i` is its payload; the other components are any places of the folded types of the variants (the payloads of the other paths), with no more receipts; component `i` has no exclusive bytes (`PctxNoExclBlockedUnderUnion K [lty_excl (lts +!! i)]`)
+@check tctx_oplace_sum_sumany -- (join) a sum place at variant `i` as an enum at any variant whose component `i` is its payload; the other components are any places of the folded types of the variants (the payloads of the other paths), with no more receipts
 @check type_sum_sumany_oplace_instr -- (join) the same as an instruction of `k` steps that pay up to `k` more receipts of the enum at any variant (`lty_num_receipts` at the place), e.g. a path that did not borrow joined with one that did
 @check tctx_oplace_ofty_sumany -- a leaf of an enum as an enum at any variant of leaves
-@check tctx_incl_oplace_sumany_elim -- a conversion from the sum place at every variant to the same target holds from the enum at any variant (the transformer is a case on the variant); no component has exclusive bytes (`PctxNoExclBlockedUnderUnion`)
+@check tctx_incl_oplace_sumany_elim -- a conversion from the sum place at every variant to the same target holds from the enum at any variant (the transformer is a case on the variant)
 @check tctx_fold_oplace_sumany -- fold an enum at any variant of leaves into the leaf
-@check tctx_oplace_sumany_map -- convert the components in place, at every variant; neither the old nor the new components have exclusive bytes (`PctxNoExclBlockedUnderUnion`)
-@check tctx_oplace_sumany_sum -- the sum place at the variant known to the specification (no discriminant read); its component has no exclusive bytes (`PctxNoExclBlockedUnderUnion`)
+@check tctx_oplace_sumany_map -- convert the components in place, at every variant
+@check tctx_oplace_sumany_sum -- the sum place at the variant known to the specification (no discriminant read)
 @check lty_wf_to_sum_sumany -- the well-formedness side condition of the join, by components
 @check lty_resolve_sumany -- resolve an enum at any variant: a case on the variant of the criteria of the components
 @check lty_wf_to_sum_sumany_uk -- the same at any position where an enum at any variant may be (owned, inside the referent of a unique borrow, or that whole referent)
@@ -1787,11 +1783,11 @@ borrow); each rule is a ghost step of two program steps (`Seq Skip Skip`). The l
 components are unblocked after the case (`type_sumany_vplace_elim`), at the sum place. The
 case on the discriminant is `type_case_vplace_sumany_deep` (with the case rules, below).
 
-@check type_sum_sumany_vplace_instr -- (join) a sum place at variant `i` as an enum at any variant whose component `i` is its payload; the other components block only lifetimes (and have only opened keys) that the payload has; same receipts as the payload; component `i` has no exclusive bytes (`PctxNoExclBlockedUnderUnion K [lty_excl (lts +!! i)]`)
+@check type_sum_sumany_vplace_instr -- (join) a sum place at variant `i` as an enum at any variant whose component `i` is its payload; the other components block only lifetimes (and have only opened keys) that the payload has; same receipts as the payload
 @check type_sum_sumany_vplace_skips_instr -- (join) the same as an instruction of `k` more steps that pay up to `k` more receipts of the place (`lty_vnrc`); the other components may block lifetimes that the payload does not, included in `pctx_blft K` (`lty_blk_ok`), e.g. a path that did not reborrow joined with one that did
 @print lty_vnrc -- the receipts of a place rooted at a value (the root pointer is not a level)
-@check type_sumany_sum_vplace_instr -- the sum place at the variant known to the specification (no discriminant read); its component has no exclusive bytes (`PctxNoExclBlockedUnderUnion`)
-@check type_sumany_vplace_elim -- the case on the variant of the value (a ghost step): the continuation typed at the sum place at every variant; no component has exclusive bytes (`PctxNoExclBlockedUnderUnion`)
+@check type_sumany_sum_vplace_instr -- the sum place at the variant known to the specification (no discriminant read)
+@check type_sumany_vplace_elim -- the case on the variant of the value (a ghost step): the continuation typed at the sum place at every variant
 @check type_fold_vplace_sumany_instr -- fold an enum at any variant of leaves into the leaf
 
 Drop flags and maybe-moved places (`typing/drop_flag.v`, `typing/maybe_moved.v`,

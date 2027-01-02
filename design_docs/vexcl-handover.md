@@ -282,13 +282,37 @@ V3: done (rounds 1–3). The emptiness lemmas of the design §5 (`lty_shrinb_exc
 `crleaf_excl_gen`, `lty_colok_excl`, `lty_excl_struct_ofty`, `lty_excl_array_ofty`) stay static:
 they are used through `slty_vexcl_nil` (static `[]` gives `[]` at every refinement).
 
-V4: D4 is done in the code (place_sum_any.v, place_sum_any_deep.v, elaborated_drop.v; the class
-is deleted; the internal emptiness premises of `oplace_elt_sum_sumany(_rc)`,
-`oplace_elt_sumany_sum(_rc)`, `vplace_conv_sum_sumany`, `vplace_conv_sumany_sum` are removed).
-Remaining: the prose sentence on `PctxNoExclBlockedUnderUnion` in the manifest/interface; the
-examples 1, 3, 4 of the design §4 (2 if no new rule is needed), with Rust in comments, RustHorn
-specs, manifest `@check`, `!assumptions`; the printed-change table (D3: `lty_excl`'s
-`SumAnyLty` case; D4: the 11 weakenings and the deleted class); closing.
+V4 (state of round 3):
+- Done: D4 in the code (the class is deleted; the internal emptiness premises of
+  `oplace_elt_sum_sumany(_rc)`, `oplace_elt_sumany_sum(_rc)`, `vplace_conv_sum_sumany`,
+  `vplace_conv_sumany_sum` are removed); the manifest: the `@print PctxNoExclBlockedUnderUnion`
+  entry, the prose sentence of the enums-at-any-variant section and the clauses on the class in
+  the descriptions of the 10 rules are removed; the description of `lty_excl` gives the
+  `SumAnyLty` case (D3 (b)).
+- Not started: the examples 1, 3, 4 of the design §4 (and 2 if it needs no new rule), with Rust
+  in comments, RustHorn specs, manifest `@check` and `!assumptions` entries. Plan for
+  example 1 (`union U { a: Option<u32>, b: u64 }`, `u: &mut U`): (IL) at `b` and (U) at `a` below
+  the borrow as `set_a_mut` in examples/union.v; the case on `u.a` (`type_case_vplace_sum_deep`
+  at `K = PUniq α (PUnionF UL tyl os 0 w PHole)`); the reborrow of the payload at a local
+  lifetime in the `Some` arm; the join by `type_sum_sumany_vplace_skips_instr` (as
+  `join_skip_uniq` in examples/sum_any_uniq.v) below the union field; after `Endlft`,
+  `type_sumany_vplace_elim`, `unblock_tctx_vplace_deep`, the folds of the payload, the enum and
+  (F) the union. Examples 3 and 4 follow the same shape (3: `union W { e: E, raw: [u8; 16] }`,
+  4: the write to the sibling `u.p.n` between the join and the use of `r`).
+
+Printed changes of the vexcl work (against origin/main, all approved or weakenings):
+| item | change | class |
+|---|---|---|
+| `lty_excl` (printed `Fixpoint`, `slty_excl`) | new case `SumAnyLty EL lts` (every component at its offset) | D3 (b), approved; neutral |
+| `PctxNoExclBlockedUnderUnion` | deleted | D4 (a), approved |
+| `tctx_oplace_sum_sumany`, `type_sum_sumany_oplace_instr`, `tctx_incl_oplace_sumany_elim`, `tctx_oplace_sumany_map`, `tctx_oplace_sumany_sum`, `unblock_tctx_oplace_sumany`, `type_sum_sumany_vplace_instr`, `type_sum_sumany_vplace_skips_instr`, `type_sumany_sum_vplace_instr`, `type_sumany_vplace_elim`, `type_case_vplace_sumany_deep` | premise `PctxNoExclBlockedUnderUnion …` removed | D4 (a), pure weakenings |
+| `slty_excl` (printed with `lty_excl`, now `Notation lty_excl lt := slty_excl None lt`) | the length parameter `m` | R8.1 (slice-leftovers round 8), not this work; newly printed entry (closure check) |
+| prose of the enums-at-any-variant section, descriptions of the rules above, of `lty_excl` | the sentences on the class removed; `lty_excl`'s `SumAnyLty` case described | prose |
+
+Closing state (round 3): `make clean`, then clean `make -j16 vos`, `make -j16 vok` and
+`make -j16` (no errors, no "Solve Obligations tactic returned error", no admits);
+`make interface-axioms` with only the three allowed axioms; closure check 0 missing (after the
+new `@print slty_excl` entry); every `!assumptions` example module in `!require-only`.
 
 Then R8.2's array part and the rest of the slice-leftovers queue
 (`design_docs/slice-leftovers-handover.md`, "Round 8", "R8.2", and the remaining items of
