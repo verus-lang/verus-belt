@@ -416,4 +416,172 @@ Section union_share_absorb.
     intros. apply typed_instr_of_ghost_skips.
     apply (ghost_vplace_slice_share_absorb_union_pkg E L p K Ke ty κ px max_usize); try done. by right.
   Qed.
+
+  (** ** The unblock of the shared column at the end of the share *)
+
+  (** A shared-blocked leaf at the backend [bk] is given back by its inheritance, at the same
+      tree. *)
+  Lemma ofty_shr_unblock {iv: bool} {𝔅} bk m (ty: type 𝔅) α x tπ d g tid l :
+    [†α] -∗
+    ltype_obownb bk true false false iv (ShrBlocked (OfTy ty) α) m (lty_pat (ShrBlocked (OfTy ty) α))
+      (inl (PlaceIn x)) tπ d g tid l ={lazyB}=∗
+    ltype_obownb bk true false false iv (OfTy ty) m (lty_pat (OfTy ty)) (inl (PlaceIn x)) tπ d g tid l.
+  Proof.
+    cbn [ltype_obownb lty_pat]. rewrite /bleaf /leaf_bownb /shr_blocked_owned_bb /ofty_rel_bb.
+    iIntros "#†α (%bπ & %Ht & %x' & %fbs & %Hx & %Hb & _ & _ & _ & Inh)". simpl in Hx. subst x'.
+    iMod ("Inh" with "†α") as "O". iModIntro. iExists bπ. iSplit; [done|]. iExists x, fbs. by iFrame.
+  Qed.
+
+  Lemma elem_shr_unblock_ucpos {iv: bool} {𝔇 𝔄} `{!Sized 𝔇} (Ke: pctx 𝔇 𝔄) m (ty: type 𝔇) α
+      x ζm q tπ d g tid l :
+    pctx_ucpos Ke → ptr_valid_range l (syn_vbsize x) →
+    [†α] -∗
+    ltype_obownb [] true false false iv (pctx_plug Ke (ShrBlocked (OfTy ty) α)) m
+      (pctx_pat Ke (lty_pat (ShrBlocked (OfTy ty) α)))
+      (pctx_rfn Ke x ζm q (inl (PlaceIn (pctx_get Ke x)))) tπ d g tid l ={lazyB}=∗
+    ltype_obownb [] true false false iv (pctx_plug Ke (OfTy ty)) m (pctx_pat Ke (lty_pat (OfTy ty)))
+      (pctx_rfn Ke x ζm q (inl (PlaceIn (pctx_get Ke x)))) tπ d g tid l.
+  Proof.
+    iIntros (HK Hvl) "#†α H".
+    have ? : PctxNoRef Ke by apply pctx_in_region_noref, pctx_ucpos_region.
+    have ? : PctxSwf Ke by apply pctx_ucpos_swf.
+    have Hpm : prfn_pmeta (𝔄:=𝔇) (inl (PlaceIn (pctx_get Ke x))) = syn_pmeta (pctx_get Ke x).
+    { by apply prfn_pmeta_syn_sized. }
+    iDestruct (ltype_obown_gplug_open Ke [] false (ShrBlocked (OfTy ty) α) m (lty_pat (ShrBlocked (OfTy ty) α))
+      (inl (PlaceIn (pctx_get Ke x))) x ζm q tπ d g tid l with "H") as (tπh bkh) "(Hh & Fr & _)";
+      [done|done|done|].
+    rewrite (ltype_obownb_unfat bkh); [|by rewrite pctx_ucpos_hfat].
+    rewrite (pctx_ucpos_mode Ke m HK) (pctx_ucpos_depth Ke d HK).
+    iMod (ofty_shr_unblock with "†α Hh") as "Hh". iModIntro.
+    iApply (ltype_obown_gplug_close Ke [] false (OfTy ty) m (lty_pat (OfTy ty))
+      (inl (PlaceIn (pctx_get Ke x))) x ζm q tπh bkh tπ d g tid l with "[Hh Fr]"); [done|done|].
+    rewrite (pctx_ucpos_mode Ke m HK) (pctx_ucpos_depth Ke d HK).
+    rewrite (ltype_obownb_unfat bkh); [|by rewrite pctx_ucpos_hfat]. iFrame.
+  Qed.
+
+  Lemma slice_shr_unblock_bown_ucpos {iv: bool} {o v} {𝔇 𝔄} `{!Sized 𝔇} `{!Sized 𝔄} (Ke: pctx 𝔇 𝔄) m
+      (ty: type 𝔇) α ζm (ys: list (~~𝔄)) q tπ d g tid l :
+    pctx_ucpos Ke → ptr_valid_range l (length ys * syn_bsize 𝔄) →
+    [†α] -∗
+    ltype_obownb [] o false v iv (SliceLty (pctx_plug Ke (ShrBlocked (OfTy ty) α))) m
+      (lty_pat (SliceLty (pctx_plug Ke (ShrBlocked (OfTy ty) α))))
+      (lty_rfn (SliceLty (pctx_plug Ke (ShrBlocked (OfTy ty) α))) ys ζm q) tπ d g tid l ={lazyB}=∗
+    ltype_obownb [] o false v iv (SliceLty (pctx_plug Ke (OfTy ty))) m
+      (lty_pat (SliceLty (pctx_plug Ke (OfTy ty))))
+      (lty_rfn (SliceLty (pctx_plug Ke (OfTy ty))) ys ζm q) tπ d g tid l.
+  Proof.
+    iIntros (HK Hvl) "#†α H". cbn [ltype_obownb lty_pat lty_rfn].
+    rewrite /slice_bnode /elems_bnode /pat_nth /=.
+    iDestruct "H" as (tπs Ht) "H". rewrite !big_sepL2_imap_l'.
+    iAssert ([∗ list] j ↦ y; tπ' ∈ ys; tπs, |={lazyB}=> ltype_obownb [] true false false iv
+      (pctx_plug Ke (OfTy ty)) m (lty_pat (pctx_plug Ke (OfTy ty)))
+      (lty_rfn (pctx_plug Ke (OfTy ty)) y ζm (fcode j ++ q)) tπ' d g tid (l +ₗ (j * syn_bsize 𝔄)%nat))%I
+      with "[H]" as "H".
+    { iApply (big_sepL2_impl with "H"). iIntros "!>" (j y tπ' Hy _) "H".
+      rewrite !lty_rfn_plug !lty_pat_plug. cbn [lty_rfn].
+      iApply (elem_shr_unblock_ucpos with "†α H"); [done|].
+      rewrite syn_vbsize_sized; [|apply sized]. apply (ptr_valid_range_shift _ _ _ _ Hvl).
+      apply lookup_lt_Some in Hy. rewrite -Nat.mul_succ_l. by apply Nat.mul_le_mono_r. }
+    iMod (big_sepL2_fupd with "H") as "H". iModIntro. iExists tπs. iSplit; [done|].
+    by rewrite big_sepL2_imap_l'.
+  Qed.
+
+  Lemma lty_wfg_slice_shr_unblock_ucpos s {𝔄 𝔅} (Ke: pctx 𝔅 𝔄) (ty: type 𝔅) α :
+    pctx_ucpos Ke →
+    lty_wfg s (SliceLty (pctx_plug Ke (ShrBlocked (OfTy ty) α))) → lty_wfg s (SliceLty (pctx_plug Ke (OfTy ty))).
+  Proof.
+    intros HK. cbn [lty_wfg]. intros (H1 & H2 & H3 & Hs & Hw & Hc).
+    split_and!; try done.
+    - eapply (lty_wfg_plug_change Ke _ (ShrBlocked (OfTy ty) α)); [done|exact Hw|].
+      eapply (lty_wfg_leaf _ (ShrBlocked (OfTy ty) α)); [done|done|]. by eapply lty_wfg_plug.
+    - eapply lty_colok_plug_ucpos; [done| |exact Hc]. by intros ? ?.
+  Qed.
+
+  (** The unblock of the column shared through union fields at the whole referent of a unique
+      borrow: after [α], the leaf at the position [Ke] of every element is given back by the
+      inheritance of its share (at its backend), at the same value. *)
+  Lemma unblock_tctx_vplace_slice_shr_union {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄} `{!Sized 𝔇} p
+      (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) α
+      (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
+    pctx_ucpos Ke → pctx_hnsl K → is_Some (pctx_uend K) →
+    lctx_lft_alive E L (pctx_lft K) → unblock_tctx E L α T T' f →
+    unblock_tctx E L α (p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (ShrBlocked (OfTy ty) α))) +:: T)
+      (p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (OfTy ty))) +:: T')
+      (λ π '(x -:: xl), λ '(x' -:: xl'), x' = x ∧ f π xl xl').
+  Proof.
+    iIntros (HKe Hh [κu Hu] Alv Un G tid [x xl] ?) "#LFT #LCNT #TIME #PROPH #UNIQ #E #L G #†α /=[(%v & %Hp & Own) T]".
+    destruct x as [x₀ ζm].
+    set lt := SliceLty (pctx_plug Ke (ShrBlocked (OfTy ty) α)). set lt' := SliceLty (pctx_plug Ke (OfTy ty)).
+    have ? := pctx_ucpos_noshr Ke HKe.
+    iEval (rewrite vplace_own_open) in "Own". iDestruct "Own" as (Hwf D) "(#⧖0 & ⧗ & Own)".
+    have Hfold : lty_fold lt' = lty_fold lt.
+    { subst lt lt'. cbn [lty_fold]. f_equal. by apply lty_fold_plug_eq'. }
+    have Hwf' : lty_wf (pctx_plug K lt').
+    { eapply lty_wf_plug_change; [exact Hwf| |exact Hfold].
+      apply (lty_wfg_slice_shr_unblock_ucpos _ Ke ty α); [done|]. exact (lty_wf_plug K lt Hwf). }
+    have Hr : ∀ ys q, lty_rfn lt' ys ζm q = lty_rfn lt ys ζm q.
+    { intros ys q. subst lt lt'. cbn [lty_rfn]. f_equal. apply imap_ext=> j y _. by rewrite !lty_rfn_plug. }
+    have Hne : 1 ≤ pctx_vne K.
+    { destruct (decide (pctx_vne K = 0)) as [Hz|Hz]; [|lia]. exfalso.
+      by apply (pctx_uend_ulfts_ne K κu Hu), pctx_vne_ulfts. }
+    have Hnr : lty_vnrc (pctx_plug K lt) = lty_vnrc (pctx_plug K lt') + 1.
+    { rewrite !lty_vnrc_plug. cbn [lty_num_receipts].
+      have := lty_ncol_plug_ucpos_eq Ke (ShrBlocked (OfTy ty) α) (OfTy ty) (pctx_vne K) (pctx_vnmm K) HKe.
+      destruct (pctx_vne K) as [|ne]; [lia|]. simpl. lia. }
+    rewrite Hnr. iDestruct (cumulative_time_receipt_sep with "⧗") as "[⧗r ⧗1]".
+    iMod (cumulative_persistent_time_receipt_get_credits with "TIME ⧗1 ⧖0") as "[_ £]"; [solve_ndisj|].
+    iDestruct (lc_weaken (pctx_vacc_cred K D + 1) with "£") as "£a";
+      [have := pctx_vacc_cred_le K D; rewrite /advance_credits; nia|].
+    leaf_open "L" with "G" as "[L1 back]"; [set_solver|].
+    iDestruct (Alv with "LCNT L1 E") as "#Lα". iMod ("back" with "L1") as "G".
+    iMod (fractional.frac_split_guard_in_half with "G L") as (γ1) "[GT [GP [#GhT #BackT]]]";
+      [solve_ndisj|].
+    iMod (Un with "LFT LCNT TIME PROPH UNIQ E GhT GT †α T") as (dT xl') "[#⧖T ToT']".
+    iAssert (fractional.half γ1 &&{↑NllftG}&&> @[pctx_lft K])%I as "#Hu".
+    { iApply (guards_transitive with "GhT Lα"). }
+    have Hpm : prfn_pmeta (lty_rfn lt (pctx_get K x₀) ζm (pctx_vpath K)) = syn_pmeta (pctx_get K x₀).
+    { by apply lty_rfn_pmeta, (lty_pmok_of_wf K lt Hwf). }
+    iMod (vroot_bacc_cpd_fat K lt with "LFT PROPH UNIQ Hu GP £a Own")
+      as (G' dh gh tπ bkh bss) "(% & G' & #G'G & -> & %Hdh & _ & (%Hvf & _ & _) & Hb & P & #UI & Cl)";
+      [done|done|done|solve_ndisj|done|solve_lshape|].
+    destruct Hdh as (Hdh & Hgh & Hin).
+    have -> : bkh = [] by apply Hvf; rewrite /pctx_uvfat Hu.
+    have Hcm : pctx_cmode K x₀ = 0 by rewrite /pctx_cmode (pctx_kind_uniq K κu 0 x₀ Hu).
+    rewrite Hcm.
+    iDestruct (pctx_vbptrs_hvalid with "P") as %Hvl.
+    have Hvl' : ptr_valid_range (pctx_vloc K (lty_size lt) x₀) (length (pctx_get K x₀) * syn_bsize 𝔄)
+      by exact Hvl.
+    iMod (fupd_mask_mono with "[Hb]") as "Hb";
+      [|iApply (slice_shr_unblock_bown_ucpos Ke 0 ty α ζm (pctx_get K x₀) (pctx_vpath K) _ dh gh tid _ HKe Hvl'
+          with "†α Hb")|]; [solve_ndisj|].
+    iMod ("Cl" $! lt' (lty_rfn lt' (pctx_get K x₀) ζm (pctx_vpath K)) dh gh D tπ
+      with "[%] [//] [%] [//] [%] [%] [%] [%] [%] [%] [%] [] [] [] G' P [Hb]") as "(Own & GP)".
+    { apply lty_hok_hole_of_wf; [apply _|]. by apply lty_wf_plug. }
+    { exact Hfold. }
+    { intros ζl. by rewrite Hr. }
+    { by rewrite Hr. }
+    { apply lty_rok_rfn. }
+    { apply lty_rfn_lshape. }
+    { lia. }
+    { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
+    { rewrite /hole_rxok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
+    { iApply proph_obs_true=> π. by rewrite Hr. }
+    { iLeft. iPureIntro. subst lt lt'. cbn [lty_pat]. rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug.
+      split; [apply pat_blk_lfts_plug_mono; set_solver|].
+      rewrite (pat_okeys_plug Ke (lty_pat (OfTy ty))) // (pat_okeys_plug Ke (lty_pat (ShrBlocked (OfTy ty) α))) //; set_solver. }
+    { iApply (persistent_time_receipt_mono with "⧖0"). lia. }
+    { by rewrite Hcm Hr. }
+    iModIntro. iExists dT, ((x₀, ζm) -:: xl').
+    iSplitR; [done|].
+    iMod "ToT'". iModIntro. iNext. iMod "ToT'". iModIntro.
+    iApply (step_fupdN_wand with "ToT'"). iIntros ">(GT & T' & #Obs')".
+    iMod (fupd_mask_mono with "(BackT GT GP)") as "$"; [solve_ndisj|].
+    iModIntro. iSplitR "Obs'".
+    { iFrame "T'". iExists _. iSplit; [done|].
+      iApply (vplace_own_close K _ _ _ D with "[] [⧗r]"); [done|..].
+      { iApply (persistent_time_receipt_mono with "⧖0"). lia. }
+      { iApply (cumulative_time_receipt_mono with "⧗r"). lia. }
+      iExact "Own". }
+    iApply (proph_obs_impl with "Obs'")=> π Hf /=. by split.
+  Qed.
 End union_share_absorb.
