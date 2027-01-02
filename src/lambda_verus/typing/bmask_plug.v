@@ -1072,6 +1072,68 @@ Section bmask_bset.
         rewrite list_lookup_imap (nth_lookup_lt x _ w Hk) /= decide_True //.
       + by rewrite !prfn_pmeta_slice length_insert.
   Qed.
+
+  (** The bytes recorded above the hole are not read by the exclusive bytes of the frame. *)
+  Lemma pctx_svexcl_bset {𝔅 𝔄} m (K: pctx 𝔅 𝔄) x o fb ζm q Xh :
+    pctx_svexcl m K (pctx_bset K x o fb) ζm q Xh = pctx_svexcl m K x ζm q Xh.
+  Proof.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 px w K IH] in m, x, q |- *;
+      cbn [pctx_svexcl pctx_bset]; try done.
+    - rewrite papp_sepl papp_sepr /=. by rewrite IH.
+    - destruct (psum_proj i x) as [y|] eqn:Hy; [|by rewrite Hy]. rewrite psum_proj_pinj. by rewrite IH.
+    - px_len_fix. rewrite take_concat_bset drop_concat_bset_l. destruct m; by rewrite IH.
+    - px_len_fix. rewrite take_concat_bset_r drop_concat_bset. destruct m; by rewrite IH.
+    - destruct x as [|x0 xs]; [done|]. simpl. by rewrite IH.
+    - rewrite !array_to_list_parray parray_to_list_set; [|by rewrite pctx_bset_length length_array_to_list].
+      rewrite -!array_to_list_parray. by rewrite IH.
+    - destruct (x.2 -!! i) as [y|] eqn:Hy; [|by rewrite Hy]. cbn [fst snd].
+      rewrite (pset_lookup (F:=λ 𝔄, option (~~𝔄))) ults_vexcl_insert_uentries_pset. by rewrite IH.
+    - case_match; [|done]. rewrite parray_set_array_to_list. apply IH.
+    - destruct (decide (px_len px 0 < length x)) as [Hk|Hk]; last first.
+      { rewrite list_insert_ge; [done|by apply Nat.nlt_ge]. }
+      have Hnth : nth (px_len px 0) (<[px_len px 0 := pctx_bset K (nth (px_len px 0) x w) o fb]> x) w =
+        pctx_bset K (nth (px_len px 0) x w) o fb by apply nth_lookup_Some, list_lookup_insert.
+      rewrite Hnth IH. destruct m; [|done]. f_equal. f_equal. apply list_fmap_ext=> ? j _.
+      case_decide; [done|]. by rewrite list_lookup_insert_ne.
+  Qed.
+
+  Lemma uf_vexcl_bset {𝔅 𝔄l} (os: hlist (λ 𝔄, option (lty 𝔄)) 𝔄l) i (K: pctx 𝔅 (𝔄l !!ₗ i)) xs y o fb ζm q Xh :
+    uf_vexcl os i K (pset xs i (Some (pctx_bset K y o fb))) (pctx_bset K y o fb) ζm q Xh = uf_vexcl os i K xs y ζm q Xh.
+  Proof. by rewrite /uf_vexcl ults_vexcl_insert_uentries_pset /pctx_vexcl pctx_svexcl_bset. Qed.
+
+  Lemma pctx_in_bset {𝔅 𝔄} (K: pctx 𝔅 𝔄) x o fb :
+    pctx_in K x → pctx_in K (pctx_bset K x o fb).
+  Proof.
+    induction K in x |- *; simpl; try done.
+    - intros. rewrite papp_sepr /=. by apply IHK.
+    - intros. by apply IHK.
+    - destruct (psum_proj _ x); [|done]. intros. rewrite psum_proj_pinj. by apply IHK.
+    - intros. rewrite uniq_bor_current_set. by apply IHK.
+    - intros. rewrite uniq_bor_current_set. by apply IHK.
+    - intros (Hp & Hk & Hs & Hl & Hin). px_len_fix. rewrite take_concat_bset.
+      split_and!; try done. by apply IHK.
+    - intros (Hp & Hk & Hl & Hs & Hin). px_len_fix. rewrite drop_concat_bset.
+      split_and!; try done. by apply IHK.
+    - destruct x as [|z zs]; [done|]. intros [Hl Hin]. split; [done|]. by apply IHK.
+    - intros [Hs Hin]. split; [done|].
+      rewrite array_to_list_parray parray_to_list_set; [by apply IHK|].
+      by rewrite pctx_bset_length length_array_to_list.
+    - intros (Hp & Hin). destruct (x.2 -!! _) as [z|] eqn:Hz; [|done].
+      split.
+      + rewrite -Hp. exact (upat_p_union_put _ x _ (mk_is_Some _ _ Hz)).
+      + rewrite /= (pset_lookup (F:=λ 𝔄, option (~~𝔄))). by apply IHK.
+    - intros. by apply IHK.
+    - intros [Hl Hin]. rewrite decide_True // length_array_to_list parray_set_array_to_list.
+      split; [done|by apply IHK].
+    - intros (Hp & Hk & Hin). rewrite length_insert nth_list_insert //.
+      split_and!; [done|done|by apply IHK].
+  Qed.
+
+  Lemma pctx_svexcl_xset {𝔅 𝔄} m (K: pctx 𝔅 𝔄) x ob ζm q Xh :
+    pctx_svexcl m K (match ob with Some fb => pctx_bset K x 0 fb | None => x end) ζm q Xh = pctx_svexcl m K x ζm q Xh.
+  Proof. destruct ob; [apply pctx_svexcl_bset|done]. Qed.
 End bmask_bset.
 
 (** * The pins of the boxes and unions after a change of the hole *)

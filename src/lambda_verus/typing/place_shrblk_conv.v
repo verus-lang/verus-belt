@@ -155,7 +155,7 @@ Section shrblk_conv.
        ltype_obownb bk true false false iv lt m (lty_pat lt) (lty_rfn lt x ζm q) (λ _, bt_leaf fbs) d g tid l) →
     vplace_conv_r K (ShrBlocked (OfTy (lty_fold lt)) α) (ShrBlocked lt α) (=) True True.
   Proof.
-    intros Hu Hn Hx Hr Hc. split; [intros _; by rewrite /= Hx|].
+    intros Hu Hn Hx Hr Hc. split; [apply hole_xok_of_nil=> m; cbn [slty_excl]; first [done|by rewrite slty_excl_sized; [|apply sized]]|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ?? Hvf ?) "_ _ _ _ _ _ G _ _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown]. rewrite ltype_obownb_unfat //.
     iDestruct (shrblk_leaf_unfold with "H") as (fbs Ht) "H"; [done|apply Hr|intros; apply Hc|].
@@ -178,7 +178,7 @@ Section shrblk_conv.
          ▷^m ty_gho_own (lty_fold lt) x d g tid) →
     vplace_conv_r K (ShrBlocked lt α) (ShrBlocked (OfTy (lty_fold lt)) α) (=) True True.
   Proof.
-    intros Hu Hn Hx Hr Hc. split; [intros _; by rewrite /= Hx|].
+    intros Hu Hn Hx Hr Hc. split; [apply hole_xok_of_nil=> m; cbn [slty_excl]; first [done|by rewrite slty_excl_sized; [|apply sized]]|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ?? Hvf ?) "_ _ _ _ _ _ G _ _ _ _ H".
     rewrite (pctx_kind_owned K) //. cbn [hole_bown]. rewrite ltype_obownb_unfat //.
     iDestruct (shrblk_leaf_fold with "H") as (fbs Ht) "H"; [done|apply Hr|intros; apply Hc|].
@@ -318,7 +318,7 @@ Section shrblk_conv.
       + cbn [lty_shrinb]. split_and!; done.
       + apply (lty_wfg_ofty_asslice s n ty (array_ty n ty)). by eapply lty_wfg_shrblk_ofty.
     - by intros ?? ->.
-    - apply (vplace_conv_shrblk_unfold K (AsSliceLty n ty (SliceLty (OfTy ty))) α); [done|done|done| |].
+    - apply (vplace_conv_shrblk_unfold K (AsSliceLty n ty (SliceLty (OfTy ty))) α); [done|done|xexcl_solve| |].
       + intros. rewrite lty_rfn_asslice_slice. apply prfn_lconv_fields_in.
       + intros. rewrite lty_rfn_asslice_slice. apply ofty_array_frz_bown.
   Qed.
@@ -345,7 +345,7 @@ Section shrblk_conv.
       have Hs' := lty_wfg_shrblk_elim s (AsSliceLty n ty (SliceLty (OfTy ty))) α eq_refl Hs.
       by apply (lty_wfg_fold_ofty s (AsSliceLty n ty (SliceLty (OfTy ty)))); [intros []| |].
     - by intros ?? ->.
-    - apply (vplace_conv_shrblk_fold K (AsSliceLty n ty (SliceLty (OfTy ty))) α); [done|done|done| |].
+    - apply (vplace_conv_shrblk_fold K (AsSliceLty n ty (SliceLty (OfTy ty))) α); [done|done|xexcl_solve| |].
       + intros. rewrite lty_rfn_asslice_slice. apply prfn_lconv_fields_in.
       + intros. rewrite lty_rfn_asslice_slice. apply asslice_bown_ofty_array_frz.
   Qed.

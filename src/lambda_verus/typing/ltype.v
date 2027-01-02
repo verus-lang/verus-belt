@@ -2136,25 +2136,107 @@ Section ltype_own.
       filter (λ k, k < default 0%nat ((syn_bsize <$> 𝔅l) !! j))%nat ks) Xs).
 
   (** The exclusive bytes of a place, relative to its location: the bytes of its blocked and
-      drop-blocked leaves, which own their bytes in memory at any backend. *)
-  Fixpoint lty_excl {𝔄} (lt: lty 𝔄) : list nat :=
+      drop-blocked leaves, which own their bytes in memory at any backend. [m] is the length of
+      a slice place when it is known ([Some n]: the slice place of an array of [n] elements,
+      [AsSliceLty n], and its parts); at an unknown length ([None]) a slice place counts the
+      exclusive bytes of its arrays of known length and of the focused elements only. The left
+      part of a split of [n] elements has [px_len px n `min` n] of them, as [take]. *)
+  Fixpoint slty_excl (m: option nat) {𝔄} (lt: lty 𝔄) : list nat :=
     match lt with
     | @UniqBlocked _ _ 𝔅 _ _ | @DropBlocked _ _ 𝔅 _ _ => seq 0 (syn_bsize 𝔅)
-    | ShrBlocked lt' _ | OpenedLty lt' _ _ _ => lty_excl lt'
-    | AsSliceLty _ _ lt' => lty_excl lt'
-    | AsArrayLty _ _ _ lt' => lty_excl lt'
+    | ShrBlocked lt' _ | OpenedLty lt' _ _ _ => slty_excl m lt'
+    | AsSliceLty n _ lt' => slty_excl (Some n) lt'
+    | AsArrayLty _ _ _ lt' => slty_excl None lt'
     | @GStructLty _ _ 𝔅l L u lts =>
         concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffsets L u 𝔅l PMThin)
-          (hcmap (λ _ lt, lty_excl lt) lts))
-    | @SumLty _ _ 𝔅l EL _ i lt' => (λ k, enum_offset EL 𝔅l i + k)%nat <$> lty_excl lt'
+          (hcmap (λ _ lt, slty_excl None lt) lts))
+    | @SumLty _ _ 𝔅l EL _ i lt' => (λ k, enum_offset EL 𝔅l i + k)%nat <$> slty_excl None lt'
+    | @SliceLty _ _ 𝔅 lt' =>
+        match m with
+        | Some n => concat ((λ j, (λ k, j * syn_bsize 𝔅 + k)%nat <$> slty_excl None lt') <$> seq 0 n)
+        | None => []
+        end
     | @ArrayLty _ _ 𝔅 n lt' =>
-        concat ((λ j, (λ k, j * syn_bsize 𝔅 + k)%nat <$> lty_excl lt') <$> seq 0 n)
-    | @ConcatLty _ _ 𝔅 l r px => lty_excl l ++ ((λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> lty_excl r)
-    | @SliceAtLty _ _ 𝔅 _ px lt_x => (λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> lty_excl lt_x
+        concat ((λ j, (λ k, j * syn_bsize 𝔅 + k)%nat <$> slty_excl None lt') <$> seq 0 n)
+    | @ConcatLty _ _ 𝔅 l r px =>
+        match m with
+        | Some n => slty_excl (Some (px_len px n `min` n)) l ++
+            ((λ k, px_len px n * syn_bsize 𝔅 + k)%nat <$> slty_excl (Some (n - px_len px n)) r)
+        | None => slty_excl None l ++ ((λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> slty_excl None r)
+        end
+    | @SliceAtLty _ _ 𝔅 lt0 px lt_x =>
+        match m with
+        | Some n => ((λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> slty_excl None lt_x) ++
+            concat ((λ j, if decide (j = px_len px 0) then [] else
+              (λ k, j * syn_bsize 𝔅 + k)%nat <$> slty_excl None lt0) <$> seq 0 n)
+        | None => (λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> slty_excl None lt_x
+        end
     | @UnionLty _ _ 𝔅l UL _ lts => union_excl UL 𝔅l
-        (hcmap (λ _ ol, match ol with Some lt => lty_excl lt | None => [] end) lts)
+        (hcmap (λ _ ol, match ol with Some lt => slty_excl None lt | None => [] end) lts)
+    (* An enum at any variant: the exclusive bytes of every component at its offset (those of
+       the variant of the value are [slty_vexcl]). *)
+    | @SumAnyLty _ _ 𝔅l EL lts =>
+        concat (imap (λ j ks, (λ k, enum_offset EL 𝔅l j + k)%nat <$> ks) (hcmap (λ _ lt, slty_excl None lt) lts))
     | _ => []
     end.
+
+  (** The exclusive bytes of a place of a sized type, or of a slice place of unknown length. *)
+  Notation lty_excl lt := (slty_excl None lt).
+
+  (** The exclusive bytes of a place as a function of its length (the exclusive bytes [Xh] of
+      the hole of a context, [pctx_excl]). *)
+  Definition lty_xexcl {𝔄} (lt: lty 𝔄) : option nat → list nat := λ m, slty_excl m lt.
+
+  Lemma lty_xexcl_ext {𝔄} (lt lt': lty 𝔄) :
+    (∀ m, slty_excl m lt = slty_excl m lt') → lty_xexcl lt = lty_xexcl lt'.
+  Proof. intros H. apply functional_extensionality=> m. apply H. Qed.
+
+  (** A place of a sized type is not a slice place: its exclusive bytes do not depend on the
+      length. *)
+  Lemma slty_excl_sized {𝔄} (lt: lty 𝔄) m : syn_sized 𝔄 → slty_excl m lt = lty_excl lt.
+  Proof.
+    induction lt; intros Hs; cbn [slty_excl]; try done; try by rewrite IHlt.
+    all: exfalso; by apply (syn_sized_slice _ Hs).
+  Qed.
+
+  Lemma lty_xexcl_sized {𝔄} (lt: lty 𝔄) : syn_sized 𝔄 → lty_xexcl lt = λ _, lty_excl lt.
+  Proof. intros Hs. apply functional_extensionality=> m. by apply slty_excl_sized. Qed.
+
+  Lemma lty_xexcl_nil {𝔄} (lt: lty 𝔄) : (∀ m, slty_excl m lt = []) → lty_xexcl lt = λ _, [].
+  Proof. intros H. apply functional_extensionality=> m. apply H. Qed.
+
+  Lemma lty_xexcl_sized_eq {𝔄} (lt lt': lty 𝔄) :
+    syn_sized 𝔄 → lty_excl lt = lty_excl lt' → lty_xexcl lt = lty_xexcl lt'.
+  Proof. intros Hs H. by rewrite !lty_xexcl_sized // H. Qed.
+
+  Local Lemma concat_seq_shift (E: list nat) (sz a b k: nat) :
+    (λ x, a * sz + x)%nat <$> concat ((λ j, (λ x, j * sz + x)%nat <$> E) <$> seq b k) =
+    concat ((λ j, (λ x, j * sz + x)%nat <$> E) <$> seq (a + b) k).
+  Proof.
+    induction k as [|k IH] in b |- *; [done|]. rewrite /= fmap_app -Nat.add_succ_r -IH.
+    f_equal. rewrite -list_fmap_compose. apply list_fmap_ext=> ??? /=. lia.
+  Qed.
+
+  (** A split of a uniform slice place has the exclusive bytes of the whole. *)
+  Lemma slty_excl_concat_slice {𝔄} (lt: lty 𝔄) px m :
+    slty_excl m (ConcatLty (SliceLty lt) (SliceLty lt) px) = slty_excl m (SliceLty lt).
+  Proof.
+    destruct m as [n|]; cbn [slty_excl]; [|done].
+    destruct (decide (px_len px n ≤ n)) as [Ha|Ha].
+    - rewrite (Nat.min_l _ _ Ha) concat_seq_shift Nat.add_0_r.
+      have -> : seq 0 n = seq 0 (px_len px n) ++ seq (0 + px_len px n) (n - px_len px n).
+      { rewrite -seq_app. f_equal. lia. }
+      by rewrite fmap_app concat_app.
+    - rewrite Nat.min_r; [|lia]. by rewrite (_ : n - px_len px n = 0); [rewrite /= app_nil_r|lia].
+  Qed.
+
+  Lemma lty_xexcl_concat_slice {𝔄} (lt: lty 𝔄) px :
+    lty_xexcl (ConcatLty (SliceLty lt) (SliceLty lt) px) = lty_xexcl (SliceLty lt).
+  Proof. apply lty_xexcl_ext=> m. apply slty_excl_concat_slice. Qed.
+
+  Lemma lty_xexcl_asslice_eq {𝔄} n `{!ArrayLen n} (ty: type 𝔄) (lt lt': lty (sliceₛ 𝔄)) :
+    lty_xexcl lt' = lty_xexcl lt → lty_xexcl (AsSliceLty n ty lt') = lty_xexcl (AsSliceLty n ty lt).
+  Proof. intros H. apply lty_xexcl_ext=> m. exact (f_equal (λ f, f (Some n)) H). Qed.
 
   (** The exclusive bytes of the fields of a union, relative to the fields. *)
   Definition ults_excl {𝔅l} (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) : list (list nat) :=
@@ -2163,6 +2245,296 @@ Section ltype_own.
   Lemma lty_excl_union {𝔅l} UL (tyl: typel 𝔅l) (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) :
     lty_excl (UnionLty UL tyl lts) = union_excl UL 𝔅l (ults_excl lts).
   Proof. done. Qed.
+
+  (** The exclusive bytes of a place at its refinement [r] ([design_docs/vexcl-design.md]): as
+      [slty_excl], with the children at the refinements that the interpretation gives them
+      ([ltype_obownb]), and an enum at any variant at the variant of [r] ([sum_any_bnodeb]:
+      the other components own nothing). Only the structure of [r] is read. At a refinement of
+      another shape (where the interpretation of a compound place is [False]) the value is the
+      static one, [slty_excl]. *)
+  Fixpoint slty_vexcl (m: option nat) {𝔄} (lt: lty 𝔄) {struct lt} : prfn 𝔄 → list nat :=
+    match lt in lty 𝔄 return prfn 𝔄 → list nat with
+    | @UniqBlocked _ _ 𝔅 _ _ | @DropBlocked _ _ 𝔅 _ _ => λ _, seq 0 (syn_bsize 𝔅)
+    | ShrBlocked lt' _ | OpenedLty lt' _ _ _ => slty_vexcl m lt'
+    | AsSliceLty n _ lt' => λ r, match r with
+        | inr rs => slty_vexcl (Some n) lt' (inr (parray_to_list rs))
+        | inl _ => slty_excl (Some n) lt'
+        end
+    | @AsArrayLty _ _ 𝔅 k _ _ w lt' => λ r, slty_vexcl None lt' (arr_join k (lty_rshape lt') w (prfn_list r))
+    | @GStructLty _ _ 𝔅l L u lts => λ r, match r with
+        | inr rs => concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) (struct_goffsets L u 𝔅l PMThin)
+            (hcmap (λ _ fr, fr.1 fr.2) (hzip_with (G:=λ 𝔅, prfn 𝔅) (λ _, pair)
+              (hmap (G:=λ 𝔅, prfn 𝔅 → list nat) (λ _ lt, slty_vexcl None lt) lts) rs)))
+        | inl _ => slty_excl m (GStructLty L u lts)
+        end
+    | @SumLty _ _ 𝔅l EL tyl i lt' => λ r, match r with
+        | inr s => match psum_proj i s with
+            | Some r' => (λ k, enum_offset EL 𝔅l i + k)%nat <$> slty_vexcl None lt' r'
+            | None => slty_excl m (SumLty EL tyl i lt')
+            end
+        | inl _ => slty_excl m (SumLty EL tyl i lt')
+        end
+    | @SumAnyLty _ _ 𝔅l EL lts => λ r, match r with
+        | inr s => let 'xinj j r' := to_xsum s in
+            (λ k, enum_offset EL 𝔅l j + k)%nat <$>
+              (hmap (G:=λ 𝔅, prfn 𝔅 → list nat) (λ _ lt, slty_vexcl None lt) lts +!! j) r'
+        | inl _ => slty_excl m (SumAnyLty EL lts)
+        end
+    | @SliceLty _ _ 𝔅 lt' => λ r,
+        match m with
+        | Some n => concat ((λ j, (λ k, j * syn_bsize 𝔅 + k)%nat <$>
+            match prfn_list r !! j with Some e => slty_vexcl None lt' e | None => slty_excl None lt' end)
+              <$> seq 0 n)
+        | None => []
+        end
+    | @ArrayLty _ _ 𝔅 n lt' => λ r,
+        concat ((λ j, (λ k, j * syn_bsize 𝔅 + k)%nat <$>
+          match prfn_list r !! j with Some e => slty_vexcl None lt' e | None => slty_excl None lt' end)
+            <$> seq 0 n)
+    | @ConcatLty _ _ 𝔅 l r px => λ rr,
+        let es := prfn_list rr in
+        match m with
+        | Some n => slty_vexcl (Some (px_len px n `min` n)) l
+              (slice_join (lty_rshape l) (take (px_len px (length es)) es)) ++
+            ((λ k, px_len px n * syn_bsize 𝔅 + k)%nat <$> slty_vexcl (Some (n - px_len px n)) r
+              (slice_join (lty_rshape r) (drop (px_len px (length es)) es)))
+        | None => slty_vexcl None l (slice_join (lty_rshape l) (take (px_len px (length es)) es)) ++
+            ((λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$>
+              slty_vexcl None r (slice_join (lty_rshape r) (drop (px_len px (length es)) es)))
+        end
+    | @SliceAtLty _ _ 𝔅 lt0 px lt_x => λ r,
+        let es := prfn_list r in
+        let ex := match es !! px_len px 0 with Some e => slty_vexcl None lt_x e | None => slty_excl None lt_x end in
+        match m with
+        | Some n => ((λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> ex) ++
+            concat ((λ j, if decide (j = px_len px 0) then [] else
+              (λ k, j * syn_bsize 𝔅 + k)%nat <$>
+                match es !! j with Some e => slty_vexcl None lt0 e | None => slty_excl None lt0 end)
+              <$> seq 0 n)
+        | None => (λ k, px_len px 0 * syn_bsize 𝔅 + k)%nat <$> ex
+        end
+    | @UnionLty _ _ 𝔅l UL tyl lts => λ r, match r with
+        | inr (_, rs) => union_excl UL 𝔅l
+            (hcmap (λ _ fo, fo.1 fo.2) (hzip_with (G:=λ 𝔅, option (prfn 𝔅)) (λ _, pair)
+              (hmap (G:=λ 𝔅, option (prfn 𝔅) → list nat) (λ _ ol, match ol with
+                | Some lt => λ or, match or with Some r' => slty_vexcl None lt r' | None => slty_excl None lt end
+                | None => λ _, [] end) lts) rs))
+        | inl _ => slty_excl m (UnionLty UL tyl lts)
+        end
+    | _ => λ _, []
+    end.
+
+  (** The exclusive bytes of the valid fields [lts] of a union at their refinements [rs]. *)
+  Definition ults_vexcl {𝔅l} (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l)
+      (rs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l) : list (list nat) :=
+    hcmap (λ _ fo, fo.1 fo.2) (hzip_with (G:=λ 𝔅, option (prfn 𝔅)) (λ _, pair)
+      (hmap (G:=λ 𝔅, option (prfn 𝔅) → list nat) (λ _ ol, match ol with
+        | Some lt => λ or, match or with Some r' => slty_vexcl None lt r' | None => slty_excl None lt end
+        | None => λ _, [] end) lts) rs).
+
+  (** The same at a refinement of the union ([ults_excl] at a refinement of another shape). *)
+  Definition ults_rvexcl {UL 𝔅l} (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) (r: prfn (unionₛ UL 𝔅l))
+      : list (list nat) :=
+    match r with inr (_, rs) => ults_vexcl lts rs | inl _ => ults_excl lts end.
+
+  Lemma hcmap_hzip_hmap_lookup {F G: syn_type → Type} {Y} (f: ∀ X, F X → G X → Y) {Xl}
+      (xl: hlist F Xl) (yl: plist G Xl) (j: fin (length Xl)) :
+    hcmap (λ _ fr, fr.1 fr.2) (hzip_with (G:=G) (λ _, pair) (hmap (G:=λ X, G X → Y) f xl) yl) !! fin_to_nat j =
+      Some (f _ (xl +!! j) (yl -!! j)).
+  Proof.
+    revert yl. induction xl as [|X Xl x xl IH]; intros yl; inv_fin j; [|intros j]; destruct yl; [done|apply IH].
+  Qed.
+
+  Lemma hcmap_hzip_hmap_lookup_inv {F G: syn_type → Type} {Y} (f: ∀ X, F X → G X → Y) {Xl}
+      (xl: hlist F Xl) (yl: plist G Xl) i y :
+    hcmap (λ _ fr, fr.1 fr.2) (hzip_with (G:=G) (λ _, pair) (hmap (G:=λ X, G X → Y) f xl) yl) !! i = Some y →
+    ∃ j: fin (length Xl), fin_to_nat j = i ∧ y = f _ (xl +!! j) (yl -!! j).
+  Proof.
+    revert i yl. induction xl as [|X Xl x xl IH]; intros i yl; [done|]. destruct yl as [y0 yl], i as [|i]; simpl.
+    - intros [= <-]. by exists 0%fin.
+    - intros (j & <- & ->)%IH. by exists (FS j).
+  Qed.
+
+  Lemma ults_vexcl_lookup {𝔅l} (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) rs (j: fin (length 𝔅l)) :
+    ults_vexcl lts rs !! fin_to_nat j = Some (match lts +!! j with
+      | Some lt => match rs -!! j with Some r' => slty_vexcl None lt r' | None => lty_excl lt end
+      | None => [] end).
+  Proof. rewrite /ults_vexcl hcmap_hzip_hmap_lookup. by destruct (lts +!! j). Qed.
+
+  Lemma ults_vexcl_lookup_inv {𝔅l} (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) rs i ks :
+    ults_vexcl lts rs !! i = Some ks → ∃ j: fin (length 𝔅l), fin_to_nat j = i ∧ ks = match lts +!! j with
+      | Some lt => match rs -!! j with Some r' => slty_vexcl None lt r' | None => lty_excl lt end
+      | None => [] end.
+  Proof.
+    rewrite /ults_vexcl. intros (j & <- & ->)%hcmap_hzip_hmap_lookup_inv. exists j. split; [done|].
+    by destruct (lts +!! j).
+  Qed.
+
+  Lemma slty_vexcl_union {𝔅l} m UL (tyl: typel 𝔅l) (lts: hlist (λ 𝔅, option (lty 𝔅)) 𝔅l) r :
+    slty_vexcl m (UnionLty UL tyl lts) r = union_excl UL 𝔅l (ults_rvexcl lts r).
+  Proof. by destruct r as [|[]]. Qed.
+
+  (** The exclusive bytes of a place at the length [m] of the hole of a context, at the
+      refinement [r] of the hole (the [Xh] of a frame). *)
+  Definition lty_vxexcl {𝔄} (lt: lty 𝔄) (r: prfn 𝔄) : option nat → list nat := λ m, slty_vexcl m lt r.
+
+  (** No enum at any variant, outside the pointees of pointers: the exclusive bytes do not
+      depend on the refinement ([slty_vexcl_static]). *)
+  Fixpoint lty_sumany_free {𝔄} (lt: lty 𝔄) : Prop :=
+    match lt with
+    | SumAnyLty _ _ => False
+    | ShrBlocked lt' _ | OpenedLty lt' _ _ _ | AsSliceLty _ _ lt' | AsArrayLty _ _ _ lt'
+    | SumLty _ _ _ lt' | SliceLty lt' | ArrayLty _ lt' => lty_sumany_free lt'
+    | GStructLty _ _ lts => foldr and True (hcmap (λ _ lt, lty_sumany_free lt) lts)
+    | ConcatLty l r _ | SliceAtLty l _ r => lty_sumany_free l ∧ lty_sumany_free r
+    | UnionLty _ _ lts => foldr and True
+        (hcmap (λ _ ol, match ol with Some lt => lty_sumany_free lt | None => True end) lts)
+    | _ => True
+    end.
+
+  Local Lemma hcmap_hzip_hmap {F G: syn_type → Type} {Y} (f: ∀ X, F X → G X → Y)
+      (g: ∀ X, F X → Y) (P: ∀ X, F X → Prop) {Xl} (xl: hlist F Xl) (yl: plist G Xl) :
+    HForall P xl → (∀ X x y, P X x → f X x y = g X x) →
+    hcmap (λ _ fr, fr.1 fr.2) (hzip_with (G:=G) (λ _, pair) (hmap (G:=λ X, G X → Y) f xl) yl) =
+      hcmap g xl.
+  Proof.
+    intros HP Hf. revert yl. induction HP as [|X Xl x xl Hx HP IH]; intros yl; [done|].
+    destruct yl as [y yl]. cbn. f_equal; [by apply Hf|apply IH].
+  Qed.
+
+  Local Lemma hcmap_hzip_hmap_sub {F G: syn_type → Type} (f: ∀ X, F X → G X → list nat)
+      (g: ∀ X, F X → list nat) (P: ∀ X, F X → Prop) {Xl} (xl: hlist F Xl) (yl: plist G Xl) :
+    HForall P xl → (∀ X x y, P X x → f X x y ⊆ g X x) →
+    Forall2 (⊆) (hcmap (λ _ fr, fr.1 fr.2) (hzip_with (G:=G) (λ _, pair) (hmap (G:=λ X, G X → list nat) f xl) yl))
+      (hcmap g xl).
+  Proof.
+    intros HP Hf. revert yl. induction HP as [|X Xl x xl Hx HP IH]; intros yl; [constructor|].
+    destruct yl as [y yl]. cbn. constructor; [by apply Hf|apply IH].
+  Qed.
+
+  Local Lemma shift_sub (o: nat) (A B: list nat) : A ⊆ B → (λ k, o + k)%nat <$> A ⊆ (λ k, o + k)%nat <$> B.
+  Proof. intros H k (k0 & -> & Hk)%elem_of_list_fmap. apply elem_of_list_fmap. eauto. Qed.
+
+  Local Lemma concat_sub (A B: list (list nat)) : Forall2 (⊆) A B → concat A ⊆ concat B.
+  Proof.
+    induction 1 as [|a b A B Hab _ IH]; [done|]. cbn [concat].
+    intros k [Hk|Hk]%elem_of_app; apply elem_of_app; [left; by apply Hab|right; by apply IH].
+  Qed.
+
+  Local Lemma concat_zip_shift_sub (offs: list nat) (A B: list (list nat)) :
+    Forall2 (⊆) A B →
+    concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) offs A) ⊆
+      concat (zip_with (λ o ks, (λ k, o + k)%nat <$> ks) offs B).
+  Proof.
+    intros H. apply concat_sub. revert offs. induction H as [|a b A B Hab _ IH]; intros [|o offs];
+      cbn; constructor; [by apply shift_sub|apply IH].
+  Qed.
+
+  Local Lemma concat_fmap_sub {X} (f g: X → list nat) (l: list X) :
+    (∀ x, x ∈ l → f x ⊆ g x) → concat (f <$> l) ⊆ concat (g <$> l).
+  Proof.
+    intros H. apply concat_sub. induction l as [|x l IH]; cbn; constructor.
+    - apply H. by left.
+    - apply IH. intros y Hy. apply H. by right.
+  Qed.
+
+  Lemma union_excl_sub UL 𝔅l (A B: list (list nat)) :
+    Forall2 (⊆) A B → union_excl UL 𝔅l A ⊆ union_excl UL 𝔅l B.
+  Proof.
+    intros HAB k Hk. rewrite /union_excl in Hk |- *.
+    apply elem_of_list_In, in_concat in Hk as (ks & Hks & Hk). apply elem_of_list_In in Hks, Hk.
+    apply elem_of_lookup_imap in Hks as (j & ks0 & -> & Hj).
+    destruct (Forall2_lookup_l _ _ _ _ _ HAB Hj) as (ks1 & Hj1 & Hsub).
+    apply elem_of_list_In, in_concat. eexists. split.
+    { apply elem_of_list_In, elem_of_lookup_imap. eauto. }
+    apply elem_of_list_In. apply elem_of_list_fmap in Hk as (k0 & -> & Hk0).
+    apply elem_of_list_fmap. exists k0. split; [done|].
+    apply elem_of_list_filter in Hk0 as [Hlt Hk0]. apply elem_of_list_filter. split; [done|by apply Hsub].
+  Qed.
+
+  Lemma union_excl_eq UL 𝔅l (A B: list (list nat)) : A = B → union_excl UL 𝔅l A = union_excl UL 𝔅l B.
+  Proof. by intros ->. Qed.
+
+  (** Without enums at any variant, the exclusive bytes do not depend on the refinement. *)
+  Lemma slty_vexcl_static {𝔄} (lt: lty 𝔄) : lty_sumany_free lt → ∀ m r, slty_vexcl m lt r = slty_excl m lt.
+  Proof.
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt0 IH0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
+      using lty_ind'; intros Hf mx r; cbn [lty_sumany_free] in Hf; try done; cbn [slty_vexcl slty_excl].
+    - destruct r as [|rs]; [done|]. f_equal. f_equal.
+      apply (hcmap_hzip_hmap _ _ (λ _ lt, lty_sumany_free lt ∧ ∀ m r, slty_vexcl m lt r = slty_excl m lt)).
+      + apply foldr_and_hcmap in Hf. apply HForall_hlookup_iff=> j.
+        have Hj := HForall_hlookup _ _ j Hf. split; [done|]. by apply (HForall_hlookup _ _ j IH).
+      + intros ??? [_ H]. apply H.
+    - by apply IHc.
+    - destruct r as [|s]; [done|]. destruct (psum_proj i s); [|done]. by rewrite IH.
+    - destruct mx; [|done]. f_equal. apply list_fmap_ext=> ? j _. f_equal.
+      destruct (prfn_list r !! j); [by apply IH0|done].
+    - f_equal. apply list_fmap_ext=> ? j _. f_equal. destruct (prfn_list r !! j); [by apply IH|done].
+    - destruct Hf as [Hf1 Hf2]. destruct mx; by rewrite IH1 // IH2.
+    - destruct r as [|rs]; [done|]. by apply IH.
+    - destruct r as [|[rc rs]]; [done|]. f_equal.
+      apply (hcmap_hzip_hmap _ _ (λ _ ol, match ol with
+        | Some lt => lty_sumany_free lt ∧ ∀ m r, slty_vexcl m lt r = slty_excl m lt | None => True end)).
+      + apply foldr_and_hcmap in Hf. apply HForall_hlookup_iff=> j.
+        have Hj := HForall_hlookup _ _ j Hf. have Hu := HForall_hlookup _ _ j IHu. cbn in Hj, Hu.
+        destruct (ults +!! j) as [lt|]; [|done]. split; [done|]. by apply Hu.
+      + intros ? [lt|] [y|]; cbn; [intros [_ H]; apply H|done..].
+    - by apply IHo.
+    - by apply IHa.
+    - destruct Hf as [Hf1 Hf2].
+      have -> : match prfn_list r !! px_len pxS 0 with Some e => slty_vexcl None ltX e
+        | None => slty_excl None ltX end = slty_excl None ltX
+        by destruct (prfn_list r !! px_len pxS 0); [by apply IHX|].
+      destruct mx; [|done]. f_equal. f_equal. apply list_fmap_ext=> ? j _. case_decide; [done|].
+      f_equal. destruct (prfn_list r !! j); [by apply IHS|done].
+  Qed.
+
+  (** The exclusive bytes at a refinement are among the static ones ([slty_excl] of an enum at
+      any variant has those of every component). *)
+  Lemma slty_vexcl_sub {𝔄} (lt: lty 𝔄) m r : slty_vexcl m lt r ⊆ slty_excl m lt.
+  Proof.
+    revert m r.
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt0 IH0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
+      using lty_ind'; intros mx r; try done; cbn [slty_vexcl slty_excl].
+    - destruct r as [|rs]; [done|]. apply concat_zip_shift_sub.
+      apply (hcmap_hzip_hmap_sub _ _ (λ _ lt, ∀ m r, slty_vexcl m lt r ⊆ slty_excl m lt)); [done|].
+      intros ??? H. apply H.
+    - apply IHc.
+    - destruct r as [|s]; [done|]. destruct (psum_proj i s); [|done]. by apply shift_sub.
+    - destruct mx; [|done]. apply concat_fmap_sub=> j _. apply shift_sub.
+      destruct (prfn_list r !! j); [apply IH0|done].
+    - apply concat_fmap_sub=> j _. apply shift_sub. destruct (prfn_list r !! j); [apply IH|done].
+    - destruct mx; intros k [Hk|Hk]%elem_of_app; apply elem_of_app;
+        [left; exact (IH1 _ _ k Hk)|right; exact (shift_sub _ _ _ (IH2 _ _) k Hk)
+        |left; exact (IH1 _ _ k Hk)|right; exact (shift_sub _ _ _ (IH2 _ _) k Hk)].
+    - destruct r as [|rs]; [done|]. apply IH.
+    - destruct r as [|[rc rs]]; [done|]. apply union_excl_sub.
+      apply (hcmap_hzip_hmap_sub _ _ (λ _ ol, match ol with
+        | Some lt => ∀ m r, slty_vexcl m lt r ⊆ slty_excl m lt | None => True end)).
+      + apply HForall_hlookup_iff=> j. have Hu := HForall_hlookup _ _ j IHu. cbn in Hu.
+        destruct (ults +!! j) as [lt|]; [|done]. intros ??. by apply Hu.
+      + intros ? [lt|] [y|]; cbn; [intros H; apply H|done..].
+    - apply IHo.
+    - apply IHa.
+    - destruct r as [|s]; [done|]. destruct (to_xsum s) as [j r'] eqn:Hs.
+      intros k Hk. apply elem_of_list_In, in_concat. eexists. split.
+      { apply elem_of_list_In, elem_of_lookup_imap. exists j, (slty_excl None (ltss +!! j)). split; [done|].
+        rewrite hcmap_lookup. done. }
+      apply elem_of_list_In. move: Hk. apply shift_sub. rewrite hmap_hlookup.
+      have := HForall_hlookup _ _ j IHs. intros H. apply H.
+    - destruct mx.
+      + intros k [Hk|Hk]%elem_of_app; apply elem_of_app; [left|right].
+        * move: Hk. apply shift_sub. destruct (prfn_list r !! px_len pxS 0); [apply IHX|done].
+        * move: Hk. apply concat_fmap_sub=> j _. case_decide; [done|]. apply shift_sub.
+          destruct (prfn_list r !! j); [apply IHS|done].
+      + apply shift_sub. destruct (prfn_list r !! px_len pxS 0); [apply IHX|done].
+  Qed.
+
+  Lemma slty_vexcl_nil {𝔄} (lt: lty 𝔄) m r : slty_excl m lt = [] → slty_vexcl m lt r = [].
+  Proof.
+    intros H. have Hs := slty_vexcl_sub lt m r. rewrite H in Hs.
+    destruct (slty_vexcl m lt r) as [|k ks] eqn:E; [done|]. exfalso. apply (not_elem_of_nil k), Hs. by left.
+  Qed.
 
   (** The intersection of the lifetimes at which the bytes of a place are shared: those of
       its shared-blocked nodes, not below a pointer. *)
@@ -2289,11 +2661,11 @@ Section ltype_own.
     end%I.
 
   (** The node of an unfolded union at the backend [bk], in byte-tree form: [cs] are the
-      interpretations of the valid fields, [Xs] their exclusive bytes, [p] the pattern of the
-      fields. *)
+      interpretations of the valid fields, [Xs] their exclusive bytes at the refinements of the
+      fields ([ults_vexcl]), [p] the pattern of the fields. *)
   Definition union_cnode (UL: union_layout) {𝔅l} (bk: bkend) (cs: hlist (λ 𝔅, option (ucfun 𝔅)) 𝔅l)
-      (Xs: list (list nat)) (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (tπ: proph btree) (d g: nat)
-      (tid: thread_id) (l: thin_ptr) : iProp Σ :=
+      (Xs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l → list (list nat)) (p: lpat) (r: prfn (unionₛ UL 𝔅l))
+      (tπ: proph btree) (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     match r with
     | inl _ => False
     | inr (rc, rs) =>
@@ -2305,17 +2677,17 @@ Section ltype_own.
             union_frest UL 𝔅l rc (hcmap (λ _ oc, bool_decide (is_Some oc)) cs) fbs ∧
             union_cpins UL rc rs tπ ∧
             union_tdep 𝔅l (hcmap (λ _ oc, bool_decide (is_Some oc)) cs) tπs tπ ∧
-            union_msep UL rs ∧ uxnd (hcmap (λ _ oc, bool_decide (is_Some oc)) cs) Xs⌝ ∗
+            union_msep UL rs ∧ uxnd (hcmap (λ _ oc, bool_decide (is_Some oc)) cs) (Xs rs)⌝ ∗
           ⌜γ ∈ (↑bkN : coPset)⌝ ∗ vc_sto γ (bkb bk) ∗
-          bkslots γ l fbs (uslots UL 𝔅l (hcmap (λ _ oc, bool_decide (is_Some oc)) cs) (union_excl UL 𝔅l Xs)) ∗
+          bkslots γ l fbs (uslots UL 𝔅l (hcmap (λ _ oc, bool_decide (is_Some oc)) cs) (union_excl UL 𝔅l (Xs rs))) ∗
           [∗ list] j ∈ fin_enum (length 𝔅l), uchild (cs +!! j) (γ :: bk) (pat_nth p j) (rs -!! j)
             (tπs j) d g tid (l +ₗ union_offset UL 𝔅l j)
     end%I.
 
   (** The node in [Owned] mode. *)
   Definition union_onode (UL: union_layout) {𝔅l} (bk: bkend) (cs: hlist (λ 𝔅, option (ucfun 𝔅)) 𝔅l)
-      (Xs: list (list nat)) (p: lpat) (r: prfn (unionₛ UL 𝔅l)) (d g: nat) (tid: thread_id) (l: thin_ptr)
-      : iProp Σ :=
+      (Xs: plist (λ 𝔅, option (prfn 𝔅)) 𝔅l → list (list nat)) (p: lpat) (r: prfn (unionₛ UL 𝔅l))
+      (d g: nat) (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ tπ, union_cnode UL bk cs Xs p r tπ d g tid l.
 
   (** ** Slice places: the concatenation of the elements *)
@@ -3395,13 +3767,13 @@ Section ltype_own.
         | Owned m => union_onode UL []
             (hmap (G:=λ 𝔅, option (ucfun 𝔅)) (λ _ ol, match ol with
                | Some lt => Some (λ bk', ltype_obownb bk' o c false false lt m) | None => None end) lts)
-            (ults_excl lts) (pat_sum p)
+            (ults_vexcl lts) (pat_sum p)
         | Uniq κ ξi => λ r d g tid l,
             (cpd_own κ ξi (lty_fold (UnionLty UL tyl lts)) p
               (λ p', union_cnode UL []
                 (hmap (G:=λ 𝔅, option (ucfun 𝔅)) (λ _ ol, match ol with
                    | Some lt => Some (λ bk', ltype_obownb bk' true false false false lt 0)
-                   | None => None end) lts) (ults_excl lts) (pat_sum p'))
+                   | None => None end) lts) (ults_vexcl lts) (pat_sum p'))
               r d g tid l ∗ utok o (UnionLty UL tyl lts) p)%I
         end
     (* A shared reference whose referent is viewed as [lt']: the leaf of its folded type,
@@ -3577,7 +3949,7 @@ Section ltype_own.
         union_cnode UL bk
           (hmap (G:=λ 𝔅, option (ucfun 𝔅)) (λ _ ol, match ol with
              | Some lt => Some (λ bk', ltype_obownb bk' o c false false lt m) | None => None end) lts)
-          (ults_excl lts) (pat_sum p)
+          (ults_vexcl lts) (pat_sum p)
     | ShrLty lt' κ' => λ m p r tπ d g tid l,
         (bleaf (leaf_bownb bk c m (shr_ty κ' (lty_fold lt')) p) r tπ d g tid l ∗
           ⌜prfn_vin (λ x: ~~ (at_thin_ptrₛ _), lty_vin lt' x.2) r⌝)%I
@@ -3651,6 +4023,24 @@ Section ltype_own.
     | _ => λ _ _ _ _ _, False%I
     end.
 End ltype_own.
+
+Notation lty_excl lt := (slty_excl None lt).
+
+Lemma concat_fmap_nil_fun {A B} (f: A → list B) (l: list A) : (∀ a, f a = []) → concat (f <$> l) = [].
+Proof. intros H. induction l as [|a l IH]; [done|]. by rewrite fmap_cons /= H IH. Qed.
+
+(** Proofs that places without exclusive bytes at any length (no blocked leaves) have none:
+    [slty_excl_nil] for [slty_excl m lt = []], [xexcl_solve] for [lty_xexcl lt' = lty_xexcl lt]
+    when both sides are empty or [lt'] is a split of the uniform [lt] ([hole_xok_solve] in
+    [typing/pctx_acc.v] for [hole_xok]). *)
+Ltac slty_excl_nil :=
+  cbn [slty_excl]; simpl;
+  repeat (rewrite concat_fmap_nil_fun; [|intros ?; try case_decide; done]);
+  rewrite ?app_nil_r; try done.
+Ltac xexcl_solve :=
+  try (progress hnf; intros _);
+  first [done | solve [slty_excl_nil] | solve [rewrite ?lty_xexcl_concat_slice; done] |
+    solve [apply lty_xexcl_ext; intros [?|]; slty_excl_nil]].
 
 (** The interpretation outside the bodies of unique borrows ([o = false]). *)
 Notation ofty_owned_at := (ofty_owned_atb []).
@@ -7625,12 +8015,12 @@ Section cpd.
       rewrite big_sepL_sepL. iApply (big_sepL_impl with "B"). iIntros "!>" (k ? _) "B".
       rewrite /cov big_sepL_omap. done. }
     have HbkN : (↑bkN : coPset) ⊆ lazyB by rewrite /lazyB /bkN; solve_ndisj.
-    have Hs1 : ∀ k, k ∈ union_excl UL 𝔄l (ults_excl ults) → cov k ≠ [].
+    have Hs1 : ∀ k, k ∈ union_excl UL 𝔄l (ults_vexcl ults rs) → cov k ≠ [].
     { intros k. rewrite /union_excl. intros (ks & Hks & Hk)%elem_of_list_In%in_concat.
       apply elem_of_list_In, elem_of_lookup_imap in Hks as (i & ks' & -> & Hi).
       apply elem_of_list_In, elem_of_list_fmap in Hk as (k' & -> & Hk').
       apply elem_of_list_filter in Hk' as [Hk' Hin].
-      destruct (hcmap_lookup_inv _ _ _ _ Hi) as (j & <- & ->).
+      destruct (ults_vexcl_lookup_inv _ _ _ _ Hi) as (j & <- & ->).
       rewrite list_lookup_fmap llookup_lookup /= in Hk'.
       destruct (ults +!! j) as [lt|] eqn:E; [|by apply elem_of_nil in Hin].
       have [c Hc] : is_Some (coverflow (union_offset UL 𝔄l j + k')%nat j).

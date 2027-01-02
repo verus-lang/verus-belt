@@ -707,7 +707,7 @@ Section rules.
           (lty_rfn lt0 (pctx_get K2 z) ζm (pctx_path K2 (false :: q0))), ξi) : prfn (uniq_borₛ 𝔅))) x₁ ζm
         (inr (ly, pctx_rfn K2 z ζm (false :: q0)
           (lty_rfn lt0 (pctx_get K2 z) ζm (pctx_path K2 (false :: q0))), ξi) : prfn (uniq_borₛ 𝔅))
-        tπh [] bkh bs0 d g tid l)%I
+        tπh (λ _, []) bkh bs0 d g tid l)%I
       (PEPtr 𝔅 (PEVal (Load Na1Ord (ptr_mty (syn_kind 𝔅)) (pctx_vexpr (PLocal n K1) p)))) _
       ltac:(solve_ndisj) Logic.I _ ltac:(lia) ltac:(lia) Hz with "Hs H1 £ V [Pt Rest] [-]").
     { iAssert (pe_dok _ (syn_kind 𝔅) (lm_strategy (syn_meta 𝔅)) ly PMThin) as "Dok".

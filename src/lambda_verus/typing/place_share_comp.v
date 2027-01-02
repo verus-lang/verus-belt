@@ -1398,11 +1398,12 @@ Section shrin_share.
         destruct (lts +!! j), (ys -!! j); split; intros [? Hx]; try discriminate; try by eexists.
         destruct (proj2 Hsj (mk_is_Some _ _ Hx)) as [? ?]. discriminate. }
       have Hnd : NoDup (fin_enum (length 𝔄l)) by apply NoDup_fin_enum.
-      have Hexcl : ∀ k, k ∉ union_excl UL 𝔄l (ults_excl lts).
-      { intros k. rewrite union_excl_nil; [apply not_elem_of_nil|].
-        apply Forall_lookup_2. intros k' ks Hks. apply hcmap_lookup_inv in Hks as (j & <- & ->).
+      have Hexcl : ∀ rs' k, k ∉ union_excl UL 𝔄l (ults_vexcl lts rs').
+      { intros rs' k. rewrite union_excl_nil; [apply not_elem_of_nil|].
+        apply Forall_lookup_2. intros k' ks Hks. apply ults_vexcl_lookup_inv in Hks as (j & <- & ->).
         have Hsj := Hs j. destruct (lts +!! j) as [lt|] eqn:Ej; [|done].
-        destruct Hsj as [_ Hsj]. by apply (lty_shrinb_excl lt true). }
+        destruct Hsj as [_ Hsj]. have Hx : lty_excl lt = [] by apply (lty_shrinb_excl lt true).
+        destruct (rs' -!! j); [by apply slty_vexcl_nil|done]. }
       iEval (cbn [ltype_obownb]) in "Own". iEval (rewrite /union_cnode) in "Own".
       iDestruct "Own" as (Hpat Hap γ fbs tπs (Hlen & Hal & Htp & Hfr & Hcp & Htd & Hms & Hxnd) Hγ)
         "(#S & Sl & Cs)".
@@ -3030,13 +3031,57 @@ Section cunblk.
   Proof. intros H bk v m r tπ d g tid l Hv. by iApply (proj1 (cunblk_bown_gen α) _ _ _ H). Qed.
 
   Lemma cunblk_excl_gen α :
-    (∀ 𝔄 lt lt', lty_cunblk α 𝔄 lt lt' → lty_excl lt' = lty_excl lt) ∧
+    (∀ 𝔄 lt lt', lty_cunblk α 𝔄 lt lt' → ∀ m, slty_excl m lt' = slty_excl m lt) ∧
     (∀ 𝔄l lts lts', ltys_cunblk α 𝔄l lts lts' →
       hcmap (λ _ lt, lty_excl lt) lts' = hcmap (λ _ lt, lty_excl lt) lts) ∧
-    (∀ 𝔄 lt lt', slty_cunblk α 𝔄 lt lt' → lty_excl lt' = lty_excl lt).
-  Proof. apply lty_cunblk_comb; intros; simpl; try congruence. by rewrite H. Qed.
-  Lemma lty_cunblk_excl α {𝔄} (lt lt': lty 𝔄) : lty_cunblk α 𝔄 lt lt' → lty_excl lt' = lty_excl lt.
-  Proof. apply cunblk_excl_gen. Qed.
+    (∀ 𝔄 lt lt', slty_cunblk α 𝔄 lt lt' → ∀ m, slty_excl m lt' = slty_excl m lt).
+  Proof.
+    apply lty_cunblk_comb; intros; try destruct m; simpl;
+      repeat match goal with H : ∀ _, slty_excl _ _ = slty_excl _ _ |- _ => rewrite ?H; clear H end;
+      try congruence.
+  Qed.
+  (** The exclusive bytes at a refinement are kept as well (the refinements are the same,
+      [cunblk_rfn_gen]). *)
+  Lemma cunblk_vexcl_gen α :
+    (∀ 𝔄 lt lt', lty_cunblk α 𝔄 lt lt' → ∀ m, slty_vexcl m lt' = slty_vexcl m lt) ∧
+    (∀ 𝔄l lts lts', ltys_cunblk α 𝔄l lts lts' →
+      hmap (G:=λ 𝔅, prfn 𝔅 → list nat) (λ _ lt, slty_vexcl None lt) lts' =
+        hmap (G:=λ 𝔅, prfn 𝔅 → list nat) (λ _ lt, slty_vexcl None lt) lts) ∧
+    (∀ 𝔄 lt lt', slty_cunblk α 𝔄 lt lt' →
+      (∀ m, slty_vexcl m lt' = slty_vexcl m lt) ∧ lty_rshape lt' = lty_rshape lt).
+  Proof.
+    apply lty_cunblk_comb.
+    - done.
+    - done.
+    - intros 𝔄l Ly lts lts' Hl IH m. apply functional_extensionality=> r.
+      destruct r as [?|rs]; cbn [slty_vexcl].
+      + exact (proj1 (cunblk_excl_gen α) _ _ _ (cunblk_struct α Ly lts lts' Hl) m).
+      + by rewrite IH.
+    - intros 𝔄 n ? ty lt lt' Hs [IH _] m. apply functional_extensionality=> r.
+      destruct r as [?|rs]; cbn [slty_vexcl].
+      + exact (proj1 (cunblk_excl_gen α) _ _ _ (cunblk_asslice α n ty lt lt' Hs) m).
+      + by rewrite IH.
+    - done.
+    - intros 𝔄l EL lts lts' HF Hl IH m. apply functional_extensionality=> r.
+      destruct r as [?|s]; cbn [slty_vexcl].
+      + exact (proj1 (cunblk_excl_gen α) _ _ _ (cunblk_sumany α EL lts lts' HF Hl) m).
+      + by rewrite IH.
+    - done.
+    - intros 𝔄 𝔄l lt lt' lts lts' _ IH _ IHs. cbn [hmap]. by rewrite (IH None) IHs.
+    - intros 𝔄 n lt lt' Hc IH. split; [|done]. intros m. apply functional_extensionality=> r.
+      cbn [slty_vexcl]. by rewrite (IH None) (proj1 (cunblk_excl_gen α) _ _ _ Hc None).
+    - intros 𝔄 l r l' r' px _ [IH1 R1] _ [IH2 R2]. split; [|done]. intros m.
+      apply functional_extensionality=> rr. cbn [slty_vexcl]. rewrite R1 R2. destruct m; by rewrite !IH1 !IH2.
+    - intros 𝔄 lt lt' _ _ Hc IH. split; [|done]. intros m. apply functional_extensionality=> r.
+      cbn [slty_vexcl]. destruct m; [|done]. by rewrite (IH None) (proj1 (cunblk_excl_gen α) _ _ _ Hc None).
+  Qed.
+
+  Lemma lty_cunblk_vxexcl α {𝔄} (lt lt': lty 𝔄) :
+    lty_cunblk α 𝔄 lt lt' → ∀ r, lty_vxexcl lt' r = lty_vxexcl lt r.
+  Proof.
+    intros H r. apply functional_extensionality=> m. rewrite /lty_vxexcl.
+    by rewrite (proj1 (cunblk_vexcl_gen α) _ _ _ H m).
+  Qed.
 
   Lemma cunblk_fold_gen α :
     (∀ 𝔄 lt lt', lty_cunblk α 𝔄 lt lt' → lty_fold lt' = lty_fold lt) ∧
@@ -3195,7 +3240,7 @@ Section cunblk.
     iDestruct (vroot_bown_gplug_open_rfn with "Own") as (tπh bkh) "(L1 & Rest & _)"; [by destruct Hvr|].
     iDestruct (bi.persistent_entails_r _ _ (vroot_bframe_hole_bk K _ _ _ _ _ _ _ _ _ _ _ _ _)
       with "Rest") as "[Rest [%Hhf _]]".
-    iEval (rewrite -(lty_cunblk_excl _ _ _ Hu)) in "Rest".
+    iEval (rewrite -(lty_cunblk_vxexcl _ _ _ Hu)) in "Rest".
     iDestruct (cunblk_bown with "†α L1") as "L1"; [done|done|].
     iMod (fupd_mask_mono with "L1") as "L1"; [rewrite /lazyE; solve_ndisj|].
     iModIntro. iExists dT, ((((l, bs0), x₀), ζm) -:: xl'). iSplitR; [done|].
@@ -3317,8 +3362,13 @@ Section cunblk.
   Proof. intros [H|H]; [exact (proj1 (cunblk_rfn_gen α) _ _ _ H)|exact (proj2 (proj2 (cunblk_rfn_gen α)) _ _ _ H)]. Qed.
   Lemma xcunblk_wfg α {𝔄} (lt lt': lty 𝔄) : lty_xcunblk α lt lt' → ∀ s, lty_wfg s lt → lty_wfg s lt'.
   Proof. intros [H|H]; [exact (proj1 (cunblk_wfg_gen α) _ _ _ H)|exact (proj2 (proj2 (cunblk_wfg_gen α)) _ _ _ H)]. Qed.
-  Lemma xcunblk_excl α {𝔄} (lt lt': lty 𝔄) : lty_xcunblk α lt lt' → lty_excl lt' = lty_excl lt.
-  Proof. intros [H|H]; [exact (proj1 (cunblk_excl_gen α) _ _ _ H)|exact (proj2 (proj2 (cunblk_excl_gen α)) _ _ _ H)]. Qed.
+  Lemma xcunblk_vexcl α {𝔄} (lt lt': lty 𝔄) : lty_xcunblk α lt lt' → ∀ m r, slty_vexcl m lt' r = slty_vexcl m lt r.
+  Proof.
+    intros [H|H] m r; [by rewrite (proj1 (cunblk_vexcl_gen α) _ _ _ H m)|].
+    by rewrite (proj1 (proj2 (proj2 (cunblk_vexcl_gen α)) _ _ _ H) m).
+  Qed.
+  Lemma xcunblk_vxexcl α {𝔄} (lt lt': lty 𝔄) : lty_xcunblk α lt lt' → ∀ r, lty_vxexcl lt' r = lty_vxexcl lt r.
+  Proof. intros H r. apply functional_extensionality=> m. apply (xcunblk_vexcl α _ _ H). Qed.
   Lemma xcunblk_nrc_S α {𝔄} (lt lt': lty 𝔄) : lty_xcunblk α lt lt' → ∀ e mm k,
     lty_num_receipts lt' (S e) mm + lty_num_receipts lt 1 k = lty_num_receipts lt (S e) mm + lty_num_receipts lt' 1 k.
   Proof. intros [H|H]; [exact (proj1 (cunblk_nrc_S_gen α) _ _ _ H)|exact (proj2 (proj2 (cunblk_nrc_S_gen α)) _ _ _ H)]. Qed.
@@ -3395,7 +3445,7 @@ Section cunblk.
     { rewrite -Hrfn. apply lty_rfn_lshape. }
     { lia. }
     { apply hole_ok_same. }
-    { intros _. by apply (xcunblk_excl α). }
+    { intros _. apply (xcunblk_vexcl α _ _ Hcu). }
     { by iApply proph_obs_true. }
     { iLeft. iPureIntro. destruct (xcunblk_blk α _ _ Hcu) as [Hb1 ->].
       split; [done|set_solver]. }

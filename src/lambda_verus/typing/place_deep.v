@@ -265,7 +265,7 @@ Section sum_deep.
       { rewrite /lt' /r' /prfn_sum /= psum_proj_pinj. by eexists. }
       { lia. }
       { done. }
-      { by intros _. }
+      { hole_rxok_solve. }
       { iRight. iApply pat_mix_of_ok. by iApply big_sepL_pat_ok_nil. }
       { done. }
       { iIntros "_ !>". by iFrame "Own". }
@@ -298,7 +298,7 @@ Section sum_deep.
       { apply hole_keep_ok, hole_keep_bytes; [intros π; by rewrite Hb' Htπ Hb| |by apply pctx_tree.hole_rpin_nomarks].
         intros n' π. rewrite /r' /prfn_sum. cbn [prfn_bmask].
         by rewrite psum_at_offset_pinj /bmask_at !prfn_bmask_inl list_inserts_replicate_none. }
-      { by intros _. }
+      { hole_rxok_solve. }
       { iRight. iApply pat_mix_of_ok. by iApply big_sepL_pat_ok_nil. }
       { done. }
       { iIntros "_ !>". iSplitL; [|done]. iExact "L1". }
@@ -343,7 +343,7 @@ Section sum_deep.
         by iApply pctx_ulft_uend.
       + iApply (guards_transitive with "Gk").
         iApply llftl_incl_trans; [by iApply pctx_ulft_uend_fold_l|]. rewrite lty_fold_sum_ofty. iApply guards_refl.
-    - apply vplace_conv_sized; [by intros _|].
+    - apply vplace_conv_sized; [hole_xok_solve|].
       iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "_ _ _ _ _ _ G _ _ _ H".
       rewrite (pctx_kind_owned K) //. cbn [hole_bown].
       iDestruct (sum_ofty_bown_rfn with "H") as (fbs Hb [y0 Hy]) "H".

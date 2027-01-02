@@ -349,25 +349,28 @@ Section rules.
   Proof. induction 1; by subst. Qed.
 
   (** A uniform slice element without blocked leaves has no exclusive bytes. *)
-  Lemma lty_colok_excl b {𝔄} (lt: lty 𝔄) :
-    lty_colok b lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_excl lt = [].
+  Lemma lty_colok_sexcl b {𝔄} (lt: lty 𝔄) :
+    lty_colok b lt = true → pat_blk_lfts (lty_pat lt) = [] → ∀ m, slty_excl m lt = [].
   Proof.
     revert b.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty κ|𝔄 lt κ IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 lt κ IH|𝔄l EL tyl i lt IH|
       𝔄 lt κ IH|𝔄 ty|𝔄 lt κ IH|𝔄 ty|𝔄 lte IHe|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n ? ty lt IH|
       𝔄l UL tyl lts IH|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|
-      𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind'; intros b Hc Hp; simpl in Hc |- *; try done.
+      𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX] using lty_ind'; intros b Hc Hp mx; simpl in Hc; cbn [slty_excl]; try done.
     - rewrite pat_blk_lfts_struct in Hp. apply andb_true_iff in Hc as [_ Hc].
       generalize (struct_goffsets L u 𝔄l PMThin). clear L u.
       induction IH as [|𝔅 𝔅l lt lts Hlt _ IHl]; intros os; [by destruct os|].
       simpl in Hc, Hp. apply andb_true_iff in Hc as [Hc1 Hc2]. apply app_eq_nil in Hp as [Hp1 Hp2].
       destruct os as [|o os]; [done|]. simpl. rewrite (Hlt b) //. by apply IHl.
+    - destruct mx as [n|]; [|done]. apply andb_true_iff in Hc as [_ Hc].
+      rewrite pat_blk_lfts_struct /= in Hp. apply app_eq_nil in Hp as [Hp _].
+      rewrite (IHe false) //. apply concat_nil_all, Forall_fmap, Forall_forall=> j _ //.
     - destruct n as [|n]; [done|]. apply andb_true_iff in Hc as [_ Hc].
       rewrite pat_blk_lfts_struct /= in Hp. apply app_eq_nil in Hp as [Hp _].
       rewrite (IH false) //. apply concat_nil_all, Forall_fmap, Forall_forall=> j _ //.
     - apply andb_true_iff in Hc as [[_ Hc1]%andb_true_iff Hc2].
       rewrite pat_blk_lfts_struct /= app_nil_r in Hp. apply app_eq_nil in Hp as [Hp1 Hp2].
-      by rewrite (IH1 true) // (IH2 true).
+      destruct mx; by rewrite (IH1 true) // (IH2 true).
     - apply andb_true_iff in Hc as [_ Hc]. rewrite pat_blk_lfts_struct /= app_nil_r in Hp.
       by apply (IH true).
     - rewrite /union_excl. cbn [lty_pat] in Hp. change (pat_blk_lfts (PatSum ?p)) with (pat_blk_lfts p) in Hp.
@@ -381,6 +384,32 @@ Section rules.
       by rewrite (Forall_lookup_1 _ _ _ _ Hall Hks).
     - apply andb_true_iff in Hc as [_ Hc]. rewrite pat_blk_lfts_struct /= app_nil_r in Hp.
       by apply (IHa true).
+    - cbn [lty_pat] in Hp. change (pat_blk_lfts (PatSum ?p)) with (pat_blk_lfts p) in Hp.
+      rewrite pat_blk_lfts_struct in Hp. apply andb_true_iff in Hc as [Hc _].
+      have Hall : Forall (λ ks, ks = []) (hcmap (λ _ lt, slty_excl None lt) ltss).
+      { clear ELs. induction IHs as [|𝔅 𝔅l lt lts Hlt _ IHl]; [constructor|].
+        simpl in Hc, Hp. apply andb_true_iff in Hc as [Hc1 Hc2]. apply app_eq_nil in Hp as [Hp1 Hp2].
+        constructor; [by apply (Hlt false)|by apply IHl]. }
+      apply concat_nil_all, Forall_forall=> ? /elem_of_lookup_imap [j [ks [-> Hks]]].
+      by rewrite (Forall_lookup_1 _ _ _ _ Hall Hks).
+  Qed.
+
+  Lemma lty_colok_excl b {𝔄} (lt: lty 𝔄) :
+    lty_colok b lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_excl lt = [].
+  Proof. intros Hc Hp. by apply (lty_colok_sexcl b). Qed.
+
+  Lemma lty_xexcl_slice_elem {𝔄} (lt: lty 𝔄) :
+    lty_colok false lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_xexcl (SliceLty lt) = λ _, [].
+  Proof.
+    intros Hc Hp. apply lty_xexcl_nil=> m. apply (lty_colok_sexcl true); [by rewrite /= Hc|].
+    cbn [lty_pat]. by rewrite pat_blk_lfts_struct /= Hp.
+  Qed.
+
+  Lemma lty_xexcl_slice_eq {𝔄} (lt lt': lty 𝔄) :
+    lty_xexcl lt' = lty_xexcl lt → lty_xexcl (SliceLty lt') = lty_xexcl (SliceLty lt).
+  Proof.
+    intros H. have H' : lty_excl lt' = lty_excl lt := f_equal (λ f, f None) H.
+    apply lty_xexcl_ext=> [[n|]]; cbn [slty_excl]; [by rewrite H'|done].
   Qed.
 
   Lemma lty_wfg_slice_to_array_elem s {𝔄} (lt: lty 𝔄) k :
@@ -548,8 +577,12 @@ Section rules.
   Lemma lty_excl_array_elem {𝔄} (lt: lty 𝔄) k :
     lty_colok false lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_excl (ArrayLty k lt) = [].
   Proof.
-    intros Hc Hp. cbn [lty_excl]. rewrite (lty_colok_excl false lt) //. by induction (seq 0 k).
+    intros Hc Hp. cbn [slty_excl]. rewrite (lty_colok_excl false lt) //. by induction (seq 0 k).
   Qed.
+
+  Lemma lty_xexcl_array_elem {𝔄} (lt: lty 𝔄) k :
+    lty_colok false lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_xexcl (ArrayLty k lt) = λ _, [].
+  Proof. intros Hc Hp. apply functional_extensionality=> m. exact (lty_excl_array_elem lt k Hc Hp). Qed.
   (** The receipts of the array place and the slice place of elements without receipts. *)
   Lemma lty_num_receipts_array_slice_elem {𝔄} (lt: lty 𝔄) k :
     (∀ e mm, lty_ncol lt e mm = 0) → lty_num_receipts (ArrayLty k lt) = lty_num_receipts (SliceLty lt).

@@ -161,7 +161,8 @@ Section slice_union_unblock.
     { have H0 := f_equal bt_bytes (Hfb0 inhabitant : bt_leaf fbs = bt_leaf fbs0). simpl in H0. symmetry. apply H0. apply _. }
     subst fbs0.
     (* the bytes back to the storages of the unions *)
-    have Hx : lty_excl (UniqBlocked ty κ) = seq 0 (length fbs) by rewrite /= Hlf.
+    have Hx : ∀ r, lty_vxexcl (UniqBlocked ty κ) r = λ _, seq 0 (length fbs).
+    { intros r. apply functional_extensionality=> ?. by rewrite /lty_vxexcl /= Hlf. }
     iEval (rewrite Hx) in "Fr".
     iDestruct (pctx_obgownb_xfree with "Fr") as %Hxf;
       [by apply pctx_ucpos_region|by apply pctx_tpmok_c|exact Hpmx''|done|].
@@ -485,7 +486,7 @@ Section slice_union_unblock.
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { by intros _. }
+    { rewrite /hole_rxok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
     { iApply proph_obs_true=> π. rewrite !lty_rfn_sem_sshape //. rewrite /ys' length_zip_with Hl Nat.min_id //. }
     { iLeft. iPureIntro. subst lt lt'. cbn [lty_pat]. rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug.
       split; [apply pat_blk_lfts_plug_mono; set_solver|].

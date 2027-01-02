@@ -32,7 +32,7 @@ Section slice_share_own.
     iDestruct (vroot_bown_gplug_open_rfn with "Own") as (tπh bkh) "(L1 & Rest & _)"; [by destruct Hvr|].
     iDestruct (bi.persistent_entails_r _ _ (vroot_bframe_hole_bk K _ _ _ _ _ _ _ _ _ _ _ _ _)
       with "Rest") as "[Rest [%Hhf _]]".
-    iEval (rewrite -(xcunblk_excl _ _ _ Hx)) in "Rest".
+    iEval (rewrite -(xcunblk_vxexcl _ _ _ Hx)) in "Rest".
     iDestruct (xcunblk_bown with "†α L1") as "L1"; [done|done|].
     iMod (fupd_mask_mono with "L1") as "L1"; [rewrite /lazyE; solve_ndisj|].
     iModIntro. iExists dT, ((((l, bs0), x₀), ζm) -:: xl'). iSplitR; [done|].

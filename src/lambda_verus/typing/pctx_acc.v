@@ -112,18 +112,18 @@ Section lty_forget.
   Proof. cbn [lty_forget]. by rewrite foldr_and_hcmap HForall_hlookup_iff. Qed.
 
   (** A place that owns its bytes has no exclusive bytes. *)
-  Lemma lty_excl_forget {𝔄} (lt: lty 𝔄) : lty_forget lt → lty_excl lt = [].
+  Lemma slty_excl_forget {𝔄} (lt: lty 𝔄) : lty_forget lt → ∀ m, slty_excl m lt = [].
   Proof.
     induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 ty0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
-      using lty_ind'; intros Hf; try done.
-    - apply lty_forget_struct in Hf as [-> Hf]. cbn [lty_excl].
+      using lty_ind'; intros Hf mx; try done.
+    - apply lty_forget_struct in Hf as [-> Hf]. cbn [slty_excl].
       apply concat_nil_Forall. revert Hf. generalize (struct_goffsets L false 𝔄l PMThin).
       induction IH as [|𝔅 𝔅l lt lts IHh IHt IH']; intros offsets Hf; [by destruct offsets|].
       destruct Hf as (_ & Hl & Hf). destruct offsets as [|o offsets]; [constructor|]. cbn [zip_with hcmap]. constructor.
       + by rewrite IHh.
       + by apply IH'.
-    - destruct Hf as [_ Hf]. cbn [lty_excl]. by rewrite IH.
-    - cbn [lty_excl]. rewrite /union_excl. apply concat_nil_Forall.
+    - destruct Hf as [_ Hf]. cbn [slty_excl]. by rewrite IH.
+    - cbn [slty_excl]. rewrite /union_excl. apply concat_nil_Forall.
       have {}Hf := proj1 (lty_forget_union UL tyl ults) Hf. apply Forall_lookup=> k ks Hk.
       rewrite list_lookup_imap in Hk. apply fmap_Some_1 in Hk as (ks' & Hk' & ->).
       apply hcmap_lookup_inv in Hk' as (j & <- & ->).
@@ -131,7 +131,23 @@ Section lty_forget.
       have Hu := HForall_hlookup _ _ j IHu. rewrite Hj in Hu.
       destruct (Hf j lt Hj) as [_ Hfl]. by rewrite (Hu lt eq_refl Hfl).
     - by apply IHo.
+    - have {}Hf := proj1 (lty_forget_sumany _ _) Hf. cbn [slty_excl]. apply concat_nil_Forall, Forall_lookup=> k ks Hk.
+      rewrite list_lookup_imap in Hk. apply fmap_Some_1 in Hk as (ks' & Hk' & ->).
+      apply hcmap_lookup_inv in Hk' as (j & <- & ->).
+      rewrite (HForall_hlookup _ _ j IHs) //. apply Hf.
   Qed.
+
+  Lemma lty_excl_forget {𝔄} (lt: lty 𝔄) : lty_forget lt → lty_excl lt = [].
+  Proof. intros Hf. by apply slty_excl_forget. Qed.
+
+  Lemma lty_xexcl_forget {𝔄} (lt: lty 𝔄) : lty_forget lt → lty_xexcl lt = λ _, [].
+  Proof. intros Hf. apply functional_extensionality=> mx. by apply slty_excl_forget. Qed.
+
+  Lemma slty_vexcl_forget {𝔄} (lt: lty 𝔄) m r : lty_forget lt → slty_vexcl m lt r = [].
+  Proof. intros Hf. apply slty_vexcl_nil. by apply slty_excl_forget. Qed.
+
+  Lemma lty_vxexcl_forget {𝔄} (lt: lty 𝔄) r : lty_forget lt → lty_vxexcl lt r = λ _, [].
+  Proof. intros Hf. apply functional_extensionality=> mx. by apply slty_vexcl_forget. Qed.
 End lty_forget.
 
 (** * Patterns without blocked leaves *)
@@ -191,6 +207,12 @@ Section lty_xleaf.
   Qed.
 
   Lemma lty_excl_xleaf {𝔄} (lt: lty 𝔄) p : lty_xleaf lt p → lty_excl lt = seq 0 (syn_bsize 𝔄).
+  Proof. by destruct lt. Qed.
+
+  Lemma lty_xexcl_xleaf {𝔄} (lt: lty 𝔄) p : lty_xleaf lt p → lty_xexcl lt = λ _, seq 0 (syn_bsize 𝔄).
+  Proof. by destruct lt. Qed.
+
+  Lemma lty_vxexcl_xleaf {𝔄} (lt: lty 𝔄) p r : lty_xleaf lt p → lty_vxexcl lt r = λ _, seq 0 (syn_bsize 𝔄).
   Proof. by destruct lt. Qed.
 End lty_xleaf.
 
@@ -1590,14 +1612,113 @@ Section pctx_acc.
         pctx_xseen K
     end.
 
-  (** The condition on the exclusive bytes of a new hole [lt'] of [K]: those of the old one
-      [lt], if the frame sees them. *)
-  Definition hole_xok {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) : Prop :=
-    pctx_xseen K → lty_excl lt' = lty_excl lt.
+  (** The top-level shape of the value of a sum or union place: the node of [SumLty i] is
+      [False] at a value of another variant, that of a union at a value whose valid entries are
+      not those of the place ([ltype_obownb_topin]). *)
+  Definition lty_topin {𝔄} (lt: lty 𝔄) : ~~𝔄 → Prop :=
+    match lt in lty 𝔄 return ~~𝔄 → Prop with
+    | SumLty _ _ i _ => λ y, is_Some (psum_proj i y)
+    | UnionLty _ _ lts => λ y, upat_p y.2 = hcmap (λ _ ol, bool_decide (is_Some ol)) lts
+    | _ => λ _, True
+    end.
+
+  Lemma ltype_obownb_topin {𝔄} bk o c v iv (lt: lty 𝔄) m p y ζm q tπ d g tid l :
+    ltype_obownb bk o c v iv lt m p (lty_rfn lt y ζm q) tπ d g tid l ⊢ ⌜lty_topin lt y⌝.
+  Proof.
+    destruct lt; cbn [lty_topin]; try by iIntros "_".
+    all: cbn [ltype_obownb lty_rfn].
+    - destruct (psum_proj i y) eqn:Hy; [by iIntros "_"|]. rewrite /sum_bnodeb /prfn_dummy. by iIntros "[]".
+    - case_decide; [by iIntros "_"|]. rewrite /prfn_dummy. by iIntros "[]".
+  Qed.
+
+  (** The condition on the exclusive bytes of a new hole [lt'] of [K] at the refinement [r']:
+      those of the old one [lt] at its refinement [r], at the length at which the frame sees the
+      hole ([pctx_hlen]), if the frame sees them. *)
+  Definition hole_rxok {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) (r: prfn 𝔅) (lt': lty 𝔅) (r': prfn 𝔅) : Prop :=
+    pctx_xseen K → slty_vexcl (pctx_hlen K) lt' r' = slty_vexcl (pctx_hlen K) lt r.
+
+  (** The old hole is well formed at some position. *)
+  Definition lty_wfs {𝔅} (lt: lty 𝔅) : Prop := ∃ s, lty_wfg s lt.
+
+  Lemma lty_wfs_plug {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) : lty_wfg s (pctx_plug K lt) → lty_wfs lt.
+  Proof. intros H. exists (pctx_gpos K s). by apply lty_wfg_plug. Qed.
+
+  (** The same at the refinements of the values [y] and [y'] of the old and the new hole
+      related by [R], at which the old hole may be owned ([lty_topin]), for a well-formed old
+      hole ([lty_wfs]). *)
+  Definition hole_xok {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (R: ~~𝔅 → ~~𝔅 → Prop) : Prop :=
+    pctx_xseen K → lty_wfs lt → ∀ y y' ζm q, R y y' → lty_topin lt y →
+      slty_vexcl (pctx_hlen K) lt' (lty_rfn lt' y' ζm q) = slty_vexcl (pctx_hlen K) lt (lty_rfn lt y ζm q).
+
+  Lemma hole_xok_rxok {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R y y' ζm q :
+    hole_xok K lt lt' R → lty_wfs lt → R y y' → lty_topin lt y →
+    hole_rxok K lt (lty_rfn lt y ζm q) lt' (lty_rfn lt' y' ζm q).
+  Proof. intros H Hw HR Ht Hs. by apply H. Qed.
+
+  Lemma hole_xok_mono {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (R R': ~~𝔅 → ~~𝔅 → Prop) :
+    (∀ y y', R' y y' → R y y') → hole_xok K lt lt' R → hole_xok K lt lt' R'.
+  Proof. intros HR H Hs Hw y y' ζm q ?. apply H; [done|done|]. by apply HR. Qed.
+
+  (** Without enums at any variant, the static exclusive bytes decide. *)
+  Lemma hole_rxok_of_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) r r' :
+    lty_sumany_free lt → lty_sumany_free lt' → lty_xexcl lt' = lty_xexcl lt → hole_rxok K lt r lt' r'.
+  Proof.
+    intros Hf Hf' H _. rewrite !slty_vexcl_static //. exact (f_equal (λ X, X (pctx_hlen K)) H).
+  Qed.
+
+  Lemma hole_xok_of_eq {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R :
+    lty_sumany_free lt → lty_sumany_free lt' → lty_xexcl lt' = lty_xexcl lt → hole_xok K lt lt' R.
+  Proof. intros Hf Hf' H Hs _ y y' ζm q _ _. by apply hole_rxok_of_eq. Qed.
+
+  (** Places without exclusive bytes at any length. *)
+  Lemma hole_rxok_of_nil {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) r r' :
+    (∀ m, slty_excl m lt = []) → (∀ m, slty_excl m lt' = []) → hole_rxok K lt r lt' r'.
+  Proof. intros H H' _. by rewrite !slty_vexcl_nil. Qed.
+
+  Lemma hole_xok_of_nil {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R :
+    (∀ m, slty_excl m lt = []) → (∀ m, slty_excl m lt' = []) → hole_xok K lt lt' R.
+  Proof. intros H H' Hs _ y y' ζm q _ _. by apply hole_rxok_of_nil. Qed.
+
+  Lemma hole_xok_of_xnil {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R :
+    lty_xexcl lt = (λ _, []) → lty_xexcl lt' = (λ _, []) → hole_xok K lt lt' R.
+  Proof. intros H H'. apply hole_xok_of_nil=> m; [exact (equal_f H m)|exact (equal_f H' m)]. Qed.
+
+  (** A frame that does not see the hole. *)
+  Lemma hole_xok_unseen {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R :
+    pctx_xseen K = false → hole_xok K lt lt' R.
+  Proof. intros H Hs. by rewrite H in Hs. Qed.
+
+  (** Below a union step, the length of the hole does not depend on the length of the root. *)
+  Lemma pctx_xseen_shlen {𝔅 𝔄} (K: pctx 𝔅 𝔄) m :
+    pctx_xseen K → pctx_shlen m K = pctx_hlen K.
+  Proof.
+    rewrite /pctx_hlen. induction K in m |- *; cbn [pctx_xseen pctx_shlen]; intros H; try done;
+      (transitivity (pctx_shlen None K); [by apply IHK|symmetry; by apply IHK]).
+  Qed.
+
+  Lemma pctx_sexcl_noreg {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) Xh Xh' :
+    pctx_in_region K = false → pctx_sexcl mx K Xh = pctx_sexcl mx K Xh'.
+  Proof.
+    induction K in mx |- *; simpl; intros H; try done; try (by rewrite IHK);
+      destruct mx; by rewrite IHK.
+  Qed.
 
   Lemma pctx_excl_noreg {𝔅 𝔄} (K: pctx 𝔅 𝔄) Xh Xh' :
     pctx_in_region K = false → pctx_excl K Xh = pctx_excl K Xh'.
-  Proof. induction K; simpl; intros H; try done; by rewrite IHK. Qed.
+  Proof. apply pctx_sexcl_noreg. Qed.
+
+  Lemma pctx_svexcl_noreg {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) x ζm q Xh Xh' :
+    pctx_in_region K = false → pctx_svexcl mx K x ζm q Xh = pctx_svexcl mx K x ζm q Xh'.
+  Proof.
+    induction K in mx, x, q |- *; cbn [pctx_svexcl pctx_in_region]; intros H; try done; try (by rewrite IHK);
+      try (destruct mx; by rewrite IHK).
+    - destruct (psum_proj i x); [|done]. by rewrite IHK.
+    - destruct (x.2 -!! i); [|done]. by rewrite IHK.
+  Qed.
+
+  Lemma pctx_vexcl_noreg {𝔅 𝔄} (K: pctx 𝔅 𝔄) x ζm q Xh Xh' :
+    pctx_in_region K = false → pctx_vexcl K x ζm q Xh = pctx_vexcl K x ζm q Xh'.
+  Proof. apply pctx_svexcl_noreg. Qed.
 
   (** A frame that does not see the exclusive bytes of the hole is at any of them. *)
   Lemma pctx_obgownb_xh {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh Xh Xh' bkh
@@ -1609,9 +1730,39 @@ Section pctx_acc.
     induction K in bk, iv, v, m, x, q, r, tπh, tπ, d, l |- *; cbn [pctx_obgownb pctx_xseen]; intros Hx;
       try done; try (by setoid_rewrite IHK).
     - destruct (psum_proj i x); [|done]. by setoid_rewrite IHK.
-    - apply orb_false_iff in Hx as [Hr Hx]. destruct (x.2 -!! i); [|done].
-      rewrite (pctx_excl_noreg K Xh Xh' Hr). by setoid_rewrite IHK.
+    - apply orb_false_iff in Hx as [Hr Hx]. destruct (x.2 -!! i) as [y|]; [|done].
+      rewrite /uf_vexcl (pctx_vexcl_noreg K y ζm _ Xh Xh' Hr). by setoid_rewrite IHK.
   Qed.
+
+  (** A frame uses the exclusive bytes of the hole at the length at which it sees the hole
+      ([pctx_hlen]) only. *)
+  Lemma pctx_obgownb_xh_hlen {𝔅 𝔄} (K: pctx 𝔅 𝔄) Xh Xh' :
+    (pctx_xseen K → Xh (pctx_hlen K) = Xh' (pctx_hlen K)) →
+    ∀ (iv o v: bool) bk n pm m x ζm q r tπh bkh tπ d g tid l,
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh bkh tπ d g tid l ⊣⊢
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh Xh' bkh tπ d g tid l.
+  Proof.
+    induction K; intros Hx iv' o' v' bk' n' pm' m' x' ζm' q' r' tπh' bkh' tπ' d' g' tid' l';
+      cbn [pctx_obgownb]; try done.
+    all: try (have IH : pctx_xseen K → Xh (pctx_hlen K) = Xh' (pctx_hlen K) by
+      (intros H; move: (Hx H); cbn [pctx_hlen pctx_shlen]; rewrite ?(pctx_xseen_shlen K _ H); done)).
+    all: try (by setoid_rewrite (IHK IH)).
+    - destruct (psum_proj _ _); [|done]. by setoid_rewrite (IHK IH).
+    - have IH : pctx_xseen K → Xh (pctx_hlen K) = Xh' (pctx_hlen K).
+      { intros H. apply Hx. cbn [pctx_xseen]. apply orb_True. by right. }
+      destruct (x'.2 -!! _) as [y|]; [|done].
+      have Hex : uf_vexcl os i K x'.2 y ζm' q' Xh = uf_vexcl os i K x'.2 y ζm' q' Xh'.
+      { rewrite /uf_vexcl. f_equal. destruct (pctx_in_region K) eqn:Hr; [|by apply pctx_vexcl_noreg].
+        apply pctx_svexcl_ext. apply Hx. cbn [pctx_xseen]. apply orb_True. left. by rewrite Hr. }
+      rewrite Hex. by setoid_rewrite (IHK IH).
+  Qed.
+
+  Lemma pctx_obgownb_xok {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk n pm m x ζm q r tπh
+      (lt lt': lty 𝔅) rh rh' bkh tπ d g tid l :
+    hole_rxok K lt rh lt' rh' →
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh (lty_vxexcl lt rh) bkh tπ d g tid l ⊣⊢
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh (lty_vxexcl lt' rh') bkh tπ d g tid l.
+  Proof. intros Hx. apply pctx_obgownb_xh_hlen. intros H. symmetry. by apply Hx. Qed.
 
   (** The modes of an access: shared ([xb = false]) or exclusive ([xb = true],
       [typing/pctx_xacc.v]). If the frame sees the exclusive bytes of the hole ([pctx_xseen K]),
@@ -1619,12 +1770,23 @@ Section pctx_acc.
       to an exclusive leaf ([lty_xleaf], sized there: [ltype_obownb_xleaf_sized]), below
       unions without valid siblings of the field of the hole ([PctxUExcl K]), and its new hole
       owns its bytes or is an exclusive leaf; a shared access keeps the exclusive bytes of the
-      hole ([hole_xok]). The hole of an exclusive access is at the backend [[]] ([hole_bk]). *)
+      hole at the refinements of the old and the new hole ([hole_rxok]). The hole of an
+      exclusive access is at the backend [[]] ([hole_bk]). *)
   Definition hole_xpre (xb: bool) {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) (p: lpat) : Prop :=
     xb → pctx_xseen K → PctxUExcl K ∧ (lty_sized lt ∧ lty_forget lt ∧ pat_tok p ∨ lty_xleaf lt p).
 
-  Definition hole_xcond (xb: bool) {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) (p': lpat) : Prop :=
-    if xb then pctx_xseen K → lty_forget lt' ∧ pat_tok p' ∨ lty_xleaf lt' p' else hole_xok K lt lt'.
+  Definition hole_xcond (xb: bool) {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt: lty 𝔅) (r: prfn 𝔅) (lt': lty 𝔅) (r': prfn 𝔅)
+      (p': lpat) : Prop :=
+    if xb then pctx_xseen K → lty_forget lt' ∧ pat_tok p' ∨ lty_xleaf lt' p' else hole_rxok K lt r lt' r'.
+
+  (** A step that keeps the unions that see the hole and the length at which they see it. *)
+  Lemma hole_xcond_step (xb: bool) {𝔅 𝔄 𝔄'} (K: pctx 𝔅 𝔄) (K': pctx 𝔅 𝔄') (lt lt': lty 𝔅) r r' p' :
+    pctx_xseen K' = pctx_xseen K → (∃ m, pctx_hlen K' = pctx_shlen m K) →
+    hole_xcond xb K' lt r lt' r' p' → hole_xcond xb K lt r lt' r' p'.
+  Proof.
+    intros Hs [mm Hl]. rewrite /hole_xcond /hole_rxok Hs. destruct xb; [done|].
+    intros H Hx. rewrite -(pctx_xseen_shlen K mm Hx) -Hl. by apply H.
+  Qed.
 
   (** In a region, a frame that does not see the exclusive bytes of the hole has no union
       step: the hole is at the backend of the root. *)
@@ -2166,7 +2328,7 @@ Section pctx_acc.
       ⌜lty_hok K lt'⌝ -∗ ⌜lty_fold lt' = lty_fold lt⌝ -∗ ⌜lty_size lt' = lty_size lt⌝ -∗
       ⌜∀ ζl, prfn_rsv r ζl → prfn_rsv r' (ζl ++ ζl')⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜lty_rok lt' p' r'⌝ -∗
       ⌜prfn_lshape lt' r'⌝ -∗ ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
-      ⌜hole_ok K (pctx_kind K (Owned m) x) ob r r' tπh tπh'⌝ -∗ ⌜hole_xcond xb K lt lt' p'⌝ -∗
+      ⌜hole_ok K (pctx_kind K (Owned m) x) ob r r' tπh tπh'⌝ -∗ ⌜hole_xcond xb K lt r lt' r' p'⌝ -∗
       ⟨π, sem_pmeta (prfn_den r' π) = sem_pmeta (prfn_den r π)⟩ -∗
       (⌜pat_blk_lfts p' ⊆ pat_blk_lfts p ∧ pat_okeys p' ⊆ pat_okeys p⌝ ∨ pat_mix (pctx_ulfts K) p p') -∗
       ⧖(S dn `max` gn) -∗ G' -∗ pctx_bptrs K (lty_size lt) x l bss -∗ qq:+[ζl'] -∗
@@ -2227,7 +2389,8 @@ Section pctx_acc.
       (r r': prfn 𝔅) x ζm q tπh tπh' Xh bkh tπ d g dh' gh' dn gn tid l ob :
     prfn_lshape lt' r' → prfn_pmeta r' = prfn_pmeta r → prfn_pmeta r = syn_pmeta (pctx_get K x) →
     lty_size lt' = lty_size lt →
-    hole_cond ob r r' tπh tπh' → hole_ucond K ob r r' tπh tπh' → (pctx_xseen K → lty_excl lt' = Xh) →
+    hole_cond ob r r' tπh tπh' → hole_ucond K ob r r' tπh tπh' →
+    (pctx_xseen K → slty_vexcl (pctx_hlen K) lt' r' = Xh (pctx_hlen K)) →
     d ≤ dn → g ≤ gn → dh' ≤ pctx_depth K dn → gh' ≤ gn →
     pctx_obgownb bk o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh Xh bkh tπ d g tid l -∗
     ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt' (pctx_mode K m) p' r' tπh' dh' gh' tid
@@ -2244,7 +2407,7 @@ Section pctx_acc.
     iExists tπ'. iSplit; [iPureIntro; by split|]. iApply ltype_obown_gplug_close; [done| |].
     { rewrite Hpm Hpx. destruct ob; [by rewrite /pctx_xset pctx_get_bset|done]. }
     rewrite pctx_thin_ptr_xset Hsz Hpm. iFrame "H".
-    destruct (pctx_xseen K) eqn:Hxs; [by rewrite -(Hx I)|by rewrite pctx_obgownb_xh].
+    iApply (pctx_obgownb_xh_hlen with "Fr"). intros Hs. rewrite /lty_vxexcl. by apply Hx.
   Qed.
 
   (** The exchange of the hole of an access of mode [xb] in a region whose root is at [[]]
@@ -2258,7 +2421,7 @@ Section pctx_acc.
       lazyE ⊆ E → pctx_in_region K → PctxSwf K → hole_xpre xb K lt p →
       (∀ π, length (bt_bytes (tπh π)) = syn_vbsize (pctx_get K x)) →
       prfn_pmeta r = syn_pmeta (pctx_get K x) →
-      pctx_obgown o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_excl lt) bkh tπ d g tid l -∗
+      pctx_obgown o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh (lty_vxexcl lt r) bkh tπ d g tid l -∗
       ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh dh gh tid
         (pctx_thin_ptr K (lty_size lt) x l) ={E}=∗
       ∃ Xh bkh', ⌜(xb → bkh' = []) ∧ (bkh' = [] ∨ bkh' = bkh)⌝ ∗
@@ -2266,11 +2429,11 @@ Section pctx_acc.
         ltype_obownb bkh' o false (pctx_hfat K v) (pctx_hinv K iv) lt (pctx_mode K m) p r tπh dh gh tid
           (pctx_thin_ptr K (lty_size lt) x l) ∗
         ∀ (lt': lty 𝔅) p' r' tπh' dh' gh',
-          ⌜hole_xcond xb K lt lt' p'⌝ -∗ ⌜lty_size lt' = lty_size lt⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
+          ⌜hole_xcond xb K lt r lt' r' p'⌝ -∗ ⌜lty_size lt' = lty_size lt⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
           pctx_obgown o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh Xh bkh tπ d g tid l -∗
           ltype_obownb bkh' o false (pctx_hfat K v) (pctx_hinv K iv) lt' (pctx_mode K m) p' r' tπh' dh' gh'
             tid (pctx_thin_ptr K (lty_size lt) x l) ={E}=∗
-          ∃ Xh', ⌜pctx_xseen K → lty_excl lt' = Xh'⌝ ∗
+          ∃ Xh', ⌜pctx_xseen K → slty_vexcl (pctx_hlen K) lt' r' = Xh' (pctx_hlen K)⌝ ∗
             pctx_obgown o v iv K (lty_size lt) (prfn_pmeta r) m x ζm q r tπh Xh' bkh tπ d g tid l ∗
             ltype_obownb bkh o false (pctx_hfat K v) (pctx_hinv K iv) lt' (pctx_mode K m) p' r' tπh' dh' gh'
               tid (pctx_thin_ptr K (lty_size lt) x l).
@@ -2279,8 +2442,9 @@ Section pctx_acc.
   Lemma hole_xhook_shared : hole_xhook false.
   Proof.
     iIntros (iv o v 𝔅 𝔄 K E lt m p r x ζm q tπh bkh tπ d g dh gh tid l _ _ _ _ _ _) "Fr H".
-    iModIntro. iExists (lty_excl lt), bkh. iSplit; [iPureIntro; split; [done|by right]|]. iFrame.
-    iIntros (lt' p' r' tπh' dh' gh' Hx _ _) "Fr H !>". iExists (lty_excl lt). by iFrame.
+    iModIntro. iExists (lty_vxexcl lt r), bkh. iSplit; [iPureIntro; split; [done|by right]|]. iFrame.
+    iIntros (lt' p' r' tπh' dh' gh' Hx _ _) "Fr H !>". iExists (lty_vxexcl lt' r'). iFrame "H".
+    iSplit; [done|]. rewrite -(pctx_obgownb_xok K _ _ _ _ _ _ _ _ _ lt lt' _ _ _ _ _ _ _ _ Hx). iExact "Fr".
   Qed.
 
   (** A context in a region: through its frame. *)
@@ -2501,7 +2665,7 @@ Section pctx_acc.
     destruct Hpure as (Hlen & Hal & Htp & Hfr & [Hcp Hnm] & Htd & Hms & Hxn).
     iAssert (bk_wf (γ :: bk)) as "#Wγ"; [by iFrame "Sto Wbk"|].
     iMod (IH (γ :: bk) with "LFT PROPH UNIQ Wγ Gk G £ Own")
-      as (G' dh gh tπh bkh bss) "(% & G' & #G'G & % & %Hag & #Wf & H & P & #UI & Cl)";
+      as (G' dh gh tπh bkh bss) "(% & G' & #G'G & %Hdin & %Hag & #Wf & H & P & #UI & Cl)";
       [intros HH; by rewrite Hreg in HH|done|done|intros HH; by rewrite Hreg in HH|done|done|].
     iModIntro. rewrite /pctx_gacc_res /pctx_gcloser.
     cbn [pctx_kind pctx_hfat pctx_thin_ptr pctx_bptrs pctx_dlev pctx_in pctx_ulfts kind_laters].
@@ -2513,8 +2677,8 @@ Section pctx_acc.
     iIntros (lt' p' r' dh' gh' dn gn ζl' qq R ob tπh' Hs Hf Hsz Hr Hpm' Hrok Hlsh' (? & ? & ? & ?) Hc Hx)
       "#Hsm Oks ⧖ G' P toks VS".
     apply (hole_ok_step K) in Hc; [|uexcl_step].
-    have Hx' : hole_xcond xb K lt lt' p'.
-    { revert Hx. rewrite /hole_xcond /hole_xok. cbn [pctx_xseen]. by rewrite Hreg orb_false_l. }
+    have Hx' : hole_xcond xb K lt r lt' r' p'.
+    { revert Hx. rewrite /hole_xcond /hole_rxok. cbn [pctx_xseen pctx_hlen pctx_shlen]. by rewrite Hreg orb_false_l. }
     iMod ("Cl" $! lt' p' r' dh' gh' dn gn ζl' qq R ob tπh'
       with "[//] [//] [//] [//] [//] [//] [//] [%] [//] [%] Hsm Oks ⧖ G' P toks VS")
       as (tπi') "(%Hb & Own & $ & $)"; [done|done|].
@@ -2525,8 +2689,12 @@ Section pctx_acc.
     have Hmi : ∀ π, prfn_bmask (pctx_rfn K (pctx_xset K y ob) ζm (fcode i ++ q) r') (syn_bsize (𝔄l !!ₗ i)) π =
         prfn_bmask (pctx_rfn K y ζm (fcode i ++ q) r) (syn_bsize (𝔄l !!ₗ i)) π.
     { intros π. by rewrite xset_masks // (prfn_bmask_noreg K y ζm (fcode i ++ q) r r'). }
-    have Hex : lty_excl (pctx_plug K lt') = lty_excl (pctx_plug K lt).
-    { rewrite !lty_excl_plug. by apply pctx_excl_noreg. }
+    have Hex : slty_vexcl None (pctx_plug K lt') (pctx_rfn K (pctx_xset K y ob) ζm (fcode i ++ q) r') =
+        slty_vexcl None (pctx_plug K lt) (pctx_rfn K y ζm (fcode i ++ q) r).
+    { have HinK : pctx_in K y by destruct Hdin as (_ & _ & ?).
+      have HinK' : pctx_in K (pctx_xset K y ob) by destruct ob; [apply pctx_in_bset|].
+      rewrite !slty_vexcl_plug // (pctx_svexcl_noreg None K _ _ _ _ (lty_vxexcl lt r) Hreg).
+      rewrite /pctx_xset. apply pctx_svexcl_xset. }
     destruct (union_tpin_tbuild UL 𝔄l fbs vm (fin_upd tπs i tπi') (λ π, bt_bytes (tπ π))) as [ET Htp'].
     { intros π. apply (proj1 (Htp π)). }
     { done. }
@@ -2767,8 +2935,8 @@ Section pctx_acc.
     iIntros (lt' p' r' dh' gh' dn gn ζl' qq R ob tπh' Hs' Hf Hsz Hr Hpm' Hrok Hlsh' (? & ? & ? & ?) Hc Hx)
       "#Hsm Oks ⧖ G' P toks VS".
     iMod ("Cl" $! lt' p' r' dh' gh' dn gn ζl' qq R ob tπh'
-      with "[//] [//] [//] [//] [//] [//] [//] [%] [//] [//] Hsm Oks ⧖ G' P toks VS")
-      as (tπ') "(%Hb & Own & $ & $)"; [done|].
+      with "[//] [//] [//] [//] [//] [//] [//] [%] [//] [%] Hsm Oks ⧖ G' P toks VS")
+      as (tπ') "(%Hb & Own & $ & $)"; [done|by apply (hole_xcond_step xb K (PAsSlice n ty K) _ _ _ _ _ eq_refl (ex_intro _ _ eq_refl))|].
     have Ex : array_to_list (pctx_xset (PAsSlice n ty K) x ob) = pctx_xset K (array_to_list x) ob.
     { destruct ob; [|done]. simpl.
       by rewrite array_to_list_parray parray_to_list_set ?pctx_bset_length ?length_array_to_list. }
@@ -3094,7 +3262,7 @@ Section pctx_acc.
         ⌜∀ ζl, prfn_rsv r ζl → prfn_rsv r' (ζl ++ ζl')⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗
         ⌜lty_rok lt' p' r'⌝ -∗ ⌜prfn_lshape lt' r'⌝ -∗
         ⌜d ≤ dn ∧ g ≤ gn ∧ dh' + pctx_dlev K ≤ dn ∧ gh' ≤ gn⌝ -∗
-        ⌜hole_ok K (pctx_kind K (Owned 0) x) ob r r' tπh tπh'⌝ -∗ ⌜hole_xcond xb K lt lt' p'⌝ -∗
+        ⌜hole_ok K (pctx_kind K (Owned 0) x) ob r r' tπh tπh'⌝ -∗ ⌜hole_xcond xb K lt r lt' r' p'⌝ -∗
         ⟨π, sem_pmeta (prfn_den r' π) = sem_pmeta (prfn_den r π)⟩ -∗
         (⌜pat_blk_lfts p' ⊆ pat_blk_lfts p ∧ pat_okeys p' ⊆ pat_okeys p⌝ ∨
           pat_mix (κ :: pctx_ulfts K) p p') -∗
@@ -3353,6 +3521,19 @@ Section pctx_acc.
 
 End pctx_acc.
 
+(** [hole_xok K lt lt' R] for places without enums at any variant: by [xexcl_solve] at every
+    length, or at the length at which [K] sees the hole. *)
+Ltac hole_rxok_solve :=
+  try (unfold hole_xcond; cbn beta iota);
+  first [solve [apply hole_rxok_of_eq; [simpl; tauto|simpl; tauto|xexcl_solve]] |
+    solve [apply hole_rxok_of_nil; intros ?; slty_excl_nil]].
+
+Ltac hole_xok_solve :=
+  first [solve [apply hole_xok_of_eq; [simpl; tauto|simpl; tauto|xexcl_solve]] |
+    solve [let H := fresh in intros H _ ?? ?? _ _; clear H;
+      rewrite !slty_vexcl_static; [|simpl; tauto..];
+      lazymatch goal with |- slty_excl ?m _ = slty_excl ?m _ => destruct m; slty_excl_nil end]].
+
 
 (** * Places rooted at a value
 
@@ -3465,7 +3646,7 @@ Section vroot.
       change of the hole writes the bytes of [ob = Some fb] into [bs] in the region
       ([vroot_xbytes]). *)
   Definition vroot_bframe {𝔅 𝔄} (K: pctx 𝔅 𝔄) (n: nat) (pm: ptr_meta) (x: ~~𝔄) (ζm: blk_map)
-      (r: prfn 𝔅) (tπh: proph btree) (Xh: list nat) (bkh: bkend) (bs: list fbyte) (d g: nat)
+      (r: prfn 𝔅) (tπh: proph btree) (Xh: option nat → list nat) (bkh: bkend) (bs: list fbyte) (d g: nat)
       (tid: thread_id) (l: thin_ptr) : iProp Σ :=
     ∃ tπ, ⌜∀ π, bt_bytes (tπ π) = prfn_breg (pctx_rfn K x ζm [] r) bs π⌝ ∗
       ⌜∀ π, bmark_ok (bt_marks (tπ π)) bs⌝ ∗ ⌜pctx_mplug K x ζm [] r pm (length bs) tπh⌝ ∗
@@ -3505,7 +3686,7 @@ Section vroot.
     vroot_bown (pctx_plug K lt) (pctx_rfn K x ζm [] r) bs d g tid l ⊢
     ∃ tπh bkh, ltype_obownb bkh false false (pctx_hfat K true) (pctx_hinv K false) lt (pctx_mode K 1) (lty_pat lt) r tπh
       (pctx_depth K d) g tid (pctx_thin_ptr K (lty_size lt) x l) ∗
-    vroot_bframe K (lty_size lt) (prfn_pmeta r) x ζm r tπh (lty_excl lt) bkh bs d g tid l ∗
+    vroot_bframe K (lty_size lt) (prfn_pmeta r) x ζm r tπh (lty_vxexcl lt r) bkh bs d g tid l ∗
     ⌜∀ π, length (bt_bytes (tπh π)) = syn_vbsize (pctx_get K x)⌝.
   Proof.
     iIntros (Hlsh Hpm Hv) "(%tπ & %Hpin & %Hpin2 & Own)". rewrite lty_pat_plug.
@@ -3546,7 +3727,7 @@ Section vroot.
     prfn_lshape lt r →
     ltype_obownb bkh false false (pctx_hfat K true) (pctx_hinv K false) lt (pctx_mode K 1) (lty_pat lt) r tπh
       (pctx_depth K d) g tid (pctx_thin_ptr K (lty_size lt) x l) -∗
-    vroot_bframe K (lty_size lt) (prfn_pmeta r) x ζm r tπh (lty_excl lt) bkh bs d g tid l -∗
+    vroot_bframe K (lty_size lt) (prfn_pmeta r) x ζm r tπh (lty_vxexcl lt r) bkh bs d g tid l -∗
     vroot_bown (pctx_plug K lt) (pctx_rfn K x ζm [] r) bs d g tid l.
   Proof.
     have ? : PctxNoRef K by apply pctx_owned_noref.
@@ -3590,7 +3771,7 @@ Section vroot.
     have Hlt : ∀ π, length (bt_bytes (tπ π)) = length bs by intros π; rewrite Hpin prfn_breg_length.
     iDestruct (pctx_obgown_slot with "Fr") as %Hsf; [done|done|done|done|done| |exact Hlt|].
     { rewrite pctx_rpmeta_get //. by apply oroot_ok_m. }
-    iDestruct (pctx_obgown_retype_gen K _ _ _ x y _ _ r r' tπh tπh' _ (lty_excl lt') _ _ _ _ _ _ (ob:=ob) with "Fr")
+    iDestruct (pctx_obgown_retype_gen K _ _ _ x y _ _ r r' tπh tπh' _ (lty_vxexcl lt' r') _ _ _ _ _ _ (ob:=ob) with "Fr")
       as (tπ') "(Fr & %Hkk & %Hkm)"; [done..|].
     destruct (bpins_retype K x y ζm [] (prfn_pmeta r) bs (vroot_xbytes K x ob bs) ob r r'
       tπh tπh' tπ tπ') as (Hp1 & Hp2 & _); try done.
@@ -3621,7 +3802,7 @@ Section vroot.
     ∃ tπh bkh, ltype_obownb bkh false false (pctx_hfat K true) (pctx_hinv K false) lt (pctx_mode K 1) (lty_pat lt)
       (lty_rfn lt (pctx_get K x) ζm q') tπh (pctx_depth K d) g tid (pctx_thin_ptr K (lty_size lt) x l) ∗
     vroot_bframe K (lty_size lt) (syn_pmeta (pctx_get K x)) x ζm (lty_rfn lt (pctx_get K x) ζm q')
-      tπh (lty_excl lt) bkh bs d g tid l ∗
+      tπh (lty_vxexcl lt (lty_rfn lt (pctx_get K x) ζm q')) bkh bs d g tid l ∗
     ⌜∀ π, length (bt_bytes (tπh π)) = syn_vbsize (pctx_get K x)⌝.
   Proof.
     iIntros (Hv) "Own". iDestruct (vroot_bown_gplug_pmeta with "Own") as %Hpm.
@@ -3889,7 +4070,7 @@ Section vroot.
       ⌜lty_hok K lt'⌝ -∗ ⌜lty_fold lt' = lty_fold lt⌝ -∗ ⌜lty_size lt' = lty_size lt⌝ -∗
       ⌜∀ ζl, prfn_rsv r ζl → prfn_rsv r' (ζl ++ ζl')⌝ -∗ ⌜prfn_pmeta r' = prfn_pmeta r⌝ -∗ ⌜lty_rok lt' (lty_pat lt') r'⌝ -∗
       ⌜prfn_lshape lt' r'⌝ -∗ ⌜D ≤ D' ∧ dh' + pctx_dlev K ≤ D' ∧ gh' ≤ D'⌝ -∗
-      ⌜hole_ok K (pctx_kind K (Owned 0) x) ob r r' tπh tπh'⌝ -∗ ⌜hole_xcond xb K lt lt' (lty_pat lt')⌝ -∗
+      ⌜hole_ok K (pctx_kind K (Owned 0) x) ob r r' tπh tπh'⌝ -∗ ⌜hole_xcond xb K lt r lt' r' (lty_pat lt')⌝ -∗
       ⟨π, sem_pmeta (prfn_den r' π) = sem_pmeta (prfn_den r π)⟩ -∗
       (⌜pat_blk_lfts (lty_pat lt') ⊆ pat_blk_lfts (lty_pat lt) ∧
           pat_okeys (lty_pat lt') ⊆ pat_okeys (lty_pat lt)⌝ ∨

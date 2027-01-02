@@ -27,7 +27,7 @@ Section slice_box_arr.
       (Ks: pctx (sliceₛ 𝔄) (sliceₛ 𝔄)) (X X': lty (sliceₛ 𝔄)) (Pm: nat → bkend → Prop)
       (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → plist (~~) ℭl → Prop) (R: Prop) :
     pctx_concats Ks → lty_sshape X → lty_sshape X' →
-    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_excl X' = lty_excl X →
+    lty_fold X' = lty_fold X → pat_blk_lfts (lty_pat X') = [] → lty_vxeq X X' →
     (∀ xl y ζm q, Q xl → P (pctx_get Ks (array_to_list y)) xl →
       rfn_conv (lty_rfn (AsSliceLty n ty (pctx_plug Ks X)) y ζm q)
         (lty_rfn (AsSliceLty n ty (pctx_plug Ks X')) y ζm q)) →
@@ -41,7 +41,7 @@ Section slice_box_arr.
     intros HKs HX HX' Hf Hp Hx Hr Hc HP0 HPh. split.
     - intros κ _. apply (uniq_hole_conv_asslice_rfn κ n ty Ks X X'); [done..|].
       intros xl Hq E ζm ys q tπ d g tid l _ Hy. by apply (Hc xl Hq [] false E 0).
-    - intros Hu. split_and!; [done|done|by apply (lty_excl_plug_concats Ks X X')|].
+    - intros Hu. split_and!; [done|done|apply lty_vxeq_asslice; [by apply lty_sshape_rpshape, lty_sshape_concats..|by apply (lty_vxeq_plug_concats Ks X X')]|].
       iIntros (xl Hq bk E ζm y q tπ d g tid l Hvf _ Hy) "_ H".
       iApply (asslice_concats_bconv n ty Ks X X' (λ ys, P ys xl) R (pctx_hmode K 0) E HKs HX HX'
         (λ ζm' ys q tπ d g tid l HPy, Hc xl Hq bk _ E _ ζm' ys q tπ d g tid l (HPh Hu bk Hvf) HPy) y ζm q tπ d g tid l Hy with "H").
@@ -70,7 +70,7 @@ Section slice_box_arr.
     - intros. apply rfn_conv_asslice; [done|done|]. by eapply rfn_conv_slice_elemU.
     - by iIntros.
     - apply (vhole_convh_asslice_rfn n K _ PHole _ _ P (λ _, True) (λ _ _, True));
-        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|done| | |done|done].
+        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|(first [by eapply elem_convU_vxeq | hole_xok_solve | xexcl_solve | by eapply elem_convU_xexcl])| | |done|done].
       + intros. apply rfn_conv_asslice; [done|done|]. by eapply rfn_conv_slice_elemU.
       + iIntros (xl _ bk iv E' m ζm ys q tπ d g tid l HPm _) "H".
         iMod (slice_elem_convU_obown with "H") as "H"; [done|done|]. by iFrame.
@@ -280,7 +280,7 @@ Section slice_box_arr.
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { by intros _. }
+    { rewrite /hole_rxok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
     { iApply proph_obs_true=> π. done. }
     { iLeft. iPureIntro. subst lt lt' Sl Sl'. cbn [lty_pat]. rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug.
       split; [apply pat_blk_lfts_plug_mono; set_solver|].
@@ -439,7 +439,10 @@ Section slice_box_arr.
       with "[Hb F]") as "Hb".
     { apply lty_rfn_lshape. }
     { rewrite lty_rfn_pmeta; [|by apply lty_sshape_pmok]. rewrite /ys' /= length_zip_with Hl Nat.min_id //. }
-    { rewrite (pctx_fat_mode Kt 0 Hft) (pctx_fat_depth Kt d' Hft). iFrame. }
+    { rewrite (pctx_fat_mode Kt 0 Hft) (pctx_fat_depth Kt d' Hft). iFrame "Hb".
+      rewrite (pctx_obgownb_xh Kt _ _ _ _ _ _ _ _ _ (lty_vxexcl Sl' (lty_rfn Sl' ys' ζm qt))
+        (lty_vxexcl Sl (lty_rfn Sl (pctx_get Kt v0) ζm (pctx_path Kt q)))); [iFrame|].
+      by apply pctx_fat_xseen. }
     set v0' := pctx_set Kt v0 ys'.
     have Hr' : lty_rfn lt' v0' ζm q = pctx_rfn Kt v0 ζm q (lty_rfn Sl' ys' ζm qt).
     { rewrite /lt' lty_rfn_plug /v0' pctx_get_set; [|by apply pctx_fat_in]. by rewrite pctx_rfn_set; [|apply pctx_fat_in]. }
@@ -473,7 +476,7 @@ Section slice_box_arr.
     { apply lty_rfn_lshape. }
     { rewrite /Dn. lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { intros _. rewrite /lt /lt' !lty_excl_plug. by cbn [lty_excl]. }
+    { rewrite /hole_rxok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
     { iApply proph_obs_true=> π. rewrite Hr' /lt lty_rfn_plug -/v0 -/ys -/qt.
       apply pctx_rfn_sem_pmeta_fat; [done|]. rewrite !lty_rfn_sem_sshape //.
       rewrite /ys' length_zip_with Hl Nat.min_id //. }

@@ -956,7 +956,6 @@ Section edrop_typing.
   Proof.
     intros Hd Hok IH 𝔄r 𝔄l' ℭ ? K ? Hxs n p T Il ϝ' C kn ku trn tru I T' Hp HL HI Hkn Hku HFs.
     have ? : PctxUExcl K := pctx_xseen_uexcl K Hxs.
-    have ? : PctxNoExclBlockedUnderUnion (PLocal n K) (hcmap (λ _ lt, lty_excl lt) lts) by rewrite /PctxNoExclBlockedUnderUnion /= Hxs.
     have ? : PctxMoveNoCell (PLocal n K) by rewrite /PctxMoveNoCell /= Hxs.
     apply typed_body_oplace_pclosed=> HcK.
     set r := pctx_place (PLocal n K) (PEVal p).

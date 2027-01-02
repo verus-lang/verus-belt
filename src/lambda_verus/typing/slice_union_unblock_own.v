@@ -117,7 +117,8 @@ Section slice_union_unblock_own.
     { have H0 := f_equal bt_bytes (Hfb0 inhabitant : bt_leaf fbs = bt_leaf fbs0). simpl in H0. symmetry. apply H0. apply _. }
     subst fbs0.
     (* the bytes back to the storages of the unions *)
-    have Hx : lty_excl (UniqBlocked ty κ) = seq 0 (length fbs) by rewrite /= Hlf.
+    have Hx : ∀ r, lty_vxexcl (UniqBlocked ty κ) r = λ _, seq 0 (length fbs).
+    { intros r. apply functional_extensionality=> ?. by rewrite /lty_vxexcl /= Hlf. }
     iEval (rewrite Hx) in "Fr".
     iDestruct (pctx_obgownb_xfree with "Fr") as %Hxf;
       [done|by apply pctx_tpmok_c|exact Hpmx''|done|].

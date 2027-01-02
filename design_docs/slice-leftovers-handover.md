@@ -839,3 +839,133 @@ No existing printed statement changed: the item-by-item diff of `design_docs/int
 7. The column unblock at a split part in `Owned` mode below a unique borrow without a box (a
    generalization of `unblock_tctx_vplace_slice_col_tail` to tail paths with concatenation steps).
 8. The split-part version of the element-wise rules (optional).
+
+## Round 8 (branches `slice-leftovers-8` (clean states) and `slice-leftovers-8-wip`, from `origin/main` c6d616a7)
+
+User direction (2026-12-31): "Make the slty_excl change and any relevant changes to lty_excl."
+The printed `lty_excl` may change: `slty_excl` for `AsSliceLty n` (known `n`, also fixing the
+`px_len px 0` approximation of `ConcatLty`), the `SumAnyLty` case as a static over-approximation,
+and any other case the union/slice work needs; each changed case goes in the printed-change table.
+
+### R8.1 `slty_excl` (done; clean `make -j16 vos && make -j16 vok`)
+
+The design (ltype.v, lpath.v, pctx_acc.v, pctx_xacc.v):
+- `slty_excl (m: option nat) lt` (ltype.v): the exclusive bytes at a known length `m` of a slice
+  place. `lty_excl lt` is now a notation for `slty_excl None lt` (the printed name stays).
+  `AsSliceLty n _ lt'` is `slty_excl (Some n) lt'`; `AsArrayLty` and the children of structs,
+  sums, arrays, unions and the focused element go back to `None`. At `Some n`: `SliceLty lt'` is
+  the exclusive bytes of its `n` elements at `j * syn_bsize 𝔅`; `ConcatLty l r px` is `l` at
+  `Some (px_len px n `min` n)` (the length of `take`, so that a split of a uniform slice has the
+  exclusive bytes of the whole without a side condition: `slty_excl_concat_slice`) and `r` at
+  `Some (n - px_len px n)` shifted by `px_len px n * syn_bsize 𝔅`; `SliceAtLty lt0 px lt_x` is the
+  focused element at `px_len px 0` followed by the other `n - 1` elements (`lt0`). At `None`
+  every case is as before (`SliceLty` gives `[]`).
+- `lty_xexcl lt := λ m, slty_excl m lt`: the exclusive bytes as a function of the length. Frames
+  carry `Xh: option nat → list nat` (`pctx_obgownb … Xh …`); `pctx_sexcl m K Xh` (lpath.v) is the
+  exclusive bytes of a plugged place at the root length `m` (`slty_excl_plug`,
+  `lty_excl_plug : lty_excl (pctx_plug K lt) = pctx_excl K (lty_xexcl lt)`, `lty_xexcl_plug`);
+  `pctx_shlen m K` is the length at which the hole is seen (`pctx_sexcl_hlen`).
+  `hole_xok K lt lt'` is `pctx_xseen K → slty_excl (pctx_hlen K) lt' = slty_excl (pctx_hlen K)
+  lt` (the length at which the frame sees the hole only; see "R8.1 repairs" below); the
+  unconditional premises of `vhole_conv`, `tctx_oplace_change_bhole`, … are `lty_xexcl lt' =
+  lty_xexcl lt` (at every length).
+- Helpers: `slty_excl_sized`, `lty_xexcl_sized(_eq)`, `lty_xexcl_nil`, `lty_xexcl_ext`,
+  `lty_xexcl_concat_slice`, `lty_xexcl_asslice_eq` (ltype.v); tactics `slty_excl_nil` and
+  `xexcl_solve` (after `End ltype_own`: goals `slty_excl m lt = []` and `lty_xexcl lt' = lty_xexcl
+  lt` when both sides are empty or `lt'` is a split of the uniform `lt`), `hole_xok_solve`
+  (after `End pctx_acc`);
+  `lty_xexcl_slice_eq` (place_slice.v); `elem_conv`, `elem_convU`, `elem_conv_noview`,
+  `elem_convV` have a last conjunct `lty_xexcl lte' = lty_xexcl lte` (projections
+  `elem_conv_xexcl` etc. give `lty_xexcl (SliceLty lte') = lty_xexcl (SliceLty lte)`).
+- Internal choice recorded: `min` in the left part of `ConcatLty`/`PConcatL` (above). Without it the
+  uniform split rules (`ghost_vplace_asslice_split_path_elem` etc., whose elements have no blocked
+  leaves by `pat_blk_lfts` only, which admits `DropBlocked`) would need a new premise.
+
+### R8.1 repairs (done): `hole_xok` at the length at which the frame sees the hole
+
+- `hole_xok K lt lt'` (pctx_acc.v) is `pctx_xseen K → slty_excl (pctx_hlen K) lt' = slty_excl
+  (pctx_hlen K) lt`: an equality at the length at which the unions of the frame see the hole
+  only (the orchestrator's choice of 2027-01-01: not stronger than needed). It is internal (no
+  printed statement mentions it); it is weaker than the function equality of the WIP and, at
+  `pctx_hlen K = None`, it is the equality of `lty_excl` of `origin/main`.
+- `pctx_xseen_shlen` (below a union step the length of the hole does not depend on the length
+  of the root), `pctx_obgownb_xh_hlen` (a frame reads the exclusive bytes `Xh` of the hole at
+  `pctx_hlen K` only: every union node evaluates `pctx_excl K' Xh`, which reads `Xh` at
+  `pctx_shlen None K' = pctx_hlen K`), `pctx_obgownb_xok` (the frame at `lty_xexcl lt` is the
+  frame at `lty_xexcl lt'` under `hole_xok K lt lt'`), `hole_xok_of_eq`, `hole_xcond_step` (a
+  step that keeps the seeing unions and the length: `pctx_acc_asslice`), the tactic
+  `hole_xok_solve` (after `End pctx_acc`). `hole_xhook_shared` closes at `lty_xexcl lt'`.
+- The group-1 goals were at the whole referent of a unique borrow (`pctx_uend K = Some κu`):
+  there no union sees the hole (`pctx_uend_xseen`), so the column unblock rules at a slice
+  place of known length below a union field are not reached by them; no ghost step was needed.
+- `pctx_fat_xseen` (slice_unblock_own.v): a frame of tail fields sees no exclusive bytes (the
+  side goal of `ltype_obown_gplug_close` at `lty_xexcl Sl'`, slice_unblock_own.v, slice_box_arr.v).
+- `cunblk_excl_gen` (`rewrite ?H` for every length), `lty_cunblk_excl` (`proj1`), and the
+  other proofs that gave `lty_xexcl lt' = lty_xexcl lt` for a `hole_xok` goal now go through
+  `hole_xok_of_eq` (place_opened, place_union, place_shrblk_conv, place_proj_cases,
+  place_share_comp, place_res_rslv, slice_box_place, slice_union_col, …).
+
+### The `SumAnyLty` case of `lty_excl`: stopped (design question for the user)
+
+Orchestrator decision (2027-01-01): option (b), the static over-approximation (the exclusive
+bytes of every component at its offset, `concat (imap (λ i ks, (λ k, enum_offset EL 𝔅l i + k) <$>
+ks) (hcmap (λ _ lt, lty_excl lt) lts))`) with `hole_xok` an inclusion where needed and a ghost step
+moving the extra bytes out of the union's counting, so that `tctx_oplace_sum_sumany` and
+`type_sum_sumany_vplace_instr` keep their statements; option (a) (every component without
+exclusive bytes below a seen union) ruled out; stop if (b) needs a non-weakening change to an
+existing printed statement or excludes a program.
+
+Finding (not implemented, the case stays in `_ => []`): (b) cannot keep the two printed
+statements.
+- An exclusive byte of a union field has the empty counter in the union's storage (`bkslots`,
+  `union_excl`): nothing at the backend `γ :: bk` of the field can own it; the leaf that owns
+  it owns it in memory at any backend (`lty_xleaf`). The interpretation of `SumAnyLty` at the
+  current variant `j` (`sum_any_bnodeb`) is the rest bytes of `j` (`enum_rest_atb bk`: `bkbytes
+  bk`, tokens at `γ :: bk`) and component `j` at `bk`; the other components own nothing. Every
+  byte of the enum is a byte of the rest of `j` or of the payload of `j`.
+- So the extra bytes of the over-approximation (those of other components that are not
+  exclusive bytes of component `j`) are, at variant `j`, owned by the rest of `j` or by
+  component `j`, both at tokens of `γ`: the ghost step has no owner for them outside the
+  counting. Moving them out needs (i) a changed `sum_any_bnodeb`: the rest of `j` owns the
+  bytes of the static exclusive set outside the payload of `j` in memory (`enum_rest_atb []` at
+  those bytes), (ii) the extra bytes outside the payload of `j`: the other components' exclusive
+  bytes inside the payload of `j` must be exclusive bytes of component `j` (for `enum E {
+  A(&mut u32), B(u64) }` with `A` blocked, the conversion at variant `B` fails), (iii) the union
+  fields above the hole without valid siblings covering the extra bytes (their counters at
+  count 1, as `pctx_obgownb_xexch` needs `PctxUExcl K`). (ii) and (iii) are new premises of
+  `tctx_oplace_sum_sumany`, `type_sum_sumany_vplace_instr` (and the internal
+  `oplace_elt_sum_sumany_rc`, `vplace_conv_sum_sumany`) below a seen union: not pure weakenings.
+  An inclusion form of `hole_xok` does not help: a union must know exactly the bytes owned in
+  memory (an undercount leaves a byte both in the storage and in a blocked leaf's borrow, an
+  overcount leaves a byte of a token-holding leaf without a counter).
+- The example `match u.a { Some(ref mut x) => r = x, None => r = &mut other }` below a seen
+  union is not typable today either: the conversion of the `Some` path has component `i = Some`
+  with exclusive bytes, which `PctxNoExclBlockedUnderUnion K [lty_excl (lts +!! i)]` rejects.
+  Option (a) would reject the `None` path as well; today's rules reject the `Some` path.
+
+Options for the user:
+1. (b') the over-approximation with (i) and the computed premises (ii), (iii) on the join rules
+   below a seen union (`PctxNoExclBlockedUnderUnion`-style, decided by computation, true on
+   every path without such a union step). Typable then: `Option<&mut T>`-like enums (the
+   payload of the other variants holds no exclusive byte of another component); not typable:
+   joins below a seen union where a blocked component's bytes overlap the non-exclusive
+   payload of the current variant, or a valid sibling field covers them. Internal work:
+   `sum_any_bnodeb`, a partial version of `pctx_obgownb_xexch`/`_xret` (a subset of the bytes
+   of the hole, count 1), the two join rules. Several rounds.
+2. Exclusive bytes as a function of the value (the variant of each `SumAnyLty` node): exact, no
+   new premise on the join rules; the frames' `Xh` and the union nodes' slots depend on the
+   value of the hole. A large redesign of the frames (`pctx_obgownb`, `pctx_sexcl`).
+3. Keep `SumAnyLty` at `[]` (today): the column of the `Some` payloads of a union field of the
+   elements (the R8.2 example) stays untypable below a union.
+
+### R8.2 (not started; waits for the `SumAnyLty` decision for its enum-payload part)
+
+The column absorb/unblock through a union field into the slice place of an array or an enum
+payload, and the example `union U { a: Option<u32>, b: u64 }` in `v: &mut [(U, u32)]` (the `Some`
+payload of `v[i].0.a` borrowed while `v[k].1` is written). The enum payload part needs the
+`SumAnyLty` case of `lty_excl` (above). The array part (a column of the slice place of an array
+below a union field: `pctx_hlen K = Some n`) needs new rules (no existing rule reaches it: the
+existing column rules at a seen union are at `pctx_hlen K = None`, or at the whole referent of a
+unique borrow) and a partial exchange at the union node: the bytes of the column move between
+the union's counting and the blocked leaves (a version of `pctx_obgownb_xexch`/`_xret` for a
+subset of the bytes of the hole, whose counters are at count 1: no valid sibling covers them).

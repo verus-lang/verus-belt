@@ -230,7 +230,7 @@ Section slice_enum_share.
         (λ _: plist (~~) [], True) (λ _ _ _, True) True κ (κ ⊑ ty_lft ty) c'.
     Proof.
       intros Hu HK HKc Hj Hc0 Hc Hcp.
-      split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κu Hu)) in Hx|].
+      split; [first [apply hole_xokm_unseen|intros ?; apply hole_xokm_unseen|apply hole_xok_unseen]; exact (proj2 (pctx_uend_xseen K κu Hu))|].
       iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE ? Hdh ? Hvl Hpmv)
         "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
       have Huok := lty_hok_uend K κu _ Hu Huk.
@@ -316,7 +316,7 @@ Section slice_enum_share.
         (λ _: plist (~~) [], True) (λ _ _ _, True) True κ (κ ⊑ ty_lft ty) c'.
     Proof.
       intros Htl HK HKc Hj Hc0 Hc Hcp.
-      split; [intros Hx; by rewrite (pctx_ltail_xseen K Htl) in Hx|].
+      split; [intros ?; by apply hole_xokm_unseen, pctx_ltail_xseen|].
       iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE Hdl [Hdh Hgh] Hvf Hvl Hpmv)
         "#LFT #PROPH #UNIQ _ #Incl #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
       have Hu := pctx_ltail_uend K Htl.

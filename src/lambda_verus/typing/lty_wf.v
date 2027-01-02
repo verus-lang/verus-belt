@@ -825,6 +825,41 @@ Section lty_wf.
     wp_view s = false → wp_part s = true → lty_wfg s lt → lty_pshape lt.
   Proof. intros ???. apply lty_sshape_pshape. by eapply lty_wfg_sshape. Qed.
 
+  (** Outside views, the exclusive bytes of a well-formed place at the refinement of a value do
+      not depend on the blocking map and the path ([slty_vexcl_rfn_irrel]). *)
+  Lemma lty_wfg_vshape {𝔄} (lt: lty 𝔄) s : wp_view s = false → lty_wfg s lt → lty_vshape lt.
+  Proof.
+    revert s.
+    induction 𝔄, lt as [𝔄 ty|𝔄 ty α|𝔄 lt κ' IH|𝔄 n lt IH|𝔄l L u lts IH|𝔄 ltc α IHc|𝔄l EL tyl i lt IH|𝔄 lt κ' IH|𝔄 ty|𝔄 lt κ' IH|𝔄 ty|𝔄 lt0 IH0|𝔄 n lt IH|𝔄 lt1 lt2 px IH1 IH2|𝔄 n Hn ty0 lt IH|𝔄l UL tyl ults IHu|𝔄 lto tyo κo κlo IHo|𝔄 tyd αd|Aa ka Hka tya wa lta IHa|𝔄s ELs ltss IHs|𝔄 φM tyM IHMo IHMm|𝔄 ltS pxS ltX IHS IHX]
+      using lty_ind'; intros s Hv (_ & _ & _ & Hc); cbn [lty_vshape]; try done.
+    - destruct Hc as [Hc _]. rewrite ltys_wfg_fix in Hc. clear L. apply foldr_and_hcmap.
+      induction IH as [|X Xl lt lts Hlt _ IHl]; [constructor|]. destruct Hc as [H1 H2].
+      constructor; [by eapply Hlt, H1|by apply IHl].
+    - destruct Hc as [_ Hc]. by eapply IHc, Hc.
+    - destruct Hc as [_ Hc]. by eapply IH, Hc.
+    - destruct Hc as (_ & Hc & _). by eapply IH0, Hc.
+    - destruct Hc as [_ Hc]. by eapply IH, Hc.
+    - destruct Hc as (_ & H1 & H2).
+      have Hv' : wp_view (wpos_slice s) = false by rewrite /= Hv.
+      have Hp' : wp_part (wpos_slice s) = true by rewrite /= Hv.
+      split_and!; [by eapply lty_pshape_rpshape, lty_wfg_pshape..|by eapply IH1|by eapply IH2].
+    - destruct Hc as [_ Hc].
+      have Hv' : wp_view (wpos_slice s) = false by rewrite /= Hv.
+      have Hp' : wp_part (wpos_slice s) = true by rewrite /= Hv.
+      split; [by eapply lty_pshape_rpshape, lty_wfg_pshape|by eapply IH].
+    - apply foldr_and_hcmap in Hc. apply foldr_and_hcmap, HForall_hlookup_iff=> j.
+      have Hj := HForall_hlookup _ _ j Hc. have Hu := HForall_hlookup _ _ j IHu. cbn in Hj, Hu |- *.
+      destruct (ults +!! j) as [lt|]; [|done]. destruct Hj as [_ Hj]. by eapply Hu, Hj.
+    - destruct Hc as (_ & _ & _ & Hc). by eapply IHo, Hc.
+    - destruct Hc as (_ & _ & Hc). by eapply IHa, Hc.
+    - destruct Hc as [_ Hc]. apply foldr_and_hcmap in Hc. apply foldr_and_hcmap, HForall_hlookup_iff=> j.
+      destruct (HForall_hlookup _ _ j Hc) as (_ & Hj & _). by eapply (HForall_hlookup _ _ j IHs), Hj.
+    - destruct Hc as (_ & H1 & _ & H2). split; [by eapply IHS, H1|by eapply IHX, H2].
+  Qed.
+
+  Lemma lty_wf_vshape {𝔄} (lt: lty 𝔄) : lty_wf lt → lty_vshape lt.
+  Proof. by apply lty_wfg_vshape. Qed.
+
   (** The refinements have the metadata of the values ([lty_pmok]). *)
   Lemma lty_wfg_pmok {𝔄} (lt: lty 𝔄) s : wp_view s = false → lty_wfg s lt → lty_pmok lt.
   Proof.

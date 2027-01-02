@@ -117,7 +117,7 @@ Section slice_uniq_share.
       (λ _: plist (~~) [], True) (λ _ _ _, True) True α (α ⊑ β ∗ α ⊑ ty_lft ty) c'.
   Proof.
     intros lt lt' Hu HK Hc Hc'.
-    split; [intros Hx; by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hx|].
+    split; [first [apply hole_xokm_unseen|intros ?; apply hole_xokm_unseen|apply hole_xok_unseen]; exact (proj2 (pctx_uend_xseen K κ Hu))|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE ? Hdh ? Hvl Hpmv)
       "#LFT #PROPH #UNIQ _ #[Iαβ Iαt] #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Huok := lty_hok_uend K κ _ Hu Huk.
@@ -257,7 +257,7 @@ Section slice_uniq_share.
       (λ _: plist (~~) [], True) (λ _ _ _, True) True α (α ⊑ β ∗ α ⊑ ty_lft ty) c'.
   Proof.
     intros lt lt' Htl HK Hc Hc'.
-    split; [intros Hx; by rewrite (pctx_ltail_xseen K Htl) in Hx|].
+    split; [first [apply hole_xokm_unseen|intros ?; apply hole_xokm_unseen|apply hole_xok_unseen]; exact (pctx_ltail_xseen K Htl)|].
     iIntros (Huk xl x ζm dh gh D tid lh tπh bkh G E _ _ ? HE Hdl [Hdh Hgh] Hvf Hvl Hpmv)
       "#LFT #PROPH #UNIQ _ #[Iαβ Iαt] #TIME _ #Gk G #⧖D £ ⧗ ⧗x H".
     have Hu := pctx_ltail_uend K Htl.
@@ -645,7 +645,7 @@ Section slice_uniq_share.
     { apply lty_rfn_lshape. }
     { lia. }
     { by rewrite /hole_ok (pctx_kind_uniq K κu 0 x₀ Hu). }
-    { by intros _. }
+    { rewrite /hole_rxok (proj2 (pctx_uend_xseen K κu Hu)). by intros []. }
     { iApply proph_obs_true=> π. by rewrite Hr. }
     { iLeft. iPureIntro. subst lt lt'. cbn [lty_pat].
       rewrite !pat_blk_lfts_struct !pat_okeys_struct /= !app_nil_r !lty_pat_plug.

@@ -438,7 +438,7 @@ Section absorb_dep_own.
       rewrite bt_marks_leaf length_place_ghostb; [done|apply sized]. }
     iFrame "G". iIntros "#⧖ #Obs G".
     iDestruct ("Cl" $! ξ with "⧖ Obs G") as "H'".
-    iDestruct (pctx_fields_frame_xh Ke _ _ _ _ _ _ _ _ _ _ _ _ _ (lty_excl (UniqBlocked ty α)) with "Fr") as "Fr"; [done|].
+    iDestruct (pctx_fields_frame_xh Ke _ _ _ _ _ _ _ _ _ _ _ _ _ (lty_xexcl (UniqBlocked ty α)) with "Fr") as "Fr"; [done|].
     have Hsh' : prfn_lshape (UniqBlocked ty α) (inl (PlaceGhost x ξ)) by solve_lshape.
     iApply (ltype_obown_gplug_close Ke [] false (UniqBlocked ty α) m (lty_pat (UniqBlocked ty α))
       (inl (PlaceGhost x ξ)) y ζm q (λ π, bt_leaf (PlaceGhostB x ξ π)) [] tπ' d g tid l Hsh'

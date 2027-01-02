@@ -177,7 +177,7 @@ Section res_conv.
       (λ post '-[x], post -[x]).
   Proof.
     apply (tctx_oplace_change_bhole _ _ _ _ K);
-      [by intros []|apply lty_wf_to_all=> s; apply lty_wfg_ofres_ofty|done|done|done|done|].
+      [by intros []|apply lty_wf_to_all=> s; apply lty_wfg_ofres_ofty|done|done|done|hole_xok_solve|].
     iIntros (bk iv y ζm q tπ d g tid l Hv) "_ H !>". iExists y, tπ. iSplit; [done|].
     iSplit; [iPureIntro; apply hole_keep_bytes; [done|done|apply hole_rpin_same]|]. by iApply res_bleaf_to_ofty.
   Qed.
@@ -367,6 +367,10 @@ Section res_sum.
       intros n' π; rewrite prfn_bmask_inl /prfn_sum; cbn [prfn_bmask];
       by rewrite psum_at_offset_pinj /bmask_at prfn_bmask_inl list_inserts_replicate_none.
     rewrite vroot_xbytes_none.
+    have Hxe : ∀ r, lty_vxexcl (OfRes (enum_ty EL tyl)) r =
+      lty_vxexcl (SumLty EL tyl j (OfRes (tyl +!! j))) (prfn_sum j (inl (PlaceIn a))).
+    { intros r. apply functional_extensionality=> m. by rewrite /lty_vxexcl /prfn_sum /= psum_proj_pinj. }
+    iEval (rewrite Hxe) in "Rest".
     iApply (vroot_bown_gplug_close with "[H] [Rest]"); [solve_lshape| |by rewrite prfn_pmeta_sized].
     iExact "H".
   Qed.

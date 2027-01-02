@@ -32,7 +32,7 @@ From iris.base_logic.lib Require Import ghost_var.
 From lrust.lang Require Import proofmode.
 From lrust.typing Require Export type ltype lpath pctx_acc vplace place_own place_ghost.
 From lrust.lang.lib Require Import new_delete.
-From lrust.typing Require Import type_context programs lft_contexts uniq_util uniq_bor own shr_bor bytes_layout value_ctx unit freeable_util place_shr place_resolve pctx_tree pctx_retype.
+From lrust.typing Require Import type_context programs lft_contexts uniq_util uniq_bor own shr_bor bytes_layout value_ctx unit freeable_util place_shr place_resolve pctx_tree pctx_retype bmask_plug.
 From lrust.util Require Import proph_bor.
 From lrust.lifetime Require Import lifetime_full.
 From guarding Require Import guard tactics.
@@ -285,10 +285,10 @@ Section puniq.
       any well-formed backend [bkh] ([[]] at a fat position); the new tree [tπh'] keeps the
       recorded bytes ([hole_ok K … None]: [hole_cond None] and [hole_ucond K None] in [Owned]
       mode, nothing in [Uniq] mode), and the new place type keeps the exclusive bytes of the
-      hole if the frame sees them ([hole_xok]). *)
+      hole if the frame sees them, at the values related by [P] and [f] ([hole_xok]). *)
   Definition vplace_conv_pre {𝔅 𝔄} (K: pctx 𝔅 𝔄) (κx: lft) (lt lt': lty 𝔅) (P: ~~𝔅 → Prop)
       (f: ~~𝔅 → ~~𝔅 → Prop) : Prop :=
-    hole_xok K lt lt' ∧
+    hole_xok K lt lt' (λ y y', P y ∧ f y y') ∧
     ∀ (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, P (pctx_get K x) → Timeless G →
       lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
@@ -316,7 +316,7 @@ Section puniq.
       ([pat_bmix]). *)
   Definition vplace_conv_bmix {𝔅 𝔄} (K: pctx 𝔅 𝔄) (κx: lft) (lt lt': lty 𝔅) (P: ~~𝔅 → Prop)
       (f: ~~𝔅 → ~~𝔅 → Prop) : Prop :=
-    hole_xok K lt lt' ∧
+    hole_xok K lt lt' (λ y y', P y ∧ f y y') ∧
     ∀ (x: ~~𝔄) ζm dh gh D tid lh tπh bkh (G: iProp Σ) E, P (pctx_get K x) → Timeless G →
       lazyE ∪ ↑timeN ⊆ E → pctx_dlev K ≤ D → dh < D → (pctx_vfat K → bkh = []) →
       ptr_valid_range lh (syn_vbsize (pctx_get K x)) →
@@ -379,9 +379,9 @@ Section puniq.
   Proof. intros Hv. destruct k; simpl; [by apply ltype_obownb_unfat|apply ltype_own_gcp_sized]. Qed.
 
   Lemma vplace_conv_sized {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) κx lt lt' f :
-    hole_xok K lt lt' → vplace_sconv K κx lt lt' f → vplace_conv K κx lt lt' f.
+    hole_xok K lt lt' f → vplace_sconv K κx lt lt' f → vplace_conv K κx lt lt' f.
   Proof.
-    intros Hx Hc. split; [done|].
+    intros Hx Hc. split; [by eapply hole_xok_mono; [intros ?? []|]|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E _ ???? Hv ?) "LFT PROPH UNIQ TIME Wf Gk G ⧖ £ ⧗ H".
     rewrite hole_bown_unfat //.
     iMod (Hc with "LFT PROPH UNIQ TIME Wf Gk G ⧖ £ ⧗ H") as (y' ζl' q tπh' ???) "[toks VS]"; [done..|].
@@ -400,6 +400,23 @@ Section puniq.
     all: split; [done|]; destruct K; try done; apply (IHK Hu).
   Qed.
 
+  (** The old hole of a conversion is of the top-level variant of its value where the frame
+      sees its exclusive bytes. *)
+  Lemma hole_bown_topin {𝔅 𝔄} (K: pctx 𝔅 𝔄) bk o (v iv: bool) (lt: lty 𝔅) m x p y ζm q tπ d g tid l :
+    hole_bown bk o v iv lt (pctx_kind K (Owned m) x) p (lty_rfn lt y ζm q) tπ d g tid l ⊢
+      ⌜pctx_xseen K → lty_topin lt y⌝.
+  Proof.
+    destruct (pctx_uend K) as [κ|] eqn:Hu.
+    - iIntros "_ !%". intros Hs. by rewrite (proj2 (pctx_uend_xseen K κ Hu)) in Hs.
+    - rewrite pctx_kind_owned //. iIntros "H". iDestruct (ltype_obownb_topin with "H") as %?.
+      by iIntros "!%".
+  Qed.
+
+  Lemma hole_xok_rxok_seen {𝔅 𝔄} (K: pctx 𝔅 𝔄) (lt lt': lty 𝔅) R y y' ζm q :
+    hole_xok K lt lt' R → lty_wf (pctx_plug K lt) → R y y' → (pctx_xseen K → lty_topin lt y) →
+    hole_rxok K lt (lty_rfn lt y ζm q) lt' (lty_rfn lt' y' ζm q).
+  Proof. intros H Hw HR Ht Hs. apply H; [done|by apply (lty_wfs_plug K wpos_top)|done|auto]. Qed.
+
   (** Below a unique borrow ([Uniq] mode) the hole has no byte tree: a conversion in [Uniq]
       mode ([vplace_uconv]) is one at byte trees. *)
   Lemma vplace_conv_of_uniq {𝔅 𝔄} (K: pctx 𝔅 𝔄) κx lt lt' f :
@@ -417,7 +434,7 @@ Section puniq.
 
   (** A conversion that keeps the value, the refinement and the byte tree of a sized hole. *)
   Lemma vplace_conv_same {𝔅 𝔄} `{!Sized 𝔅} (K: pctx 𝔅 𝔄) κx (lt lt': lty 𝔅) :
-    hole_xok K lt lt' → (∀ y ζm q, lty_rfn lt' y ζm q = lty_rfn lt y ζm q) →
+    hole_xok K lt lt' (=) → (∀ y ζm q, lty_rfn lt' y ζm q = lty_rfn lt y ζm q) →
     (∀ bk iv k y ζm q tπ d g tid l,
       hole_bown bk false false iv lt k (lty_pat lt) (lty_rfn lt y ζm q) tπ d g tid l ⊢
       hole_bown bk false false iv lt' k (lty_pat lt') (lty_rfn lt y ζm q) tπ d g tid l) →
@@ -474,15 +491,17 @@ Section puniq.
     iDestruct (guards_ulft_uincl with "UI Hα0") as "#Hα".
     iDestruct (cumulative_time_receipt_mono (D + 2) with "⧗") as "⧗"; [lia|].
     iDestruct (pctx_vbptrs_hvalid with "P") as %Hhv.
+    iDestruct (hole_bown_topin with "H") as %Htop.
     iMod (Hconv x₀ ζm dh gh D tid _ tπh bkh (fractional.half γh) with "[] LFT PROPH UNIQ TIME Wf Hα H2 ⧖ £c ⧗ H")
       as (y' ζl' q tπh' Hfy) "(#Hsm & %Hrsv & %Hhok & toks & VS)"; [done|solve_ndisj|lia|lia|done|exact Hhv| |].
     { by iApply pat_bmix_of_mix. }
     iMod ("Cl" $! lt' (lty_rfn lt' y' ζm (pctx_vpath K)) dh gh D ζl' q
-      (fractional.half γh) None tπh' with "[//] [//] [//] [//] [%] [%] [//] [%] [//] [//] Hsm [] ⧖ G' P toks VS")
+      (fractional.half γh) None tπh' with "[//] [//] [//] [//] [%] [%] [//] [%] [//] [%] Hsm [] ⧖ G' P toks VS")
       as "(Own & H1 & H2)".
     { rewrite !lty_rfn_pmeta //. by apply Hfm. }
     { apply lty_rok_rfn. }
     { lia. }
+    { by eapply hole_xok_rxok_seen. }
     { by iRight. }
     iMod (fupd_mask_mono with "(Halfback H1 H2)") as "L"; [solve_ndisj|].
     iModIntro. iExists (pctx_set K x₀ y', ζm), -[]. iFrame "L". iSplitL; last first.
@@ -565,7 +584,7 @@ Section puniq.
   Lemma vplace_conv_struct_unfold {𝔅l 𝔄} Lay (K: pctx (structₛ Lay 𝔅l) 𝔄) κx (tyl: typel 𝔅l) :
     vplace_conv K κx (OfTy (struct_ty Lay tyl)) (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) (=).
   Proof.
-    apply vplace_conv_sized; [intros _; by rewrite lty_excl_struct_ofty|].
+    apply vplace_conv_sized; [apply hole_xok_of_nil; intros ?; first [done|exact (lty_excl_struct_ofty _ _ tyl)]|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "#LFT #PROPH #UNIQ _ _ #Gk G _ _ _ H".
     have Hrsv : ∀ ζl, prfn_rsv (lty_rfn (OfTy (struct_ty Lay tyl)) (pctx_get K x) ζm (pctx_vpath K)) ζl →
       prfn_rsv (lty_rfn (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) (pctx_get K x) ζm (pctx_vpath K)) (ζl ++ []).
@@ -591,7 +610,7 @@ Section puniq.
   Lemma vplace_conv_struct_fold {𝔅l 𝔄} Lay (K: pctx (structₛ Lay 𝔅l) 𝔄) κx (tyl: typel 𝔅l) :
     vplace_conv K κx (StructLty Lay (hmap (λ _ ty, OfTy ty) tyl)) (OfTy (struct_ty Lay tyl)) (=).
   Proof.
-    apply vplace_conv_sized; [intros _; by rewrite lty_excl_struct_ofty|].
+    apply vplace_conv_sized; [apply hole_xok_of_nil; intros ?; first [done|exact (lty_excl_struct_ofty _ _ tyl)]|].
     iIntros (x ζm dh gh D tid lh tπh bkh G E ? HE ???) "#LFT #PROPH #UNIQ _ _ #Gk G _ £ _ H".
     iDestruct (lc_weaken 1 with "£") as "£"; [lia|].
     destruct (pctx_uend K) as [κ|] eqn:Hu.

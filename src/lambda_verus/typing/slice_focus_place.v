@@ -33,8 +33,34 @@ Section slice_focus_place.
 
   Lemma lty_excl_sliceat_elem b {𝔄} (lt: lty 𝔄) px :
     lty_colok b lt = true → pat_blk_lfts (lty_pat lt) = [] →
-    lty_excl (SliceAtLty lt px lt) = lty_excl (SliceLty lt).
-  Proof. intros Hc Hp. by rewrite /= (lty_colok_excl b lt). Qed.
+    lty_xexcl (SliceAtLty lt px lt) = lty_xexcl (SliceLty lt).
+  Proof.
+    intros Hc Hp. have Hx := lty_colok_excl b lt Hc Hp.
+    apply lty_xexcl_ext=> [[n|]]; cbn [slty_excl]; rewrite Hx //=.
+    induction (seq 0 n) as [|j js IH]; [done|]. simpl. by case_decide.
+  Qed.
+
+  Lemma lty_xexcl_slice_of_nil {𝔄} (lt: lty 𝔄) : lty_excl lt = [] → lty_xexcl (SliceLty lt) = λ _, [].
+  Proof.
+    intros Hx. apply functional_extensionality. intros [n|]; rewrite /lty_xexcl; cbn [slty_excl]; [|done].
+    rewrite Hx. induction (seq 0 n) as [|j js IH]; [done|]. by rewrite /= IH.
+  Qed.
+
+  (** The exclusive bytes of the focus and the unfocus of a uniform slice place whose elements
+      have none. *)
+  Lemma lty_vxeq_sliceat_focus b {𝔄} (lt: lty 𝔄) px :
+    lty_colok b lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_vxeq (SliceLty lt) (SliceAtLty lt px lt).
+  Proof.
+    intros Hc Hp. have Hx := lty_xexcl_slice_of_nil lt (lty_colok_excl b lt Hc Hp).
+    apply lty_vxeq_of_xnil; [done|]. by rewrite (lty_excl_sliceat_elem b).
+  Qed.
+
+  Lemma lty_vxeq_sliceat_unfocus b {𝔄} (lt: lty 𝔄) px :
+    lty_colok b lt = true → pat_blk_lfts (lty_pat lt) = [] → lty_vxeq (SliceAtLty lt px lt) (SliceLty lt).
+  Proof.
+    intros Hc Hp. have Hx := lty_xexcl_slice_of_nil lt (lty_colok_excl b lt Hc Hp).
+    apply lty_vxeq_of_xnil; [|done]. by rewrite (lty_excl_sliceat_elem b).
+  Qed.
 
   Lemma lty_num_receipts_sliceat_elem {𝔄} (lt: lty 𝔄) px :
     (∀ e mm, lty_ncol lt e mm = 0) →
@@ -128,7 +154,7 @@ Section slice_focus_place.
       apply int_ty_val_inv in Hw as [-> Hr]. iPureIntro. split; [by exists i|].
       by rewrite /px_len Hpv.
     - apply (vhole_conv_concats K Ks _ _ _ (λ ys (xl: plist (~~) [intₛ usize]), Z.to_nat (phd xl) < length ys));
-        [done|done|done|done|by apply pat_blk_sliceat_elem|by apply (lty_excl_sliceat_elem false)| |].
+        [done|done|done|done|by apply pat_blk_sliceat_elem|by apply (lty_vxeq_sliceat_focus false)| |].
       + intros. by apply lty_rfn_sliceat_same.
       + intros xl [Hok Hl] ? ? E' ? ζm ys q tπ d g tid l Hy. apply (slice_focus_bconv _ false); [done|].
         split; [done|]. by rewrite Hl.
@@ -198,7 +224,7 @@ Section slice_focus_place.
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_sliceat_same.
     - by iIntros.
     - apply (vhole_conv_concats K Ks _ _ _ (λ ys (_: plist (~~) []), k < length ys));
-        [done|done|done|done|by apply pat_blk_sliceat_elem|by apply (lty_excl_sliceat_elem false)| |].
+        [done|done|done|done|by apply pat_blk_sliceat_elem|by apply (lty_vxeq_sliceat_focus false)| |].
       + intros. by apply lty_rfn_sliceat_same.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l Hy. by apply (slice_focus_bconv _ false).
     - by iIntros.
@@ -258,7 +284,7 @@ Section slice_focus_place.
     - intros. by rewrite /lt /lt' !lty_rfn_plug lty_rfn_sliceat_same.
     - by iIntros.
     - apply (vhole_conv_concats K Ks _ _ _ (λ ys (_: plist (~~) []), True));
-        [done|done|done|done|by apply pat_blk_slice_elem|by rewrite (lty_excl_sliceat_elem false)| |].
+        [done|done|done|done|by apply pat_blk_slice_elem|by apply (lty_vxeq_sliceat_unfocus false)| |].
       + intros. by rewrite lty_rfn_sliceat_same.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l _. by apply (slice_unfocus_bconv _ false).
     - by iIntros.
@@ -328,7 +354,7 @@ Section slice_focus_place.
       by rewrite /px_len Hpv.
     - apply (vhole_conv_asslice n K ty Ks _ _ _
         (λ ys (xl: plist (~~) [intₛ usize]), Z.to_nat (phd xl) < length ys));
-        [done|done|done|done|by apply pat_blk_sliceat_elem|by apply (lty_excl_sliceat_elem false)| |].
+        [done|done|done|done|by apply pat_blk_sliceat_elem|by apply (lty_vxeq_sliceat_focus false)| |].
       + intros. by apply lty_rfn_sliceat_same.
       + intros xl [Hok Hl] ? ? E' ? ζm ys q tπ d g tid l Hy. apply (slice_focus_bconv _ false); [done|].
         split; [done|]. by rewrite Hl.
@@ -401,7 +427,7 @@ Section slice_focus_place.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_sliceat_same.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ ys (_: plist (~~) []), k < length ys));
-        [done|done|done|done|by apply pat_blk_sliceat_elem|by apply (lty_excl_sliceat_elem false)| |].
+        [done|done|done|done|by apply pat_blk_sliceat_elem|by apply (lty_vxeq_sliceat_focus false)| |].
       + intros. by apply lty_rfn_sliceat_same.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l Hy. by apply (slice_focus_bconv _ false).
     - by iIntros.
@@ -463,7 +489,7 @@ Section slice_focus_place.
     - intros. by rewrite /lt /lt' !(lty_rfn_plug (PAsSlice n ty Ks)) lty_rfn_sliceat_same.
     - by iIntros.
     - apply (vhole_conv_asslice n K ty Ks _ _ _ (λ _ (_: plist (~~) []), True));
-        [done|done|done|done|by apply pat_blk_slice_elem|by rewrite (lty_excl_sliceat_elem false)| |].
+        [done|done|done|done|by apply pat_blk_slice_elem|by apply (lty_vxeq_sliceat_unfocus false)| |].
       + intros. by rewrite lty_rfn_sliceat_same.
       + intros xl _ ? ? E' ? ζm ys q tπ d g tid l _. by apply (slice_unfocus_bconv _ false).
     - by iIntros.

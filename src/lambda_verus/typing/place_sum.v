@@ -194,7 +194,7 @@ Section typing.
   Proof.
     apply (tctx_oplace_change_bhole _ _ _ _ K);
       [intros; by apply pctx_hnsl_nslice|apply lty_wf_to_all=> s; apply lty_wfg_fold_ofty; [by intros []|done]|
-       by rewrite lty_fold_sum_ofty|done|done|done|].
+       by rewrite lty_fold_sum_ofty|done|done|hole_xok_solve|].
     iIntros (bk iv y ζm q tπ d g tid l Hv) "_ H !>".
     iEval (rewrite ltype_obownb_unfat //) in "H".
     iDestruct (sum_ofty_bown_rfn with "H") as (fbs Hb [y0 ->]) "H". iExists _, (λ _, bt_leaf fbs).

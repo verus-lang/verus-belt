@@ -2992,7 +2992,7 @@ Section lty_share_view2.
         [solve_ndisj|done| |].
       { intros k' Hk'. rewrite /uslots decide_False; [by eexists|].
         intros (j & ks & k'' & Hks & Hk'' & Hlt & Heq)%elem_of_union_excl.
-        rewrite /ults_excl in Hks. apply hcmap_lookup_inv in Hks as (j' & <- & ->).
+        apply ults_vexcl_lookup_inv in Hks as (j' & <- & ->).
         rewrite list_lookup_fmap llookup_lookup /= in Hlt.
         destruct (lts +!! j') as [lt|] eqn:Hj'; [|set_solver].
         apply (Hk j'); [|lia]. apply Hvm, Hsome. by rewrite Hj'. }
@@ -3755,7 +3755,7 @@ Section lty_share_view4.
     rewrite big_sepL2_sep. iDestruct "V" as "[V #Ss]".
     iDestruct (big_sepL2_const_sepL_l with "V") as "[%Hlb V]". iSplitL "V"; [by iFrame|].
     (* The bytes of the array: those of its elements, side by side. *)
-    rewrite /lty_sv (lty_vsize_sshape (ArrayLty n lt)) //. cbn [lty_vknown lty_blft lty_excl syn_nocellv].
+    rewrite /lty_sv (lty_vsize_sshape (ArrayLty n lt)) //. cbn [lty_vknown lty_blft slty_excl syn_nocellv].
     destruct (syn_sized 𝔄 && lty_vknown lt) eqn:Hk; last first.
     { iSplit; [iApply sv_bytes_unknown|]. iPureIntro. intros [Hs|Hs]; [by apply syn_sized_slice in Hs|done]. }
     apply andb_true_iff in Hk as [Hs Hk]. have ? : Sized 𝔄 by rewrite /Sized Hs.
@@ -3831,7 +3831,7 @@ Section lty_share_view4.
     iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">[$ [[V1 [#S1 %Hl1]] [V2 [#S2 %Hl2]]]] !>".
     cbn [lty_view]. rewrite (concat_node_rfn lt1 lt2 px _ _ xs ζm q) //. iSplitL "V1 V2"; [by iFrame|].
     (* The bytes of the split slice: those of its parts, side by side. *)
-    rewrite /lty_sv (lty_vsize_sshape (ConcatLty lt1 lt2 px)); [|by simpl; split]. cbn [lty_vknown lty_blft lty_excl].
+    rewrite /lty_sv (lty_vsize_sshape (ConcatLty lt1 lt2 px)); [|by simpl; split]. cbn [lty_vknown lty_blft slty_excl].
     iEval (rewrite (lty_vsize_sshape lt1) //) in "S1". iEval (rewrite (lty_vsize_sshape lt2) //) in "S2".
     rewrite (lty_vsize_sshape lt1) // in Hl1. rewrite (lty_vsize_sshape lt2) // in Hl2.
     destruct ((negb (px_end px) || bool_decide (lty_excl lt2 = [])) && lty_vknown lt1 && lty_vknown lt2)
@@ -3934,6 +3934,29 @@ Section lty_share_view4.
     intros Hs. exact (share_view_sshape_nil_gen bk lt Hs [] κ m segs ζm q bπ d g g' tid l G E eq_refl).
   Qed.
 
+  (** The exclusive bytes of a place whose size is known from its type, at an unknown length,
+      are among those at any length. *)
+  Lemma slty_excl_vknown_incl {𝔄} (lt: lty 𝔄) n :
+    lty_vknown lt → ∀ k, k ∈ lty_excl lt → k ∈ slty_excl (Some n) lt.
+  Proof.
+    revert n. induction lt; intros n0 Hv x Hin; cbn [slty_excl lty_vknown] in *; try done.
+    - by rewrite slty_excl_sized.
+    - apply andb_prop_elim in Hv as [[Hp Hl]%andb_prop_elim Hr].
+      apply elem_of_app in Hin as [Hin|Hin]; apply elem_of_app; [left; by apply IHlt1|right].
+      apply elem_of_list_fmap in Hin as (x' & -> & Hx'). apply elem_of_list_fmap. exists x'.
+      destruct (px_end px) eqn:He.
+      + simpl in Hp. apply bool_decide_unpack in Hp. rewrite Hp in Hx'. by apply not_elem_of_nil in Hx'.
+      + rewrite (px_len_nend px n0 0 He). split; [done|]. by apply IHlt2.
+  Qed.
+
+  Lemma sv_bytes_slty_excl κ {𝔄} (lt: lty 𝔄) n nc bπ sz g l :
+    sv_bytes κ (lty_excl lt) (lty_vknown lt) nc bπ sz g l -∗
+    sv_bytes κ (slty_excl (Some n) lt) (lty_vknown lt) nc bπ sz g l.
+  Proof.
+    iIntros "(%X & %HX & S)". iExists X. iFrame "S". iPureIntro.
+    intros Hu k Hk Hn. apply slty_excl_vknown_incl; [done|]. by apply HX.
+  Qed.
+
   Lemma share_view_asslice {𝔄} n `{!ArrayLen n} (ty: type 𝔄) (lt: lty (sliceₛ 𝔄)) :
     lty_sshape lt → lty_fold lt = slice_ty ty →
     share_view_bstmt lt → share_view_bstmt (AsSliceLty n ty lt).
@@ -3974,6 +3997,7 @@ Section lty_share_view4.
         iEval (rewrite lty_vsize_sshape //) in "S". rewrite -Hv.
         by iApply (sv_bytes_nc_mono with "S"). }
     iModIntro. iApply (step_fupdN_wand with "Upd"). iIntros ">($ & V & S) !>".
+    iDestruct (sv_bytes_slty_excl _ _ n with "S") as "S".
     cbn [lty_view]. rewrite (view_asslice_rfn κ n ty lt _ y ζm q) // Hsz. iFrame "V S".
     iApply (lguards_weaken_later with "Pad"). lia.
   Qed.

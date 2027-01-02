@@ -106,6 +106,13 @@ Section slice_enum_place.
     - apply bool_decide_eq_true. induction tyl as [|??? tyl IH]; [simpl; lia|]. exact IH.
   Qed.
 
+  Lemma lty_xexcl_sumany_ofty {EL 𝔄l} (tyl: typel 𝔄l) :
+    lty_xexcl (SumAnyLty EL (hmap (λ _ ty, OfTy ty) tyl)) = λ _, [].
+  Proof.
+    apply functional_extensionality=> m.
+    apply (lty_colok_sexcl false); [apply lty_colok_sumany_ofty|apply pat_blk_sumany_ofty].
+  Qed.
+
   Lemma lty_ncol_sumany_ofty {EL 𝔄l} (tyl: typel 𝔄l) e mm :
     lty_ncol (SumAnyLty EL (hmap (λ _ ty, OfTy ty) tyl)) e mm = 0.
   Proof. cbn [lty_ncol]. induction tyl as [|??? tyl IH]; [done|]. exact IH. Qed.
@@ -140,13 +147,14 @@ Section slice_enum_place.
     (∀ x ζm q, rfn_conv (lty_rfn lte x ζm q) (lty_rfn lte' x ζm q)) ∧
     (∀ (iv: bool) bk m x ζm q tπ d g tid l,
       ltype_obownb bk true false false iv lte m (lty_pat lte) (lty_rfn lte x ζm q) tπ d g tid l ⊢
-      ltype_obownb bk true false false iv lte' m (lty_pat lte') (lty_rfn lte' x ζm q) tπ d g tid l).
+      ltype_obownb bk true false false iv lte' m (lty_pat lte') (lty_rfn lte' x ζm q) tπ d g tid l) ∧
+    lty_xexcl lte' = lty_xexcl lte.
 
   Lemma elem_conv_noview_plug {𝔅 𝔄} (Ke: pctx 𝔅 𝔄) (X X': lty 𝔅) :
     pctx_fields Ke → pat_blk_lfts (lty_pat (pctx_plug Ke X)) = [] →
     elem_conv_noview X X' → elem_conv_noview (pctx_plug Ke X) (pctx_plug Ke X').
   Proof.
-    intros HK Hp (Hf & HpX & HpX' & Hc & Hn & Hw & Hr & Ho). split_and!.
+    intros HK Hp (Hf & HpX & HpX' & Hc & Hn & Hw & Hr & Ho & Hxe). split_and!.
     - by apply lty_fold_plug_eq'.
     - done.
     - rewrite lty_pat_plug. rewrite lty_pat_plug in Hp.
@@ -161,7 +169,23 @@ Section slice_enum_place.
     - intros y ζm q. rewrite !lty_rfn_plug. by apply rfn_conv_pctx_fields.
     - iIntros (iv bk m y ζm q tπ d g tid l). rewrite !lty_rfn_plug !lty_pat_plug.
       apply obown_plug_fields; [done|]. intros. apply Ho.
+    - by rewrite !lty_xexcl_plug Hxe.
   Qed.
+
+  Lemma elem_conv_noview_xexcl {𝔄} (lte lte': lty 𝔄) :
+    elem_conv_noview lte lte' → lty_xexcl (SliceLty lte') = lty_xexcl (SliceLty lte).
+  Proof. intros (_ & _ & _ & _ & _ & _ & _ & _ & H). by apply lty_xexcl_slice_eq. Qed.
+
+  Lemma elem_conv_noview_vxeq {𝔄} (lte lte': lty 𝔄) :
+    elem_conv_noview lte lte' → lty_vxeq (SliceLty lte) (SliceLty lte').
+  Proof.
+    intros Hc. have Hx := elem_conv_noview_xexcl lte lte' Hc. destruct Hc as (_ & Hp & Hp' & Hc & _).
+    by apply lty_vxeq_slice_elem.
+  Qed.
+
+  Lemma elem_conv_noview_hole_xok {𝔄 𝔅} (K: pctx (sliceₛ 𝔄) 𝔅) (lte lte': lty 𝔄) R :
+    elem_conv_noview lte lte' → hole_xok K (SliceLty lte) (SliceLty lte') R.
+  Proof. intros (_ & Hp & Hp' & Hc & _). by apply hole_xok_slice_elem. Qed.
 
   Lemma elem_conv_noview_ofty_sumany {EL 𝔄l} `{!TCForall Sized 𝔄l} (tyl: typel 𝔄l) :
     elem_conv_noview (OfTy (enum_ty EL tyl)) (SumAnyLty EL (hmap (λ _ ty, OfTy ty) tyl)).
@@ -179,6 +203,7 @@ Section slice_enum_place.
       simpl. split_and!; [done|done| |done]. destruct (wp_uk s); simpl; done.
     - intros x ζm q. apply rfn_conv_ofty_sumany.
     - iIntros (iv bk m x ζm q tπ d g tid l). by iApply ofty_sumany_obown.
+    - by rewrite lty_xexcl_sumany_ofty.
   Qed.
 
   Lemma elem_conv_sumany_fold {EL 𝔄l} (tyl: typel 𝔄l) :
@@ -194,6 +219,7 @@ Section slice_enum_place.
     - done.
     - intros x ζm q. apply rfn_conv_sumany_ofty.
     - iIntros (iv bk m x ζm q tπ d g tid l). by iApply sumany_ofty_obown.
+    - by rewrite lty_xexcl_sumany_ofty.
   Qed.
 
   (** ** The slice place of converted elements *)
@@ -220,7 +246,7 @@ Section slice_enum_place.
     ltype_obownb bk o false false iv (SliceLty lte') m (lty_pat (SliceLty lte'))
       (lty_rfn (SliceLty lte') ys ζm q) tπ d g tid l.
   Proof.
-    intros (_ & Hp & Hp' & _ & _ & _ & _ & Ho).
+    intros (_ & Hp & Hp' & _ & _ & _ & _ & Ho & _).
     rewrite !ltype_obown_slice_elem //. iDestruct 1 as (tπs Ht) "B". iExists tπs. iSplit; [done|].
     iApply (big_sepL2_mono with "B"). iIntros (j x tπ' _ _) "H". by iApply Ho.
   Qed.
@@ -247,7 +273,7 @@ Section slice_enum_place.
     destruct (pctx_pos_oplace n K) as (Hv & _).
     apply (tctx_oplace_change_bhole _ _ _ _ K);
       [by intros|rewrite /lty_wf_to /lty_wf_at; by apply lty_wfg_slice_elem_noview|by rewrite /= Hf|done|
-       intros e mm; cbn [lty_num_receipts]; apply Hn|done|].
+       intros e mm; cbn [lty_num_receipts]; apply Hn|(first [by eapply elem_conv_noview_hole_xok | by eapply elem_conv_noview_vxeq | hole_xok_solve | xexcl_solve | by eapply elem_conv_noview_xexcl])|].
     by apply slice_elem_noview_bconv.
   Qed.
 
@@ -271,7 +297,7 @@ Section slice_enum_place.
     - intros. by apply rfn_conv_slice_elem_noview.
     - by iIntros.
     - apply (vhole_conv_concats_rfn K PHole _ _ (λ _, True) (λ _ _, True));
-        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|done| |].
+        [done|done|done|by rewrite /= Hf|apply pat_blk_slice_elem, Hp'|(first [by eapply elem_conv_noview_hole_xok | by eapply elem_conv_noview_vxeq | hole_xok_solve | xexcl_solve | by eapply elem_conv_noview_xexcl])| |].
       + intros. by apply rfn_conv_slice_elem_noview.
       + iIntros (xl _ bk iv E' m ζm ys q tπ d g tid l _) "H !>". iSplit; [done|].
         by iApply slice_elem_noview_obown.
