@@ -340,26 +340,22 @@ Section slice_uniq_place.
     intros xl xs ζm q HQ HP. apply rfn_conv_eq. by rewrite !lty_rfn_plug (Hr xl _ _ _ HQ HP).
   Qed.
 
-  (** The same at a slice-typed referent (without concatenation steps), with a precondition that
-      also sees the blocking map and the path of the referent, for a new place whose blocked
+  (** The same at a compound referent ([lty_is_cpd], not at a fat position), with a precondition
+      that also sees the blocking map and the path of the referent, for a new place whose blocked
       lifetimes are among those of the old one; the conversion of the contents in [Owned 0]
       mode gets the receipt of their depths. *)
-  Lemma uniq_hole_conv_slice_rfnmFI {𝔄 ℭl} `{!Sized 𝔄} κ (X X': lty (sliceₛ 𝔄))
-      (F: list (~~𝔄) → lpath → blk_map → blk_map)
-      (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
-    lty_sshape X → lty_sshape X' → lty_fold X' = lty_fold X →
+  Lemma uniq_hole_conv_cpd_rfnmFI {𝔄 ℭl} κ (X X': lty 𝔄)
+      (F: ~~𝔄 → lpath → blk_map → blk_map)
+      (Q: plist (~~) ℭl → Prop) (P: ~~𝔄 → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
+    lty_is_cpd X → lty_is_cpd X' → lty_fatb X = false → lty_fatb X' = false → lty_fold X' = lty_fold X →
     (∀ xl xs ζm q, Q xl → P xs ζm q xl → rfn_conv (lty_rfn X xs ζm q) (lty_rfn X' xs (F xs q ζm) q)) →
-    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, lazyE ⊆ E → ptr_valid_range l (syn_vbsize (𝔄:=sliceₛ 𝔄) ys) →
+    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, lazyE ⊆ E → ptr_valid_range l (syn_vbsize ys) →
       P ys ζm q xl → ⧖(S d `max` g) -∗
       ltype_obown false false false false X 0 (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
       ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys (F ys q ζm) q) tπ d g tid l) →
     uniq_hole_convmFI κ X X' F Q P R.
   Proof.
-    intros HX HX' Hf Hr Hc.
-    have Hc1 : lty_is_cpd X by apply lty_sshape_is_cpd.
-    have Hc1' : lty_is_cpd X' by apply lty_sshape_is_cpd.
-    have Hn1 : lty_fatb X = false by apply lty_sshape_fatb.
-    have Hn1' : lty_fatb X' = false by apply lty_sshape_fatb.
+    intros Hc1 Hc1' Hn1 Hn1' Hf Hr Hc.
     iIntros (Huok xl x ζm q0 ξi d g tid l G E HQ HP ? HE Hvl) "#LFT #PROPH #UNIQ #Mx #Gk G £ H".
     destruct (Hr xl x ζm q0 HQ HP) as (Hpm & Hden & Hrsv & _).
     have ?: ↑NllftG ⊆ E. { trans lazyE; [apply lazyE_NllftG|done]. }
@@ -405,6 +401,22 @@ Section slice_uniq_place.
     iMod (fupd_mask_mono with "(Back H1 H2)") as "G"; [done|].
     iModIntro. iSplit; [done|]. iFrame "G". rewrite ltype_own_cp_uniq_cpd // Hf utok_false. iFrame "C' U".
     iPureIntro. by apply lty_feq_ufeq, (lty_uok_feq _ URoot).
+  Qed.
+
+  (** The same at a slice-typed referent (without concatenation steps). *)
+  Lemma uniq_hole_conv_slice_rfnmFI {𝔄 ℭl} `{!Sized 𝔄} κ (X X': lty (sliceₛ 𝔄))
+      (F: list (~~𝔄) → lpath → blk_map → blk_map)
+      (Q: plist (~~) ℭl → Prop) (P: list (~~𝔄) → blk_map → lpath → plist (~~) ℭl → Prop) (R: Prop) :
+    lty_sshape X → lty_sshape X' → lty_fold X' = lty_fold X →
+    (∀ xl xs ζm q, Q xl → P xs ζm q xl → rfn_conv (lty_rfn X xs ζm q) (lty_rfn X' xs (F xs q ζm) q)) →
+    (∀ xl, Q xl → ∀ E ζm ys q tπ d g tid l, lazyE ⊆ E → ptr_valid_range l (syn_vbsize (𝔄:=sliceₛ 𝔄) ys) →
+      P ys ζm q xl → ⧖(S d `max` g) -∗
+      ltype_obown false false false false X 0 (lty_pat X) (lty_rfn X ys ζm q) tπ d g tid l ={E}=∗
+      ⌜R⌝ ∗ ltype_obown false false false false X' 0 (lty_pat X') (lty_rfn X' ys (F ys q ζm) q) tπ d g tid l) →
+    uniq_hole_convmFI κ X X' F Q P R.
+  Proof.
+    intros HX HX' Hf Hr Hc. apply uniq_hole_conv_cpd_rfnmFI;
+      [by apply lty_sshape_is_cpd|by apply lty_sshape_is_cpd|by apply lty_sshape_fatb|by apply lty_sshape_fatb|done..].
   Qed.
 
   Lemma uniq_hole_conv_slice_rfnmF {𝔄 ℭl} `{!Sized 𝔄} κ (X X': lty (sliceₛ 𝔄))

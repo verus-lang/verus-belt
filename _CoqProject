@@ -397,6 +397,7 @@ src/lambda_verus/typing/slice_box_arr.v
 src/lambda_verus/typing/slice_box_arr_own.v
 src/lambda_verus/typing/slice_union_col.v
 src/lambda_verus/typing/slice_union_absorb.v
+src/lambda_verus/typing/slice_union_arr.v
 src/lambda_verus/typing/slice_union_unblock.v
 src/lambda_verus/typing/slice_union_unblock_own.v
 src/lambda_verus/typing/slice_share_own.v

@@ -1065,3 +1065,96 @@ No existing printed statement changed: the diff of `design_docs/interface.md` ag
 7. Arrays that are struct fields (`&mut s.a[i].0`; plan in `design_docs/slice-unfold-handover.md`).
 8. The column unblock at a split part in `Owned` mode below a unique borrow without a box.
 9. The split-part version of the element-wise rules (optional).
+
+## Round 10 (branch `slice-leftovers-10`, from `origin/main` 45e3644b)
+
+Scope (coordinator, 2027-01-02): vexcl example 2; R8.2's array part; then the rest of the queue.
+
+### R10.1 vexcl example 2: the join at the union field of a focused slice element (done)
+
+examples/union_sum_join_slice.v (from the draft b434af5d of `slice-leftovers-9-wip`, now in
+`_CoqProject`): `pick_at_type`, `match v[i].0.a { Some(ref mut x) => r = x, None => r = other };
+v[i].1 = 5; *r = ( *r ).wrapping_add(1)` for `v: &mut [(U, u32)]`, `union U { a: Option<u32>, b:
+u64 }`. The RustHorn specification is proved (no new rule). Lemmas of the proof:
+- `cur_write`: the current value of `v` after the write of `v[i].1` (`pctx_bset`/`pctx_set` at
+  `PUniq α (Kel1 α vi)`) is `<[ii := -[phd (nth ii cur wE); 5]]> cur` (at `ii = px_len
+  (VariableLength vi) 0 < length cur`); `fut_write`, `fut_irrel`: the future value depends on the
+  prophecy variable only (`uniq_prvar_app_irrel`, the proof irrelevance of the inhabitant).
+- `vals_den` (from the draft): the values as Rust sees them of the refinement of the
+  `SliceAtLty` after the write.
+- Notes for such proofs: after `destruct a0 as [[]|[a|[]]]` (the variant), `simpl` then
+  `rewrite /k_at_spec; cbn - [uniq_bor_future lty_rfn prfn_den pctx_bset pctx_set]` keeps the
+  goal small; the element types of the rules differ syntactically from those of the
+  specification (`structₛ EL ([] ++ …)`), so `lia` does not identify `length ys` across them
+  (use `exact`), `destruct (nth k ys wE) … eqn:Hn; rewrite ?Hn` instead of `destruct`, and
+  `rewrite uniq_bor_future_eq` fails where `rewrite /uniq_bor_future /=` and `proof_irrel` on
+  the two inhabitants work; `blk_lookup_opt` at a symbolic path: `cbn; by rewrite decide_True`.
+  A `do'` binder breaks the parser (`do` is a keyword).
+
+### R10.2 R8.2's array part: implemented, stopped at a design question
+
+Done (internal lemmas and rules, nothing printed):
+- pctx_xacc.v: `pctx_svexcl_app` (the exclusive bytes of a region context at `X' ≡ₚ X ++ Z`, with
+  the bound on `Z` only; `pctx_svexcl_perm` is its corollary at `X = []`), and the partial
+  exchange `pctx_obgownb_xexchp`: the bytes `fbs` at the offset `k` of the hole at the backend of
+  the hole, below unions without valid siblings (`PctxUExcl K`), give the bytes at the backend of
+  the root and the frame at `λ _, X1` for any `X1 ≡ₚ X0 ++ seq k (length fbs)`; it outputs
+  `pctx_ufit K nh`. With `fbs = []` it is the permutation invariance of a frame's exclusive
+  bytes.
+- slice_uniq_place.v: `uniq_hole_conv_cpd_rfnmFI` (the conversion of a compound referent, not at
+  a fat position); `uniq_hole_conv_slice_rfnmFI` is its corollary (same statement).
+- slice_union_arr.v (new): `obown_ucpos_phantom_bk` (the phantom blocked leaf of an element at
+  any backend: the bytes of the leaf at the backend of the element, and the element from these
+  bytes in memory), `big_sepL2_fold_upd` (a pass over the elements of a node threading the
+  frame), `asslice_absorb_union_bconv` (the absorb at `pctx_plug Ka (AsSliceLty n tya
+  (SliceAtLty lt px lt'))` at the backend `[]`: the frame of `Ka` goes from the exclusive bytes
+  `col_mix … 0` to `col_mix … n`, one element per step), `asslice_ucpos_bconv` and
+  `vhole_conv_asslice_ucpos_rfnI` (a conversion at the slice place of an array below union
+  fields at the same refinement whose exclusive bytes are a permutation of the old ones), and
+  the rules `ghost_vplace_asslice_absorb_union` / `type_vplace_asslice_absorb_union_instr`,
+  `ghost_vplace_asslice_focus_blk_union_path` / `type_vplace_asslice_focus_blk_union_path_instr`,
+  `ghost_vplace_asslice_unfocus_blk_union` / `type_vplace_asslice_unfocus_blk_union_instr`
+  (premises: `pctx_ucpos Ka`, `PctxUExcl Ka`, `is_Some (pctx_uend K) ∨ pctx_ltail K = true`, and
+  those of the existing `asslice` rules; the focus/unfocus ones without concatenation steps).
+- Internal choices: the exchange at constant `Xh` (the general ones by
+  `pctx_obgownb_xh_hlen`); the frame's permutations by `pctx_obgownb_xexchp` at `[]` instead of a
+  separate permutation lemma for frames; the conversions at the hole of `K` (the union
+  referent, where no union sees the hole) with the frame of `Ka` opened inside
+  (`ltype_obown_gplug_open`).
+
+Finding (why stopped): a focused element is not well formed below a union field. `lty_wknode`
+requires `wp_meta s = true` at `SliceAtLty` (the program has the metadata of the slice);
+`wpos_child` (the position of a union field) sets `wp_meta` to `false` and `wpos_slice` (the
+slice place of an array) keeps it. So `type_vplace_asslice_focus_path_instr` (and the const and
+`blk` forms) cannot be applied below a union field: in the draft example (`union U { a: [(u32,
+u32); 4], b: [u8; 32] }`, `&mut u.a[i].0` while writing `u.a[k].1`) the typing goes through the
+invalidation of `b`, the unfold at `a`, `type_unfold_vplace_asslice_instr` and the unfold of the
+elements, and stops at the focus on `u.a[i]`: its premise `wp_meta (pctx_pos (PUniq α (PUnionF
+UL Utl +[None; None] 0 wA PHole))) = true` is `false = true`. The new rules are sound but not
+reached, so they are not in the manifest.
+
+Design question for the user: should the slice place of an array have the metadata of its
+slice wherever the array is (its length `n` is static; the program of the place is `PEUnsize n`,
+whose metadata is the constant `n`)? That is a change of the printed `wpos_slice` (or of the
+position of `AsSliceLty`'s child in `lty_wfg`, and `pctx_gpos` at `PAsSlice`), a weakening of the
+well-formedness but a change of printed definitions; the soundness obligations are at the uses
+of `wp_meta` (the index checks of `PEIndex` against the metadata). With it, the example and the
+unblock (a partial `pctx_obgownb_xret`, the reverse exchange) are the remaining work of R8.2's
+array part. The same question concerns remaining item 6 (arrays that are struct fields: a field
+that is not the unsized tail of a struct has no metadata either, `wpos_field`). Note: the record
+of the `wp_meta` premise in `design_docs/slice-unfold-handover.md` ("no example and no Rust program
+loses the focus") does not hold for arrays at a union field or at a field that is not the tail of
+a struct (`u.a[i]`, `s.a[i]` with `a: [T; n]`).
+
+### Remaining items (not done on `slice-leftovers-10`)
+
+1. R8.2's array part: the decision above; then the example, the column unblock below a union
+   field (partial `_xret`), the manifest entries of the new rules. Its enum-payload part (a
+   column of `Some` payloads of a union field) also needs the partial exchange.
+2. The `Owned` form of `unblock_tctx_vplace_slice_col_sumany` (plan in round 7).
+3. Stage 9, the rest: the field-focused column unfold; shared fields through union columns.
+4. Prophecy-dependent `&mut` referents in the column form (`syn_pindep 𝔇 = false`).
+5. The D3 (b) freeze (plan in `design_docs/slice-unfold-handover.md`).
+6. Arrays that are struct fields (`&mut s.a[i].0`; plan in `design_docs/slice-unfold-handover.md`).
+7. The column unblock at a split part in `Owned` mode below a unique borrow without a box.
+8. The split-part version of the element-wise rules (optional).
