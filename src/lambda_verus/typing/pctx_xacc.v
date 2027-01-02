@@ -526,30 +526,68 @@ End xslots.
 Section xframe.
   Context `{!typeG Σ}.
 
-  (** The offset of the hole (as [pctx_hole_offset], which does not depend on the value). *)
-  Fixpoint pctx_hoffset {𝔅 𝔄} (K: pctx 𝔅 𝔄) : nat :=
+  (** The offset of the hole (as [pctx_hole_offset], which does not depend on the value), at the
+      length [m] of the slice at the root ([pctx_nendm]). *)
+  Fixpoint pctx_hoffsetm {𝔅 𝔄} (m: option nat) (K: pctx 𝔅 𝔄) : nat :=
     match K with
     | PHole => 0
-    | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) + pctx_hoffset K
+    | @GPField _ _ _ 𝔄lb 𝔄 𝔄la L u _ K _ => struct_goffset L u (𝔄lb ++ 𝔄 :: 𝔄la) PMThin (length 𝔄lb) + pctx_hoffsetm None K
     | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => 0
-    | @PSum _ _ _ 𝔄l EL _ i _ K => enum_offset EL 𝔄l i + pctx_hoffset K
-    | @PUnionF _ _ _ 𝔄l UL _ _ i _ K => union_offset UL 𝔄l i + pctx_hoffset K
-    | POpened _ _ _ K | PConcatL K _ _ | PElem _ K | PAsSlice _ _ K | PAsArray _ _ _ K => pctx_hoffset K
-    | @PConcatR _ _ _ 𝔄' _ K px => px_len px 0 * syn_bsize 𝔄' + pctx_hoffset K
-    | @PSliceAt _ _ _ 𝔄' _ px _ K => px_len px 0 * syn_bsize 𝔄' + pctx_hoffset K
+    | @PSum _ _ _ 𝔄l EL _ i _ K => enum_offset EL 𝔄l i + pctx_hoffsetm None K
+    | @PUnionF _ _ _ 𝔄l UL _ _ i _ K => union_offset UL 𝔄l i + pctx_hoffsetm None K
+    | POpened _ _ _ K => pctx_hoffsetm m K
+    | PConcatL K _ px =>
+        match m with
+        | Some n => pctx_hoffsetm (Some (px_len px n `min` n)) K
+        | None => pctx_hoffsetm None K
+        end
+    | PElem _ K | PAsArray _ _ _ K => pctx_hoffsetm None K
+    | PAsSlice n _ K => pctx_hoffsetm (Some n) K
+    | @PConcatR _ _ _ 𝔄' _ K px =>
+        match m with
+        | Some n => px_len px n * syn_bsize 𝔄' + pctx_hoffsetm (Some (n - px_len px n)) K
+        | None => px_len px 0 * syn_bsize 𝔄' + pctx_hoffsetm None K
+        end
+    | @PSliceAt _ _ _ 𝔄' _ px _ K => px_len px 0 * syn_bsize 𝔄' + pctx_hoffsetm None K
     end%nat.
+  Notation pctx_hoffset K := (pctx_hoffsetm None K).
+
+  Lemma pctx_hole_offset_hoffsetm {𝔅 𝔄} m (K: pctx 𝔅 𝔄) x :
+    pctx_nendm m K → (∀ n, m = Some n → syn_pmeta x = PMLen n) →
+    pctx_hole_offset K x = pctx_hoffsetm m K.
+  Proof.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in m, x |- *;
+      intros HK Hm; cbn [pctx_hole_offset pctx_hoffsetm pctx_nendm] in *.
+    - done.
+    - destruct HK as [Hd HK]. rewrite (IH None) //.
+      rewrite (struct_goffset_field_static L u 𝔄lb 𝔄f 𝔄la la PMThin (syn_pmeta x)); [done|].
+      by destruct (u && hnilb la && bool_decide _).
+    - done.
+    - by rewrite (IH None).
+    - done.
+    - done.
+    - done.
+    - destruct m as [n|].
+      + have Hl : length x = n by have := Hm n eq_refl; cbn [syn_pmeta]; intros [= ?].
+        rewrite (IH _ _ HK) //. intros n1 [= <-]. cbn [syn_pmeta]. by rewrite length_take Hl.
+      + destruct HK as [He HK]. by rewrite (IH None).
+    - destruct m as [n|].
+      + have Hl : length x = n by have := Hm n eq_refl; cbn [syn_pmeta]; intros [= ?].
+        rewrite Hl (IH _ _ HK) //. intros n1 [= <-]. cbn [syn_pmeta]. by rewrite length_drop Hl.
+      + destruct HK as [He HK]. by rewrite (px_len_nend px _ 0 He) (IH None).
+    - by rewrite (IH None).
+    - rewrite (IH (Some na)) //. intros n1 [= <-]. cbn [syn_pmeta]. by rewrite length_array_to_list.
+    - by rewrite (IH None).
+    - by apply IH.
+    - by rewrite (IH None).
+    - destruct HK as [_ HK]. by rewrite (IH None).
+  Qed.
 
   Lemma pctx_hole_offset_hoffset {𝔅 𝔄} (K: pctx 𝔅 𝔄) x :
     pctx_nend K → pctx_hole_offset K x = pctx_hoffset K.
-  Proof.
-    induction K; intros HK;
-      [done|cbn [pctx_hole_offset pctx_hoffset pctx_nend] in *; destruct HK as [Hd HK];
-        rewrite IHK //;
-        rewrite (struct_goffset_field_static L u 𝔄lb 𝔄 𝔄la la PMThin (syn_pmeta x)); [done|];
-        by destruct (u && hnilb la && bool_decide _)|..];
-      simpl in *; try done;
-      try (destruct HK as [He HK]; rewrite ?(px_len_nend px _ 0 He)); by rewrite IHK.
-  Qed.
+  Proof. intros HK. by apply pctx_hole_offset_hoffsetm. Qed.
 
   (** At each field step of an unfolded union in the region, at the value [x] of the root, the
       [n] bytes of the hole fit in the field and are not exclusive bytes of the context of the
@@ -716,13 +754,13 @@ Section xframe.
       unions of the region), at a length [mx] of the root: those at no exclusive bytes, and [X]
       at the offset of the hole. *)
   Lemma elem_of_pctx_sexcl {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) X n :
-    pctx_in_region K → pctx_nend K → pctx_ufit K n → (∀ j, j ∈ X → j < n) →
-    ∀ k, k ∈ pctx_sexcl mx K (λ _, X) ↔ k ∈ pctx_sexcl mx K (λ _, []) ∨ ∃ j, j ∈ X ∧ k = (pctx_hoffset K + j)%nat.
+    pctx_in_region K → pctx_nendm mx K → pctx_ufit K n → (∀ j, j ∈ X → j < n) →
+    ∀ k, k ∈ pctx_sexcl mx K (λ _, X) ↔ k ∈ pctx_sexcl mx K (λ _, []) ∨ ∃ j, j ∈ X ∧ k = (pctx_hoffsetm mx K + j)%nat.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in mx |- *;
-      intros Hreg Hne Hfit HX k; cbn [pctx_sexcl pctx_hoffset pctx_in_region pctx_ufit pctx_nend] in *; try done;
+      intros Hreg Hne Hfit HX k; cbn [pctx_sexcl pctx_hoffsetm pctx_in_region pctx_ufit pctx_nendm] in *; try done;
       try destruct Hne as [Hpx Hne].
     - split; [intros Hk; right; by exists k|]. intros [Hk|(j & Hj & ->)]; [set_solver|done].
     - rewrite (elem_of_concat_zip_mid _ _ _ _ (pctx_sexcl None K (λ _, [])) _
@@ -736,10 +774,13 @@ Section xframe.
       + destruct Hx as (j & Hj & ->). eexists. split; [done|]. rewrite ex_regroup. exists j. split; [done|lia].
     - rewrite (elem_of_fmap_add _ _ (pctx_sexcl None K (λ _, [])) _ (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat));
         [|by apply IH]. rewrite ex_regroup. fin_ex.
-    - destruct mx; rewrite !elem_of_app (IH _ Hreg Hne Hfit HX k); tauto.
-    - destruct mx as [n0|]; [rewrite (px_len_nend px n0 0 Hpx)|];
-        (rewrite !elem_of_app (elem_of_fmap_add _ _ (pctx_sexcl _ K (λ _, [])) _
-          (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat)); [|by apply IH]); rewrite ex_regroup;
+    - destruct mx; cbn [pctx_sexcl pctx_svexcl pctx_hoffsetm pctx_nendm] in Hne |- *; [|destruct Hne as [_ Hne]];
+        rewrite !elem_of_app (IH _ Hreg Hne Hfit HX k); tauto.
+    - destruct mx as [n0|]; cbn [pctx_sexcl pctx_svexcl pctx_hoffsetm pctx_nendm] in Hne |- *; [|destruct Hne as [Hpx Hne]];
+        [rewrite !elem_of_app (elem_of_fmap_add _ _ (pctx_sexcl _ K (λ _, [])) _
+          (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffsetm (Some (n0 - px_len px n0)) K + j)%nat)); [|by apply IH]
+        |rewrite !elem_of_app (elem_of_fmap_add _ _ (pctx_sexcl _ K (λ _, [])) _
+          (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat)); [|by apply IH]]; rewrite ex_regroup;
         (split; [intros [?|[?|(j & ? & ->)]]|intros [[?|?]|(j & ? & ->)]];
           try (by left; left); try (by left; right); try (by left); try (by right; left);
           right; try right; exists j; split; [done|lia|done|lia]).
@@ -776,15 +817,15 @@ Section xframe.
       (of the variants of the context): those at no exclusive bytes, and [X] at the offset of
       the hole. *)
   Lemma elem_of_pctx_svexcl {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) x ζm q X n :
-    pctx_in_region K → pctx_nend K → pctx_ufit K n → (∀ j, j ∈ X → j < n) → pctx_in K x →
+    pctx_in_region K → pctx_nendm mx K → pctx_ufit K n → (∀ j, j ∈ X → j < n) → pctx_in K x →
     ∀ k, k ∈ pctx_svexcl mx K x ζm q (λ _, X) ↔
-      k ∈ pctx_svexcl mx K x ζm q (λ _, []) ∨ ∃ j, j ∈ X ∧ k = (pctx_hoffset K + j)%nat.
+      k ∈ pctx_svexcl mx K x ζm q (λ _, []) ∨ ∃ j, j ∈ X ∧ k = (pctx_hoffsetm mx K + j)%nat.
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in mx, x, q |- *;
       intros Hreg Hne Hfit HX Hin k;
-      cbn [pctx_svexcl pctx_hoffset pctx_in_region pctx_ufit pctx_nend pctx_in] in *; try done;
+      cbn [pctx_svexcl pctx_hoffsetm pctx_in_region pctx_ufit pctx_nendm pctx_in] in *; try done;
       try destruct Hne as [Hpx Hne].
     - split; [intros Hk; right; by exists k|]. intros [Hk|(j & Hj & ->)]; [set_solver|done].
     - rewrite (elem_of_concat_zip_mid _ _ _ _
@@ -801,11 +842,14 @@ Section xframe.
       rewrite (elem_of_fmap_add _ _ (pctx_svexcl None K y ζm (false :: q) (λ _, [])) _
         (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat)); [|by apply IH]. rewrite ex_regroup. fin_ex.
     - destruct Hin as (_ & _ & _ & _ & Hin).
-      destruct mx; rewrite !elem_of_app (IH _ _ _ Hreg Hne Hfit HX Hin k); tauto.
+      destruct mx; cbn [pctx_sexcl pctx_svexcl pctx_hoffsetm pctx_nendm] in Hne |- *; [|destruct Hne as [_ Hne]];
+        rewrite !elem_of_app (IH _ _ _ Hreg Hne Hfit HX Hin k); tauto.
     - destruct Hin as (_ & _ & _ & _ & Hin).
-      destruct mx as [n0|]; [rewrite (px_len_nend px n0 0 Hpx)|];
-        (rewrite !elem_of_app (elem_of_fmap_add _ _ (pctx_svexcl _ K _ ζm _ (λ _, [])) _
-          (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat)); [|by apply IH]); rewrite ex_regroup;
+      destruct mx as [n0|]; cbn [pctx_sexcl pctx_svexcl pctx_hoffsetm pctx_nendm] in Hne |- *; [|destruct Hne as [Hpx Hne]];
+        [rewrite !elem_of_app (elem_of_fmap_add _ _ (pctx_svexcl _ K _ ζm _ (λ _, [])) _
+          (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffsetm (Some (n0 - px_len px n0)) K + j)%nat)); [|by apply IH]
+        |rewrite !elem_of_app (elem_of_fmap_add _ _ (pctx_svexcl _ K _ ζm _ (λ _, [])) _
+          (λ e, ∃ j, j ∈ X ∧ e = (pctx_hoffset K + j)%nat)); [|by apply IH]]; rewrite ex_regroup;
         (split; [intros [?|[?|(j & ? & ->)]]|intros [[?|?]|(j & ? & ->)]];
           try (by left; left); try (by left; right); try (by left); try (by right; left);
           right; try right; exists j; split; [done|lia|done|lia]).
@@ -899,16 +943,16 @@ Section xframe.
       length [mx] and a value [x] of the root (of the variants of the context), as a list: those
       at [X], and [Z] at the offset of the hole. *)
   Lemma pctx_svexcl_app {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) x ζm q X X' Z n :
-    pctx_in_region K → pctx_nend K → pctx_ufit K n → (∀ j, j ∈ Z → j < n) → pctx_in K x →
+    pctx_in_region K → pctx_nendm mx K → pctx_ufit K n → (∀ j, j ∈ Z → j < n) → pctx_in K x →
     X' ≡ₚ X ++ Z →
     pctx_svexcl mx K x ζm q (λ _, X') ≡ₚ
-      pctx_svexcl mx K x ζm q (λ _, X) ++ ((λ j, pctx_hoffset K + j)%nat <$> Z).
+      pctx_svexcl mx K x ζm q (λ _, X) ++ ((λ j, pctx_hoffsetm mx K + j)%nat <$> Z).
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in mx, x, q |- *;
       intros Hreg Hne Hfit HZ Hin HX;
-      cbn [pctx_svexcl pctx_hoffset pctx_in_region pctx_ufit pctx_nend pctx_in] in *; try done;
+      cbn [pctx_svexcl pctx_hoffsetm pctx_in_region pctx_ufit pctx_nendm pctx_in] in *; try done;
       try destruct Hne as [Hpx Hne].
     - by rewrite fmap_add_0.
     - eapply concat_zip_mid_perm.
@@ -917,9 +961,10 @@ Section xframe.
     - destruct (psum_proj i x) as [y|]; [|done].
       by rewrite (IH _ _ _ Hreg Hne Hfit HZ Hin HX) fmap_app fmap_add_add.
     - destruct Hin as (_ & _ & _ & _ & Hin).
-      destruct mx; rewrite (IH _ _ _ Hreg Hne Hfit HZ Hin HX); by rewrite -!app_assoc (Permutation_app_comm (_ <$> Z)).
+      destruct mx; cbn [pctx_sexcl pctx_svexcl pctx_hoffsetm pctx_nendm] in Hne |- *; [|destruct Hne as [_ Hne]];
+        rewrite (IH _ _ _ Hreg Hne Hfit HZ Hin HX); by rewrite -!app_assoc (Permutation_app_comm (_ <$> Z)).
     - destruct Hin as (_ & _ & _ & _ & Hin).
-      destruct mx as [n0|]; [rewrite (px_len_nend px n0 0 Hpx)|];
+      destruct mx as [n0|]; cbn [pctx_sexcl pctx_svexcl pctx_hoffsetm pctx_nendm] in Hne |- *; [|destruct Hne as [Hpx Hne]];
         by rewrite (IH _ _ _ Hreg Hne Hfit HZ Hin HX) fmap_app fmap_add_add app_assoc.
     - destruct Hin as [_ Hin].
       have E : ∀ Y, concat ((λ j, (λ k', j * syn_bsize 𝔄s + k')%nat <$>
@@ -947,9 +992,9 @@ Section xframe.
 
   (** The same at [X = []]. *)
   Lemma pctx_svexcl_perm {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) x ζm q X n :
-    pctx_in_region K → pctx_nend K → pctx_ufit K n → (∀ j, j ∈ X → j < n) → pctx_in K x →
+    pctx_in_region K → pctx_nendm mx K → pctx_ufit K n → (∀ j, j ∈ X → j < n) → pctx_in K x →
     pctx_svexcl mx K x ζm q (λ _, X) ≡ₚ
-      pctx_svexcl mx K x ζm q (λ _, []) ++ ((λ j, pctx_hoffset K + j)%nat <$> X).
+      pctx_svexcl mx K x ζm q (λ _, []) ++ ((λ j, pctx_hoffsetm mx K + j)%nat <$> X).
   Proof. intros. by apply (pctx_svexcl_app mx K x ζm q [] X X n). Qed.
 
   Lemma pctx_vexcl_perm {𝔅 𝔄} (K: pctx 𝔅 𝔄) x ζm q X n :
@@ -984,17 +1029,39 @@ Section xframe.
     - apply (Hu j ks Hj). by rewrite list_lookup_insert_ne.
   Qed.
 
+  Lemma pctx_thin_ptr_hoffsetm {𝔅 𝔄} m (K: pctx 𝔅 𝔄) n x l :
+    pctx_in_region K → pctx_nendm m K → (∀ n', m = Some n' → syn_pmeta x = PMLen n') →
+    pctx_thin_ptr K n x l = l +ₗ pctx_hoffsetm m K.
+  Proof.
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in m, x, l |- *;
+      intros Hr HK Hm; cbn [pctx_thin_ptr pctx_hoffsetm pctx_nendm pctx_in_region] in *; try done.
+    - by rewrite shift_thin_ptr_0_nat.
+    - destruct HK as [Hd HK].
+      rewrite (IH None) // (struct_goffset_field_static L u 𝔄lb 𝔄f 𝔄la la (syn_pmeta x) PMThin);
+        [by rewrite shift_thin_ptr_assoc_nat|by destruct (u && hnilb la && bool_decide _)].
+    - by rewrite (IH None) // shift_thin_ptr_assoc_nat.
+    - destruct m as [n1|].
+      + have Hl : length x = n1 by have := Hm n1 eq_refl; cbn [syn_pmeta]; intros [= ?].
+        rewrite (IH _ _ _ Hr HK) //. intros n2 [= <-]. cbn [syn_pmeta]. by rewrite length_take Hl.
+      + destruct HK as [He HK]. by rewrite (IH None).
+    - destruct m as [n1|].
+      + have Hl : length x = n1 by have := Hm n1 eq_refl; cbn [syn_pmeta]; intros [= ?].
+        rewrite Hl (IH _ _ _ Hr HK) ?shift_thin_ptr_assoc_nat //.
+        intros n2 [= <-]. cbn [syn_pmeta]. by rewrite length_drop Hl.
+      + destruct HK as [He HK]. by rewrite (px_len_nend px _ 0 He) (IH None) // shift_thin_ptr_assoc_nat.
+    - by rewrite (IH None).
+    - rewrite (IH (Some na)) //. intros n2 [= <-]. cbn [syn_pmeta]. by rewrite length_array_to_list.
+    - by rewrite (IH None) // shift_thin_ptr_assoc_nat.
+    - by apply IH.
+    - by rewrite (IH None).
+    - destruct HK as [_ HK]. by rewrite (IH None) // shift_thin_ptr_assoc_nat.
+  Qed.
+
   Lemma pctx_thin_ptr_hoffset {𝔅 𝔄} (K: pctx 𝔅 𝔄) n x l :
     pctx_in_region K → pctx_nend K → pctx_thin_ptr K n x l = l +ₗ pctx_hoffset K.
-  Proof.
-    induction K in x, l |- *; intros Hr HK;
-      [by rewrite /= shift_thin_ptr_0_nat|cbn [pctx_thin_ptr pctx_hoffset pctx_nend pctx_in_region] in *; destruct HK as [Hd HK];
-        rewrite IHK // (struct_goffset_field_static L u 𝔄lb 𝔄 𝔄la la (syn_pmeta x) PMThin);
-        [by rewrite shift_thin_ptr_assoc_nat|by destruct (u && hnilb la && bool_decide _)]|..];
-      simpl in *; try done;
-      try (destruct HK as [He HK]; rewrite ?(px_len_nend px _ 0 He));
-      rewrite ?IHK //; by rewrite ?shift_thin_ptr_assoc_nat ?shift_thin_ptr_0_nat.
-  Qed.
+  Proof. intros Hr HK. by apply pctx_thin_ptr_hoffsetm. Qed.
 
   Local Lemma filter_empty_all {A} (P: A → Prop) `{∀ x, Decision (P x)} (l: list A) :
     (∀ b, b ∈ l → ¬ P b) → filter P l = [].
@@ -1075,7 +1142,7 @@ Section xframe.
       { have Hhp : pctx_hasptr K = false.
         { rewrite pctx_in_region_hasptr in Hreg. by destruct (pctx_hasptr K). }
         move: HK. rewrite /PctxUExcl /= Hhp /=. by intros [? _]%andb_True. }
-      cbn [pctx_obgownb pctx_thin_ptr pctx_xfree pctx_hoffset pctx_get] in *. rewrite /union_get in Hpg |- *.
+      cbn [pctx_obgownb pctx_thin_ptr pctx_xfree pctx_hoffsetm pctx_get] in *. rewrite /union_get in Hpg |- *.
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|done]. simpl.
       iDestruct "Fr" as (Hpat Hap γ fbsU tπs Hpure) "(%Hγ & #Sto & Sl & Sibs & Fr)".
       rewrite /uf_vexcl in Hpure |- *.
@@ -1200,7 +1267,7 @@ Section xframe.
       { have Hhp : pctx_hasptr K = false.
         { rewrite pctx_in_region_hasptr in Hreg. by destruct (pctx_hasptr K). }
         move: HK. rewrite /PctxUExcl /= Hhp /=. by intros [? _]%andb_True. }
-      cbn [pctx_obgownb pctx_thin_ptr pctx_hoffset pctx_get] in *. rewrite /union_get in Hpg |- *.
+      cbn [pctx_obgownb pctx_thin_ptr pctx_hoffsetm pctx_get] in *. rewrite /union_get in Hpg |- *.
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|done]. simpl.
       iDestruct "Fr" as (Hpat Hap γ fbsU tπs Hpure) "(%Hγ & #Sto & Sl & Sibs & Fr)".
       rewrite /uf_vexcl in Hpure |- *.
@@ -1374,7 +1441,7 @@ Section xframe.
       { have Hhp : pctx_hasptr K = false.
         { rewrite pctx_in_region_hasptr in Hreg. by destruct (pctx_hasptr K). }
         move: HK. rewrite /PctxUExcl /= Hhp /=. by intros [? _]%andb_True. }
-      cbn [pctx_obgownb pctx_thin_ptr pctx_hoffset pctx_get] in *. rewrite /union_get in Hpg |- *.
+      cbn [pctx_obgownb pctx_thin_ptr pctx_hoffsetm pctx_get] in *. rewrite /union_get in Hpg |- *.
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|done]. simpl.
       destruct Hxf as (Hfit & Hdisj & Hxf).
       iDestruct "Fr" as (Hpat Hap γ fbsU tπs Hpure) "(%Hγ & #Sto & Sl & Sibs & Fr)".
@@ -1472,7 +1539,7 @@ Section xframe.
     - iDestruct "Fr" as "(H & Fr & P)". by iApply (IH with "Fr").
     - (* the field [i] of an unfolded union *)
       have Hnend : pctx_nend K := proj1 Htm.
-      cbn [pctx_obgownb pctx_hoffset pctx_get] in *. rewrite /union_get in Hpg |- *.
+      cbn [pctx_obgownb pctx_hoffsetm pctx_get] in *. rewrite /union_get in Hpg |- *.
       destruct (x.2 -!! i) as [y|] eqn:Hy; [|done]. simpl.
       iDestruct "Fr" as (Hpat Hap γ fbsU tπs Hpure) "(%Hγ & #Sto & Sl & Sibs & Fr)".
       destruct Hpure as (HlU & _ & Htpin & _ & _ & _ & _ & _ & Hxn).
@@ -1496,6 +1563,8 @@ Section xframe.
     - iDestruct "Fr" as "(H & %tπs & %tπk & H1 & H2 & H3 & Sibs & Fr)". by iApply (IH with "Fr").
   Qed.
 End xframe.
+
+Notation pctx_hoffset K := (pctx_hoffsetm None K).
 
 (** * Exclusive accesses in a region
 

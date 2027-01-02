@@ -160,7 +160,7 @@ Section view_acc.
     pctx_nend K → lty_vknown lt' = lty_vknown lt →
     lty_vknown (pctx_plug K lt') = lty_vknown (pctx_plug K lt).
   Proof.
-    intros Hn H. induction K; cbn [pctx_nend] in Hn; simpl;
+    intros Hn H. induction K; cbn [pctx_nendm] in Hn; simpl;
       try (match type of Hn with
            | _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /=
            | ¬ _ ∧ _ => destruct Hn as [_ Hn] end);
@@ -197,7 +197,7 @@ Section view_acc.
     pctx_nend K → (lty_vknown lt' → lty_vknown lt) →
     lty_vknown (pctx_plug K lt') → lty_vknown (pctx_plug K lt).
   Proof.
-    intros Hn H. induction K; cbn [pctx_nend] in Hn; simpl;
+    intros Hn H. induction K; cbn [pctx_nendm] in Hn; simpl;
       try (match type of Hn with
            | _ = false ∧ _ => destruct Hn as [He Hn]; rewrite He /=
            | ¬ _ ∧ _ => destruct Hn as [_ Hn] end);
@@ -262,7 +262,7 @@ Section view_acc.
     pctx_nend K → (lty_vknown lt' → ∀ m, slty_excl m lt ⊆ slty_excl m lt') →
     lty_vknown (pctx_plug K lt') → ∀ mx, pctx_sexcl mx K (lty_xexcl lt) ⊆ pctx_sexcl mx K (lty_xexcl lt').
   Proof.
-    intros Hn H. induction K; cbn [pctx_nend] in Hn; cbn [pctx_plug lty_vknown];
+    intros Hn H. induction K; cbn [pctx_nendm] in Hn; cbn [pctx_plug lty_vknown];
       intros Hk mx; cbn [pctx_sexcl]; try done.
     - by apply H.
     - destruct Hn as [_ Hn]. apply concat_zip_mid_sub, (IHK lt lt' Hn H).

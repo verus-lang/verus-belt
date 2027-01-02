@@ -1418,17 +1418,32 @@ Section pctx.
     - intros [_ [HS HX]]. split; [done|]. split; [by eapply IHS|by eapply IHX].
   Qed.
 
-  (** [K] has no split at [EndLength] and no tail of a trait-object kind ([syn_kind] [MKVtable])
-      above its first pointer step: the static offsets of the region of its root ([pctx_hoffset],
-      [lty_excl]) are then those of its values. *)
-  Fixpoint pctx_nend {𝔅 𝔄} (K: pctx 𝔅 𝔄) : Prop :=
+  (** [pctx_nendm m K]: [K] has no split at [EndLength] of a slice of unknown length and no tail
+      of a trait-object kind ([syn_kind] [MKVtable]) above its first pointer step, at the length
+      [m] of the slice at its root ([Some n]: the slice place of an array of length [n] and its
+      parts, whose splits at [EndLength] are at static offsets): the static offsets of the
+      region of its root ([pctx_hoffsetm], [slty_excl]) are then those of its values.
+      [pctx_nend K] is the case of an unknown length. *)
+  Fixpoint pctx_nendm {𝔅 𝔄} (m: option nat) (K: pctx 𝔅 𝔄) : Prop :=
     match K with
     | PHole | GPOwn _ _ _ | PUniq _ _ | PShr _ _ | PResUniq _ _ => True
-    | PConcatL K _ px | PConcatR _ K px | PSliceAt _ px _ K => px_end px = false ∧ pctx_nend K
-    | @GPField _ _ 𝔄 _ _ u _ K la => ¬ (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable)) ∧ pctx_nend K
-    | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PAsSlice _ _ K
-    | POpened _ _ _ K | PAsArray _ _ _ K => pctx_nend K
+    | PConcatL K _ px =>
+        match m with
+        | Some n => pctx_nendm (Some (px_len px n `min` n)) K
+        | None => px_end px = false ∧ pctx_nendm None K
+        end
+    | PConcatR _ K px =>
+        match m with
+        | Some n => pctx_nendm (Some (n - px_len px n)) K
+        | None => px_end px = false ∧ pctx_nendm None K
+        end
+    | PSliceAt _ px _ K => px_end px = false ∧ pctx_nendm None K
+    | @GPField _ _ 𝔄 _ _ u _ K la => ¬ (u && hnilb la && bool_decide (syn_kind 𝔄 = MKVtable)) ∧ pctx_nendm None K
+    | PAsSlice n _ K => pctx_nendm (Some n) K
+    | POpened _ _ _ K => pctx_nendm m K
+    | PSum _ _ _ _ K | PUnionF _ _ _ _ _ K | PElem _ K | PAsArray _ _ _ K => pctx_nendm None K
     end.
+  Notation pctx_nend K := (pctx_nendm None K).
 
   (** The last siblings of the field steps of structs with an unsized tail are [lty_pmok]
       ([ltys_tpmok]), and the context of the field of each union step has no split at
@@ -5918,6 +5933,7 @@ Notation POwn n K := (GPOwn false n K).
 Notation PLocal n K := (GPOwn true n K).
 
 Notation pctx_mok K c := (pctx_mokb K c true).
+Notation pctx_nend K := (pctx_nendm None K).
 Notation pctx_actx K := (pctx_ctx K false).
 Notation pctx_pctx K := (pctx_ctx K true).
 

@@ -38,10 +38,10 @@ Global Hint Extern 0 (lty_vin (SliceLty (OfTy _)) _) =>
     below the innermost unique borrow ([wp_op]: there the nodes need only their byte
     observation, [lty_bknode], not their fold for the lenders), and whether the program of
     the place has the metadata of a node there ([wp_meta]: the referent of a pointer, the
-    tail of a struct, a part of a slice place, the slice place of an array and the contents
-    of an opened or shared-blocked node at such a position; not the root, the payload of an
-    enum, a field of a union, a field that is not the unsized tail of a struct, nor an
-    element). *)
+    tail of a struct, a part of a slice place at such a position, the slice place of an array
+    anywhere ([wpos_asslice]: its length is static) and the contents of an opened or
+    shared-blocked node at such a position; not the root, the payload of an enum, a field of
+    a union, a field that is not the unsized tail of a struct, nor an element). *)
 Record wpos := WPos { wp_root: bool; wp_view: bool; wp_part: bool; wp_res: bool; wp_uk: ukind;
   wp_op: bool; wp_meta: bool }.
 
@@ -55,6 +55,10 @@ Definition wpos_child (s: wpos) (k: ukind) : wpos :=
   WPos false (wp_view s) false false k (wp_op s) false.
 Definition wpos_slice (s: wpos) : wpos :=
   WPos false (wp_view s) (negb (wp_view s)) false (uk_slice (wp_uk s)) (wp_op s) (wp_meta s).
+(** The slice place of an array: its length is the static length of the array, so the program
+    of the place has its metadata wherever the array is. *)
+Definition wpos_asslice (s: wpos) : wpos :=
+  WPos false (wp_view s) (negb (wp_view s)) false (uk_slice (wp_uk s)) (wp_op s) true.
 Definition wpos_shr : wpos := WPos false true false false UNone false true.
 (** The referent of a resolved unique borrow (sized or a leaf). *)
 Definition wpos_res (s: wpos) : wpos :=
@@ -466,7 +470,7 @@ Section lty_wf.
         lty_colok false lt' = true ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt_x
     | @ArrayLty _ _ 𝔄' _ lt' => Sized 𝔄' ∧ lty_wfg (wpos_child s (uk_in (wp_uk s))) lt'
     | @ConcatLty _ _ 𝔄' l r _ => Sized 𝔄' ∧ lty_wfg (wpos_slice s) l ∧ lty_wfg (wpos_slice s) r
-    | @AsSliceLty _ _ 𝔄' _ _ _ lt' => Sized 𝔄' ∧ lty_wfg (wpos_slice s) lt'
+    | @AsSliceLty _ _ 𝔄' _ _ _ lt' => Sized 𝔄' ∧ lty_wfg (wpos_asslice s) lt'
     (* A nonempty part seen as an array; the array is at a position that is not fat. *)
     | @AsArrayLty _ _ 𝔄' k _ _ _ lt' => 0 < k ∧ Sized 𝔄' ∧
         lty_wfg (wpos_child s (uk_in (wp_uk s))) lt'
@@ -501,7 +505,8 @@ Section lty_wf.
     | PUniq _ K => pctx_gpos K (wpos_uniq s)
     | PShr _ K => pctx_gpos K wpos_shr
     | PResUniq _ K => pctx_gpos K (wpos_res s)
-    | PConcatL K _ _ | PConcatR _ K _ | PAsSlice _ _ K => pctx_gpos K (wpos_slice s)
+    | PConcatL K _ _ | PConcatR _ K _ => pctx_gpos K (wpos_slice s)
+    | PAsSlice _ _ K => pctx_gpos K (wpos_asslice s)
     | POpened _ _ _ K => pctx_gpos K (wpos_open s)
     | PAsArray _ _ _ K => pctx_gpos K (wpos_child s (uk_in (wp_uk s)))
     end.
@@ -643,32 +648,52 @@ Section lty_wf.
     lty_wf (pctx_plug K lt) → pctx_mok K c.
   Proof. intros Hw. by apply (pctx_mok_of_wfg K wpos_top lt). Qed.
 
-  (** Where the program has no metadata, a well-formed place has no split at [EndLength] and
-      no tail of a trait-object kind down to the next pointer step (below the root, from the
-      invariant of [pctx_kind_meta_of_wfg]). *)
-  Lemma pctx_nend_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
-    lty_wfg s (pctx_plug K lt) → (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable) →
-    wp_meta s = false → pctx_nend K.
+  (** Where the program has no metadata, a well-formed place outside views has no split at
+      [EndLength] of a slice of unknown length and no tail of a trait-object kind down to the
+      next pointer step (below the root, from the invariant of [pctx_kind_meta_of_wfg]); at a
+      part of a slice place ([wp_part]) the length [m] may be known ([Some n]: below the slice
+      place of an array of length [n], [wpos_asslice]). *)
+  Lemma pctx_nendm_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) m :
+    lty_wfg s (pctx_plug K lt) → wp_view s = false →
+    (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable) →
+    (m = None → wp_meta s = false) → (m ≠ None → wp_part s = true) → pctx_nendm m K.
   Proof.
     have Hsz : ∀ ℭ, Sized ℭ → syn_kind ℭ ≠ MKVtable by intros ℭ Hz; rewrite syn_kind_sized.
-    induction K in s, lt |- *; cbn [pctx_plug pctx_nend]; intros Hw Hk Hm; try done;
-      first
-      [ rewrite lty_wfg_struct ltys_wfg_app in Hw; destruct Hw as (_ & _ & _ & Hz & Hrt & _ & H & _);
-        destruct (struct_field_kind_meta s L u _ la Hz Hrt Hk) as [Hd Hk'];
-        split; [intros ?; by rewrite Hd in Hm|];
-        apply (IHK _ _ H Hk'); by rewrite /= Hm andb_false_r
-      | destruct Hw as (_ & _ & (_ & He & _) & _ & H & _); split;
-        [destruct (px_end px); [by rewrite He in Hm|done]|by apply (IHK _ _ H)]
-      | destruct Hw as (_ & _ & (_ & He & _) & _ & _ & H); split;
-        [destruct (px_end px); [by rewrite He in Hm|done]|by apply (IHK _ _ H)]
-      | destruct Hw as (_ & _ & _ & H); apply foldr_and_hlist_set_at in H; destruct H as [Hz H];
-        apply (IHK _ _ H); [intros _ _; by apply Hsz|done]
-      | destruct Hw as (_ & _ & _ & H); by apply (IHK _ _ H)
-      | destruct Hw as (_ & _ & _ & Hz & H); apply (IHK _ _ H); [first [done|intros _ _; by apply Hsz]|done]
-      | destruct Hw as (_ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
-      | destruct Hw as (_ & _ & _ & _ & _ & _ & H); by apply (IHK _ _ H)
-      | destruct Hw as (_ & _ & (_ & _ & _ & Hmt) & _); by rewrite Hmt in Hm ].
+    induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH]
+      in s, lt, m |- *; cbn [pctx_plug pctx_nendm]; intros Hw Hv Hk Hm Hp; try done.
+    - rewrite lty_wfg_struct ltys_wfg_app in Hw. destruct Hw as (Hpt & _ & _ & Hz & Hrt & _ & H & _).
+      destruct m as [n0|]; [by rewrite Hp in Hpt|]. specialize (Hm eq_refl).
+      destruct (struct_field_kind_meta s L u _ la Hz Hrt Hk) as [Hd Hk'].
+      split; [intros ?; by rewrite Hd in Hm|].
+      apply (IH _ _ None H); [exact Hv|exact Hk'|by rewrite /= Hm andb_false_r|done].
+    - destruct Hw as (_ & _ & _ & Hz & H). apply (IH _ _ None H); [exact Hv|intros _ _; by apply Hsz|done|done].
+    - destruct Hw as (_ & _ & (_ & He & _) & _ & H & _). destruct m as [n0|].
+      + apply (IH _ _ _ H); [exact Hv|done|done|intros _; by rewrite /wpos_slice /= Hv].
+      + specialize (Hm eq_refl). split; [destruct (px_end px); [by rewrite He in Hm|done]|].
+        apply (IH _ _ None H); [exact Hv|done|done|done].
+    - destruct Hw as (_ & _ & (_ & He & _) & _ & _ & H). destruct m as [n0|].
+      + apply (IH _ _ _ H); [exact Hv|done|done|intros _; by rewrite /wpos_slice /= Hv].
+      + specialize (Hm eq_refl). split; [destruct (px_end px); [by rewrite He in Hm|done]|].
+        apply (IH _ _ None H); [exact Hv|done|done|done].
+    - destruct Hw as (_ & _ & _ & Hz & H). apply (IH _ _ None H); [exact Hv|intros _ _; by apply Hsz|done|done].
+    - destruct Hw as (_ & _ & _ & Hz & H).
+      apply (IH _ _ (Some na) H); [exact Hv|done|done|intros _; by rewrite /wpos_asslice /= Hv].
+    - destruct Hw as (_ & _ & _ & H). apply foldr_and_hlist_set_at in H. destruct H as [Hz H].
+      apply (IH _ _ None H); [exact Hv|intros _ _; by apply Hsz|done|done].
+    - destruct Hw as (Hpt & _ & _ & _ & _ & _ & H). destruct m as [n0|]; [by rewrite Hp in Hpt|].
+      apply (IH _ _ None H); [exact Hv|exact Hk|exact Hm|done].
+    - destruct Hw as (_ & _ & _ & _ & Hz & H). apply (IH _ _ None H); [exact Hv|intros _ _; by apply Hsz|done|done].
+    - destruct Hw as (_ & _ & (_ & He & _ & Hmt) & Hz & _ & _ & H). split; [done|].
+      apply (IH _ _ None H); [exact Hv|intros _ _; by apply Hsz|done|done].
   Qed.
+
+  Lemma pctx_nend_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
+    lty_wfg s (pctx_plug K lt) → wp_view s = false →
+    (wp_meta s = false → wp_root s = false → syn_kind 𝔄 ≠ MKVtable) →
+    wp_meta s = false → pctx_nend K.
+  Proof. intros Hw Hv Hk Hm. by apply (pctx_nendm_of_wfg K s lt None). Qed.
 
   (** The paths of the splits of a well-formed place are closed. *)
   Lemma pctx_pclosed_of_wfg {𝔅 𝔄} (K: pctx 𝔅 𝔄) s (lt: lty 𝔅) :
@@ -844,8 +869,8 @@ Section lty_wf.
       have Hp' : wp_part (wpos_slice s) = true by rewrite /= Hv.
       split_and!; [by eapply lty_pshape_rpshape, lty_wfg_pshape..|by eapply IH1|by eapply IH2].
     - destruct Hc as [_ Hc].
-      have Hv' : wp_view (wpos_slice s) = false by rewrite /= Hv.
-      have Hp' : wp_part (wpos_slice s) = true by rewrite /= Hv.
+      have Hv' : wp_view (wpos_asslice s) = false by rewrite /= Hv.
+      have Hp' : wp_part (wpos_asslice s) = true by rewrite /= Hv.
       split; [by eapply lty_pshape_rpshape, lty_wfg_pshape|by eapply IH].
     - apply foldr_and_hcmap in Hc. apply foldr_and_hcmap, HForall_hlookup_iff=> j.
       have Hj := HForall_hlookup _ _ j Hc. have Hu := HForall_hlookup _ _ j IHu. cbn in Hj, Hu |- *.
@@ -1102,7 +1127,7 @@ Section pctx_wf.
       destruct (IHK _ _ H Hv HS Hh). split_and!; done.
     - intros (_ & _ & _ & H) Hv HS Hh. apply foldr_and_hlist_set_at in H. destruct H as [Hz H].
       destruct (IHK _ _ H Hv HS Hh). split_and!; [done| |done].
-      apply (pctx_nend_of_wfg K _ lt H); [intros _ _; by rewrite syn_kind_sized|done].
+      apply (pctx_nend_of_wfg K _ lt H); [exact Hv|intros _ _; by rewrite syn_kind_sized|done].
     - intros (_ & _ & _ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
     - intros (_ & _ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).
     - intros (_ & _ & _ & _ & _ & _ & H) Hv HS Hh. exact (IHK _ _ H Hv HS Hh).

@@ -148,7 +148,7 @@ Section pctx_read.
     - intros (_ & _ & _ & _ & H) Hv [Hst Hh]. split; [done|exact (IHK _ _ H Hv Hh)].
     - intros (_ & _ & _ & H) Hv Hh. apply foldr_and_hlist_set_at in H. destruct H as [Hz H].
       split; [|exact (IHK _ _ H Hv Hh)].
-      eapply pctx_nend_of_wfg; [exact H|intros _ _; by rewrite syn_kind_sized|done].
+      eapply pctx_nend_of_wfg; [exact H|exact Hv|intros _ _; by rewrite syn_kind_sized|done].
     - intros (_ & _ & _ & Hk & _ & _ & H) Hv Hh. split; [|exact (IHK _ _ H Hv Hh)].
       eapply pctx_no_res_of_wfg; [| |exact H]; by rewrite /= ?Hv.
     - intros (_ & _ & _ & _ & _ & H) Hv Hh. exact (IHK _ _ H Hv Hh).
@@ -185,7 +185,7 @@ Section pctx_read.
       steps and the struct tails above it are well-formed. *)
   Lemma pctx_nend_app_l {ℭ 𝔅 𝔄} (K1: pctx 𝔅 𝔄) (K2: pctx ℭ 𝔅) :
     pctx_nend (pctx_app K1 K2) → pctx_nend K1.
-  Proof. induction K1 in K2 |- *; cbn [pctx_app pctx_nend]; naive_solver. Qed.
+  Proof. induction K1 in K2 |- *; cbn [pctx_app pctx_nendm]; naive_solver. Qed.
 
   Lemma pctx_read_split {𝔅 𝔄} (K: pctx 𝔅 𝔄) :
     pctx_read K →

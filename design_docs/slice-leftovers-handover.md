@@ -1289,3 +1289,44 @@ checked theorems); every `!assumptions` module is in `!require-only`.
 
 No existing printed statement changed: the diff of `design_docs/interface.md` against `origin/main`
 has the new items, two moved source locations (slice_unblock_own.v) and the status lines only.
+
+## Metadata of the slice place of an array (branch `slice-leftovers-meta-wip`, from `origin/main` 946a21c1)
+
+Scope (user decision of 2027-01-02): `wpos_asslice` (the slice place of an array always has the
+metadata of its slice) in `pctx_gpos` at `PAsSlice` and in the `AsSliceLty` case of `lty_wfg`;
+then R8.2's array part and arrays that are struct fields.
+
+### State: stopped at a design question (nothing printed committed)
+
+Done on the WIP branch (no `Admitted`; `make -j8 vos` passes; proofs not all repaired):
+- lty_wf.v: `wpos_asslice` as approved, used in `lty_wfg` (`AsSliceLty`) and `pctx_gpos`
+  (`PAsSlice`); the `wpos` comment; `lty_wfg_vshape` repaired; `pctx_nendm_of_wfg` (below).
+- The consequence found: `lty_wknode` allows a split at `EndLength` wherever `wp_meta` holds, so
+  below `wpos_asslice` the slice place of an array may now be split at `EndLength` also below a
+  union field (and at a field that is not the tail of a struct). Before, the region of a union
+  (from the union field down to the next pointer) had no such split (`pctx_nend`, a conjunct of
+  `pctx_tpmok`, hence of `PctxSwf`, derived from `lty_wf` by `pctx_swf_of_wfg` for every place
+  rule). Internal repair started: `pctx_nendm m K` and `pctx_hoffsetm m K` thread the static
+  length `m` of the slice below `PAsSlice` (as `pctx_sexcl` does), with the notations
+  `pctx_nend K`/`pctx_hoffset K` at `None`; `pctx_hole_offset_hoffsetm`,
+  `pctx_thin_ptr_hoffsetm`, the `pctx_sexcl`/`pctx_svexcl` lemmas at the length `mx`,
+  `pctx_nendm_of_wfg` (with `wp_view s = false` and `wp_part` at a known length).
+- The blocker: `lty_vknown` (printed; the knownness of the bytes of the fields of a union in its
+  view, `view_union`'s `nu`) of `ConcatLty l r (EndLength k)` requires `lty_excl r = []`. With an
+  `EndLength` split in a union field, a write that removes the exclusive bytes of a hole in `r`
+  (`hole_bok` in `view_pctx_acc_gen`, place_res_ops.v) turns the field from unknown to known, and
+  the union view then needs `X ⊆ union_excl` for the new known field, which does not follow:
+  `lty_vknown_plug_eq` is false there (its proof fails at the `PAsSlice` case).
+
+### Options for the user
+
+- (a) Keep `EndLength` splits out of the slice place of an array where the array has no metadata:
+  e.g. the `AsSliceLty` case of `lty_wfg` also requires, when `wp_meta s = false`, no split at
+  `EndLength` in `lt'` (a new conjunct; `pctx_nend` and `lty_vknown` unchanged, the internal
+  length threading above is then not needed). No Rust program is excluded: at a static length
+  `n` a split at `EndLength k` is the split at `ConstLength (n - k)`.
+- (b) A known-length form of `lty_vknown` (`slty_vknown m`, no `EndLength` condition below
+  `AsSliceLty`): a change of a printed definition that strengthens the union-view invariant
+  (`nu`), with the proofs of every union view to redo; much larger.
+
+Recommendation: (a).
