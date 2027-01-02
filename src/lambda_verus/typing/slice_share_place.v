@@ -27,13 +27,13 @@ Section share_absorb.
 
   (** ** One leaf and the fields of an element *)
 
-  (** An unblocked leaf gives its bytes and its ghost ownership, and becomes a shared-blocked
-      leaf at the same tree once its shared-blocked interpretation is given back. *)
-  Lemma ofty_share_split {iv: bool} {𝔅} m (ty: type 𝔅) α x tπ d g tid l :
-    ltype_obownb [] true false false iv (OfTy ty) m (lty_pat (OfTy ty)) (inl (PlaceIn x)) tπ d g tid l -∗
-    ∃ fbs, (bkfrz [] ty l x fbs ∗ ▷^m ty.(ty_gho_own) x d g tid) ∗
-      (shr_blocked_owned_bb [] m ty α (PlaceIn x) (λ _, fbs) d g tid l -∗
-        ltype_obownb [] true false false iv (ShrBlocked (OfTy ty) α) m (lty_pat (ShrBlocked (OfTy ty) α))
+  (** An unblocked leaf at the backend [bk] gives its bytes and its ghost ownership, and becomes a
+      shared-blocked leaf at the same tree once its shared-blocked interpretation is given back. *)
+  Lemma ofty_share_split {iv: bool} {𝔅} bk m (ty: type 𝔅) α x tπ d g tid l :
+    ltype_obownb bk true false false iv (OfTy ty) m (lty_pat (OfTy ty)) (inl (PlaceIn x)) tπ d g tid l -∗
+    ∃ fbs, (bkfrz bk ty l x fbs ∗ ▷^m ty.(ty_gho_own) x d g tid) ∗
+      (shr_blocked_owned_bb bk m ty α (PlaceIn x) (λ _, fbs) d g tid l -∗
+        ltype_obownb bk true false false iv (ShrBlocked (OfTy ty) α) m (lty_pat (ShrBlocked (OfTy ty) α))
           (inl (PlaceIn x)) tπ d g tid l).
   Proof.
     cbn [ltype_obownb lty_pat]. rewrite /bleaf /leaf_bownb /ofty_rel_bb /ofty_owned_atb.
@@ -184,16 +184,17 @@ Section share_absorb.
 
   (** ** The parallel share of the other elements *)
 
-  (** The leaves of a list, of a [Copy] type, are shared at [α]: the bytes of each are borrowed
-      at [α] (for their guard); the ghost ownership, persistent, is kept for the inheritances and
-      a copy of it is shared once for all the leaves, in parallel ([big_sepL_share]). *)
-  Lemma copy_share_list {𝔇 W} (ty: type 𝔇) `{!Copy ty} E α (ws: list W) (xv: W → ~~𝔇)
-      (lv: W → thin_ptr) (fb: W → list fbyte) m d g tid G :
+  (** The leaves of a list, of a [Copy] type, at the backends [bv w], are shared at [α]: the
+      bytes of each are borrowed at [α] (for their guard); the ghost ownership, persistent, is
+      kept for the inheritances and a copy of it is shared once for all the leaves, in parallel
+      ([big_sepL_share]). *)
+  Lemma copy_share_list_bk {𝔇 W} (ty: type 𝔇) `{!Copy ty} E α (ws: list W) (xv: W → ~~𝔇)
+      (lv: W → thin_ptr) (fb: W → list fbyte) (bv: W → bkend) m d g tid G :
     lazyE ⊆ E → Timeless G → syn_sized 𝔇 →
     llft_ctx -∗ α ⊑ ty_lft ty -∗ (G &&{↑NllftG}&&> @[α]) -∗ G -∗ £ (m + d) -∗
-    ([∗ list] w ∈ ws, (⌜ptr_valid_range (lv w) (ty_bsize ty)⌝ ∗ bkfrz [] ty (lv w) (xv w) (fb w)) ∗
-      ▷^m ty.(ty_gho_own) (xv w) d g tid) ={E}=∗
-      G ∗ [∗ list] w ∈ ws, shr_blocked_owned_bb [] m ty α (PlaceIn (xv w)) (λ _, fb w) d g tid (lv w).
+    ([∗ list] w ∈ ws, (⌜ptr_valid_range (lv w) (ty_bsize ty)⌝ ∗ bk_wf (bv w) ∗
+      bkfrz (bv w) ty (lv w) (xv w) (fb w)) ∗ ▷^m ty.(ty_gho_own) (xv w) d g tid) ={E}=∗
+      G ∗ [∗ list] w ∈ ws, shr_blocked_owned_bb (bv w) m ty α (PlaceIn (xv w)) (λ _, fb w) d g tid (lv w).
   Proof.
     iIntros (HE ? Hsz) "#LFT #Incl #Gα G £ L".
     have ?: ↑Nllft ⊆ E. { trans lazyE; [rewrite /lazyE; solve_ndisj|done]. }
@@ -212,17 +213,18 @@ Section share_absorb.
     iMod (big_sepL_share ty E α (xv <$> ws) d g tid G with "LFT Incl Pers Gα G Bor") as "Upd"; [done|].
     iMod (lc_step_fupdN_elim_later with "£d Upd") as ">[$ #Shr]".
     rewrite big_sepL_fmap. iApply big_sepL_fupd.
-    iAssert ([∗ list] w ∈ ws, ((⌜ptr_valid_range (lv w) (ty_bsize ty)⌝ ∗ bkfrz [] ty (lv w) (xv w) (fb w)) ∗
-      ▷^m ty.(ty_gho_own) (xv w) d g tid) ∗ ty.(ty_shr) α (xv w) d g tid)%I with "[Bs]" as "L".
+    iAssert ([∗ list] w ∈ ws, ((⌜ptr_valid_range (lv w) (ty_bsize ty)⌝ ∗ bk_wf (bv w) ∗
+      bkfrz (bv w) ty (lv w) (xv w) (fb w)) ∗ ▷^m ty.(ty_gho_own) (xv w) d g tid) ∗
+      ty.(ty_shr) α (xv w) d g tid)%I with "[Bs]" as "L".
     { iApply big_sepL_sep. iSplitL "Bs"; [|by rewrite big_sepL_fmap].
       iApply big_sepL_sep. by iFrame "Bs Gs". }
-    iApply (big_sepL_impl with "L"). iIntros "!>" (j w _) "[[[%Hv Pt] #Gw] #S]".
+    iApply (big_sepL_impl with "L"). iIntros "!>" (j w _) "[[[%Hv [#Wf Pt]] #Gw] #S]".
     iDestruct (bkfrz_pbrel with "Pt") as %Hpb.
     iEval (rewrite bkfrz_b) in "Pt". iDestruct (bytes_frz_b_length with "Pt") as %Hlen.
-    iMod (llftl_borrow _ α (bytes_frz_b [] ty (lv w) (xv w) (fb w)) with "LFT [Pt]") as "[BorPt Inh]";
+    iMod (llftl_borrow _ α (bytes_frz_b (bv w) ty (lv w) (xv w) (fb w)) with "LFT [Pt]") as "[BorPt Inh]";
       [done|by iNext|].
     iMod (llftl_bor_guard with "LFT BorPt") as "#GPt"; [done|].
-    iDestruct (guards_bytes_frz_b with "[] GPt") as "#GPt'"; [solve_ndisj|iApply bk_wf_nil|].
+    iDestruct (guards_bytes_frz_b with "Wf GPt") as "#GPt'"; [solve_ndisj|].
     iModIntro. rewrite /shr_blocked_owned_bb.
     iExists (xv w), (fb w). iSplitR; [done|]. iSplitR; [done|].
     iSplitR; [iSplit; [iPureIntro; by split|by iApply proph_obs_true]|].
@@ -232,30 +234,52 @@ Section share_absorb.
     iModIntro. rewrite /ofty_owned_atb bkfrz_b. by iFrame "Pt Gw".
   Qed.
 
-  (** The leaves of a list, of any type, shared at [α] one by one ([ofty_owned_share_atb]), with
-      the credits [£(m + (d + 1))] of each: [m] for the laters of its ghost ownership, the rest
-      for its share and the later of its inheritance. *)
-  Lemma gen_share_list {𝔇 W} (ty: type 𝔇) E α (ws: list W) (xv: W → ~~𝔇)
-      (lv: W → thin_ptr) (fb: W → list fbyte) m d g tid G :
+  (** The leaves of a list, of any type, at the backends [bv w], shared at [α] one by one
+      ([ofty_owned_share_atb]), with the credits [£(m + (d + 1))] of each: [m] for the laters of
+      its ghost ownership, the rest for its share and the later of its inheritance. *)
+  Lemma gen_share_list_bk {𝔇 W} (ty: type 𝔇) E α (ws: list W) (xv: W → ~~𝔇)
+      (lv: W → thin_ptr) (fb: W → list fbyte) (bv: W → bkend) m d g tid G :
     lazyE ⊆ E → Timeless G → syn_sized 𝔇 →
     llft_ctx -∗ α ⊑ ty_lft ty -∗ (G &&{↑NllftG}&&> @[α]) -∗ G -∗ ([∗ list] w ∈ ws, £ (m + (d + 1))) -∗
-    ([∗ list] w ∈ ws, (⌜ptr_valid_range (lv w) (ty_bsize ty)⌝ ∗ bkfrz [] ty (lv w) (xv w) (fb w)) ∗
-      ▷^m ty.(ty_gho_own) (xv w) d g tid) ={E}=∗
-      G ∗ [∗ list] w ∈ ws, shr_blocked_owned_bb [] m ty α (PlaceIn (xv w)) (λ _, fb w) d g tid (lv w).
+    ([∗ list] w ∈ ws, (⌜ptr_valid_range (lv w) (ty_bsize ty)⌝ ∗ bk_wf (bv w) ∗
+      bkfrz (bv w) ty (lv w) (xv w) (fb w)) ∗ ▷^m ty.(ty_gho_own) (xv w) d g tid) ={E}=∗
+      G ∗ [∗ list] w ∈ ws, shr_blocked_owned_bb (bv w) m ty α (PlaceIn (xv w)) (λ _, fb w) d g tid (lv w).
   Proof.
     iIntros (HE ? Hsz) "#LFT #Incl #Gα G Cs L".
     iInduction ws as [|w ws IH]; [by iFrame|]. cbn [big_opL].
-    iDestruct "Cs" as "[£ Cs]". iDestruct "L" as "[[[%Hv Pt] Gho] L]".
+    iDestruct "Cs" as "[£ Cs]". iDestruct "L" as "[[[%Hv [#Wf Pt]] Gho] L]".
     iDestruct (lc_split with "£") as "[£m £d]".
     iMod (lc_fupd_elim_laterN with "£m Gho") as "Gho".
-    iMod (ofty_owned_share_atb E m [] ty α (xv w) (fb w) d g tid (lv w) G with "LFT [] Incl Gα G £d Pt Gho")
-      as "(G & _ & $)"; [done|done|exact Hv|iApply bk_wf_nil|].
+    iMod (ofty_owned_share_atb E m (bv w) ty α (xv w) (fb w) d g tid (lv w) G with "LFT Wf Incl Gα G £d Pt Gho")
+      as "(G & _ & $)"; [done|done|exact Hv|].
     iApply ("IH" with "G Cs L").
   Qed.
 
-  (** The leaves of a list shared at [α]: of a [Copy] type within one batch of credits
-      ([copy_share_list]), or of any type with one package of the [c'] packages per leaf
-      ([gen_share_list]). *)
+  (** The leaves of a list, at the backends [bv w], shared at [α]: of a [Copy] type within one
+      batch of credits ([copy_share_list_bk]), or of any type with one package of the [c']
+      packages per leaf ([gen_share_list_bk]). *)
+  Lemma share_list_pkg_bk {𝔇 W} (ty: type 𝔇) E α (ws: list W) (xv: W → ~~𝔇)
+      (lv: W → thin_ptr) (fb: W → list fbyte) (bv: W → bkend) m d g tid G D c' :
+    lazyE ∪ ↑timeN ⊆ E → Timeless G → syn_sized 𝔇 →
+    inhabited (Copy ty) ∨ length ws ≤ c' → m + d ≤ 2 * D + 1 →
+    llft_ctx -∗ time_ctx -∗ ⧖D -∗ α ⊑ ty_lft ty -∗ (G &&{↑NllftG}&&> @[α]) -∗ G -∗ £ (m + d) -∗
+    ⧗(c' * (2 + D)) -∗
+    ([∗ list] w ∈ ws, (⌜ptr_valid_range (lv w) (ty_bsize ty)⌝ ∗ bk_wf (bv w) ∗
+      bkfrz (bv w) ty (lv w) (xv w) (fb w)) ∗ ▷^m ty.(ty_gho_own) (xv w) d g tid) ={E}=∗
+      G ∗ [∗ list] w ∈ ws, shr_blocked_owned_bb (bv w) m ty α (PlaceIn (xv w)) (λ _, fb w) d g tid (lv w).
+  Proof.
+    iIntros (HE ? Hsz Hc Hmd) "#LFT #TIME #⧖ #Incl #Gα G £ ⧗ L".
+    destruct Hc as [[Hcp]|Hl].
+    - iApply (copy_share_list_bk with "LFT Incl Gα G £ L"); [set_solver|done].
+    - iDestruct (pkg_split_list ws c' (2 + D) Hl with "⧗") as "Ps".
+      iAssert (|={E}=> [∗ list] w ∈ ws, £(m + (d + 1)))%I with "[Ps]" as ">Cs".
+      { iApply big_sepL_fupd. iApply (big_sepL_impl with "Ps"). iIntros "!>" (j w _) "P".
+        iMod (pkg_credits with "TIME P ⧖") as "[£ _]"; [set_solver|]. iModIntro.
+        iApply (lc_weaken with "£"). rewrite /advance_credits. nia. }
+      iApply (gen_share_list_bk with "LFT Incl Gα G Cs L"); [set_solver|done].
+  Qed.
+
+  (** [share_list_pkg_bk] at the backend [[]]. *)
   Lemma share_list_pkg {𝔇 W} (ty: type 𝔇) E α (ws: list W) (xv: W → ~~𝔇)
       (lv: W → thin_ptr) (fb: W → list fbyte) m d g tid G D c' :
     lazyE ∪ ↑timeN ⊆ E → Timeless G → syn_sized 𝔇 →
@@ -267,14 +291,8 @@ Section share_absorb.
       G ∗ [∗ list] w ∈ ws, shr_blocked_owned_bb [] m ty α (PlaceIn (xv w)) (λ _, fb w) d g tid (lv w).
   Proof.
     iIntros (HE ? Hsz Hc Hmd) "#LFT #TIME #⧖ #Incl #Gα G £ ⧗ L".
-    destruct Hc as [[Hcp]|Hl].
-    - iApply (copy_share_list with "LFT Incl Gα G £ L"); [set_solver|done].
-    - iDestruct (pkg_split_list ws c' (2 + D) Hl with "⧗") as "Ps".
-      iAssert (|={E}=> [∗ list] w ∈ ws, £(m + (d + 1)))%I with "[Ps]" as ">Cs".
-      { iApply big_sepL_fupd. iApply (big_sepL_impl with "Ps"). iIntros "!>" (j w _) "P".
-        iMod (pkg_credits with "TIME P ⧖") as "[£ _]"; [set_solver|]. iModIntro.
-        iApply (lc_weaken with "£"). rewrite /advance_credits. nia. }
-      iApply (gen_share_list with "LFT Incl Gα G Cs L"); [set_solver|done].
+    iApply (share_list_pkg_bk ty E α ws xv lv fb (λ _, []) with "LFT TIME ⧖ Incl Gα G £ ⧗ [L]"); [done..|].
+    iApply (big_sepL_impl with "L"). by iIntros "!>" (j w _) "[[$ $] $]".
   Qed.
 
   Lemma length_omap_imap_le {A B} (f: nat → A → option B) (l: list A) :
