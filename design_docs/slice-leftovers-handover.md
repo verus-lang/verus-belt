@@ -1158,3 +1158,21 @@ a struct (`u.a[i]`, `s.a[i]` with `a: [T; n]`).
 6. Arrays that are struct fields (`&mut s.a[i].0`; plan in `design_docs/slice-unfold-handover.md`).
 7. The column unblock at a split part in `Owned` mode below a unique borrow without a box.
 8. The split-part version of the element-wise rules (optional).
+
+### Closing of round 10 (2027-01-02)
+
+`make clean`, then `make -j16 vos`, `make -j16 vok` and `make -j16`: no errors, no "Solve
+Obligations tactic returned error"; no `Admitted`/`admit` in the sources. `make interface-axioms`:
+`functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (380
+checked theorems); every `!assumptions` module is in `!require-only`.
+`tools/interface/closure_check.py`: 0 missing. The regenerated interface is committed.
+
+#### Printed changes against `origin/main` (45e3644b), final classification
+
+| items | change | class |
+|---|---|---|
+| `pick_at_type` (examples/union_sum_join_slice.v) | new example | new item |
+
+No existing printed statement changed: the diff of `design_docs/interface.md` against `origin/main`
+has the status lines only (the count of checked theorems 379 to 380). The rules of
+slice_union_arr.v are not printed (see R10.2).
