@@ -894,32 +894,33 @@ Section xframe.
     rewrite HA filter_app fmap_app (filter_all_id _ Z HZ). done.
   Qed.
 
-  (** The exclusive bytes of a context of a region at exclusive bytes [X] of the hole (which fit
-      in the fields of the unions of the region), at a length [mx] and a value [x] of the root
-      (of the variants of the context), as a list: those at no exclusive bytes, and [X] at the
-      offset of the hole. *)
-  Lemma pctx_svexcl_perm {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) x ζm q X n :
-    pctx_in_region K → pctx_nend K → pctx_ufit K n → (∀ j, j ∈ X → j < n) → pctx_in K x →
-    pctx_svexcl mx K x ζm q (λ _, X) ≡ₚ
-      pctx_svexcl mx K x ζm q (λ _, []) ++ ((λ j, pctx_hoffset K + j)%nat <$> X).
+  (** The exclusive bytes of a context of a region at exclusive bytes [X'] of the hole, a
+      permutation of [X] and [Z] (where [Z] fits in the fields of the unions of the region), at a
+      length [mx] and a value [x] of the root (of the variants of the context), as a list: those
+      at [X], and [Z] at the offset of the hole. *)
+  Lemma pctx_svexcl_app {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) x ζm q X X' Z n :
+    pctx_in_region K → pctx_nend K → pctx_ufit K n → (∀ j, j ∈ Z → j < n) → pctx_in K x →
+    X' ≡ₚ X ++ Z →
+    pctx_svexcl mx K x ζm q (λ _, X') ≡ₚ
+      pctx_svexcl mx K x ζm q (λ _, X) ++ ((λ j, pctx_hoffset K + j)%nat <$> Z).
   Proof.
     induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
       𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
       𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH] in mx, x, q |- *;
-      intros Hreg Hne Hfit HX Hin;
+      intros Hreg Hne Hfit HZ Hin HX;
       cbn [pctx_svexcl pctx_hoffset pctx_in_region pctx_ufit pctx_nend pctx_in] in *; try done;
       try destruct Hne as [Hpx Hne].
     - by rewrite fmap_add_0.
     - eapply concat_zip_mid_perm.
       + rewrite length_hvexcl (struct_goffsets_lookup L u (𝔄lb ++ 𝔄f :: 𝔄la)); [done|rewrite length_app /=; lia].
-      + cbv beta. rewrite (IH _ _ _ Hreg Hne Hfit HX Hin) fmap_app fmap_add_add. done.
+      + cbv beta. rewrite (IH _ _ _ Hreg Hne Hfit HZ Hin HX) fmap_app fmap_add_add. done.
     - destruct (psum_proj i x) as [y|]; [|done].
-      by rewrite (IH _ _ _ Hreg Hne Hfit HX Hin) fmap_app fmap_add_add.
+      by rewrite (IH _ _ _ Hreg Hne Hfit HZ Hin HX) fmap_app fmap_add_add.
     - destruct Hin as (_ & _ & _ & _ & Hin).
-      destruct mx; rewrite (IH _ _ _ Hreg Hne Hfit HX Hin); by rewrite -!app_assoc (Permutation_app_comm (_ <$> X)).
+      destruct mx; rewrite (IH _ _ _ Hreg Hne Hfit HZ Hin HX); by rewrite -!app_assoc (Permutation_app_comm (_ <$> Z)).
     - destruct Hin as (_ & _ & _ & _ & Hin).
       destruct mx as [n0|]; [rewrite (px_len_nend px n0 0 Hpx)|];
-        by rewrite (IH _ _ _ Hreg Hne Hfit HX Hin) fmap_app fmap_add_add app_assoc.
+        by rewrite (IH _ _ _ Hreg Hne Hfit HZ Hin HX) fmap_app fmap_add_add app_assoc.
     - destruct Hin as [_ Hin].
       have E : ∀ Y, concat ((λ j, (λ k', j * syn_bsize 𝔄s + k')%nat <$>
           pctx_svexcl None K (hd w x) ζm (fcode 0 ++ q) Y) <$> seq 0 1) =
@@ -930,19 +931,26 @@ Section xframe.
     - destruct Hfit as [Hf Hfit]. destruct Hin as [_ Hin].
       destruct (x.2 -!! i) as [y|]; [|done].
       rewrite (union_excl_insert_perm UL 𝔄l (ults_vexcl os (uentries_rfn os ζm q x.2)) i
-        (pctx_svexcl None K y ζm (fcode i ++ q) (λ _, [])) (pctx_svexcl None K y ζm (fcode i ++ q) (λ _, X))
-        ((λ j, pctx_hoffset K + j)%nat <$> X)).
+        (pctx_svexcl None K y ζm (fcode i ++ q) (λ _, X)) (pctx_svexcl None K y ζm (fcode i ++ q) (λ _, X'))
+        ((λ j, pctx_hoffset K + j)%nat <$> Z)).
       + by rewrite fmap_add_add.
       + rewrite length_ults_vexcl. apply fin_to_nat_lt.
       + by apply IH.
       + intros e (j & -> & Hj)%elem_of_list_fmap. rewrite list_lookup_fmap llookup_lookup' /=.
-        have := HX j Hj. lia.
+        have := HZ j Hj. lia.
     - by apply IH.
     - destruct Hin as [_ Hin]. by apply IH.
     - destruct Hin as (_ & _ & Hin).
-      destruct mx; rewrite (IH _ _ _ Hreg Hne Hfit HX Hin) fmap_app fmap_add_add;
+      destruct mx; rewrite (IH _ _ _ Hreg Hne Hfit HZ Hin HX) fmap_app fmap_add_add;
         [rewrite -!app_assoc; apply Permutation_app_head, Permutation_app_comm|done].
   Qed.
+
+  (** The same at [X = []]. *)
+  Lemma pctx_svexcl_perm {𝔅 𝔄} mx (K: pctx 𝔅 𝔄) x ζm q X n :
+    pctx_in_region K → pctx_nend K → pctx_ufit K n → (∀ j, j ∈ X → j < n) → pctx_in K x →
+    pctx_svexcl mx K x ζm q (λ _, X) ≡ₚ
+      pctx_svexcl mx K x ζm q (λ _, []) ++ ((λ j, pctx_hoffset K + j)%nat <$> X).
+  Proof. intros. by apply (pctx_svexcl_app mx K x ζm q [] X X n). Qed.
 
   Lemma pctx_vexcl_perm {𝔅 𝔄} (K: pctx 𝔅 𝔄) x ζm q X n :
     pctx_in_region K → pctx_nend K → pctx_ufit K n → (∀ j, j ∈ X → j < n) → pctx_in K x →
@@ -1131,6 +1139,139 @@ Section xframe.
         destruct (decide (k ∈ union_excl UL 𝔄l (<[fin_to_nat i:=pctx_vexcl K y ζm q' (λ _, seq 0 (length fbs))]> Xs)))
           as [H3|H3];
         destruct (decide (k ∈ union_excl UL 𝔄l (<[fin_to_nat i:=pctx_vexcl K y ζm q' (λ _, [])]> Xs))) as [H2|H2];
+          try done; exfalso.
+        * apply HX' in H3 as [H3|(e & (j & Hj%elem_of_seq & ->) & _ & ->)]; [done|]. apply Hr. lia.
+        * apply H3, HX'. by left.
+    - iDestruct "Fr" as "(O & Fr)".
+      iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro. iFrame.
+    - iDestruct "Fr" as "(H & Fr)".
+      iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro. iFrame.
+    - iDestruct "Fr" as "(H & %tπs & %tπk & H1 & H2 & H3 & Sibs & Fr)".
+      iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro. by iFrame.
+  Qed.
+
+  (** The partial exchange: the bytes [fbs] at the offset [k] in the hole, at the backend of the
+      hole, below unions whose counters there are at count 1 (the frame at the exclusive bytes
+      [X0] of the hole), give the bytes at the backend of the root, and the frame at the
+      exclusive bytes [X1], a permutation of [X0] and the offsets of [fbs]. *)
+  Lemma pctx_obgownb_xexchp {iv: bool} {o v: bool} {𝔅 𝔄} (K: pctx 𝔅 𝔄) E bk n pm m x ζm q r tπh bkh
+      tπ d g tid l n0 nh X0 X1 k fbs :
+    ↑bkN ⊆ E → pctx_in_region K → PctxUExcl K → pctx_tpmok K → pm = syn_pmeta (pctx_get K x) →
+    (∀ π, length (bt_bytes (tπh π)) = nh) → (k + length fbs ≤ nh)%nat → X1 ≡ₚ X0 ++ seq k (length fbs) →
+    bk_wf bk -∗
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh (λ _, X0) bkh tπ d g tid l -∗
+    bkfbytes bkh (pctx_thin_ptr K n0 x l +ₗ k) fbs ={E}=∗
+    ⌜pctx_ufit K nh⌝ ∗
+    pctx_obgownb bk o v iv K n pm m x ζm q r tπh (λ _, X1) bkh tπ d g tid l ∗
+    bkfbytes bk (pctx_thin_ptr K n0 x l +ₗ k) fbs.
+  Proof.
+    intros HE. induction K as [|𝔅 𝔄lb 𝔄f 𝔄la L u lb K IH la|𝔅 𝔄' ? n' K IH|𝔅 𝔄l EL tyl i w K IH|𝔅 𝔄' κ K IH|
+      𝔅 𝔄' κ K IH|𝔅 𝔄' κ K IH|𝔅 𝔄s K IH r0 px|𝔅 𝔄s l0 K IH px|𝔅 𝔄s w K IH|𝔅 𝔄s na Hn ty K IH|
+      𝔅 𝔄l UL tyl os i w K IH|? ? tyo κo κlo K IH|Ba Aa ka Hka tya wa K IH|𝔅 𝔄s lt0 pxS wS K IH]
+      in bk, v, iv, m, x, q, r, tπh, tπ, d, l |- *;
+      intros Hreg HK Htm Hpg Hlh Hkn Hperm; iIntros "#BK Fr B"; cbn [pctx_in_region pctx_tpmok] in Hreg, Htm;
+      cbn [pctx_ufit]; try done;
+      try (have HK' : PctxUExcl K by revert HK; uexcl_step);
+      try (have Htm' : pctx_tpmok K by first [exact Htm|exact (proj2 Htm)]).
+    - iDestruct "Fr" as %[-> ->]. by iFrame.
+    - cbn [pctx_obgownb]. rewrite (pctx_rpmeta_get (GPField L u lb K la) x pm) //.
+      iDestruct "Fr" as (tπsb tπk tπsa bs) "(H1 & H2 & Fb & Fr & Fa & Pad)".
+      iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro.
+      iExists tπsb, tπk, tπsa, bs. iFrame.
+    - cbn [pctx_obgownb pctx_thin_ptr pctx_get] in *. rewrite /psum_proj_or in Hpg |- *.
+      destruct (psum_proj i x) as [y|]; [|done].
+      iDestruct "Fr" as (b1 b2 tπ') "(H & R & Fr)".
+      iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro.
+      iExists b1, b2, tπ'. iFrame.
+    - iDestruct "Fr" as "(H & %tπ1 & %tπ2 & H' & Fr & R)".
+      iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro.
+      by iFrame.
+    - iDestruct "Fr" as "(H & %tπ1 & %tπ2 & H' & H'' & R & Fr)".
+      iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro.
+      by iFrame.
+    - iDestruct "Fr" as "(H & %tπ1 & H' & Fr)".
+      iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro.
+      by iFrame.
+    - iDestruct "Fr" as "(H & Fr & P)".
+      iMod (IH with "BK Fr B") as "($ & Fr & $)"; [done..|]. iModIntro. iFrame.
+    - (* the field [i] of an unfolded union *)
+      have Hnend : pctx_nend K := proj1 Htm.
+      have Hns : unosibs os i.
+      { have Hhp : pctx_hasptr K = false.
+        { rewrite pctx_in_region_hasptr in Hreg. by destruct (pctx_hasptr K). }
+        move: HK. rewrite /PctxUExcl /= Hhp /=. by intros [? _]%andb_True. }
+      cbn [pctx_obgownb pctx_thin_ptr pctx_hoffset pctx_get] in *. rewrite /union_get in Hpg |- *.
+      destruct (x.2 -!! i) as [y|] eqn:Hy; [|done]. simpl.
+      iDestruct "Fr" as (Hpat Hap γ fbsU tπs Hpure) "(%Hγ & #Sto & Sl & Sibs & Fr)".
+      rewrite /uf_vexcl in Hpure |- *.
+      set Xs := ults_vexcl os (uentries_rfn os ζm q x.2). set q' := (fcode i ++ q).
+      have Hpure' := Hpure. destruct Hpure' as (HlU & _ & Htpin & _).
+      iDestruct (pctx_obgown_self with "[//] Fr") as %Hself.
+      iDestruct (pctx_obgownb_in with "Fr") as %HinK.
+      have Hvi : uf_pat os i !! fin_to_nat i = Some true.
+      { rewrite /uf_pat list_lookup_insert //. rewrite length_hcmap. apply fin_to_nat_lt. }
+      have Hfit : (pctx_hoffset K + nh ≤ syn_bsize (𝔄l !!ₗ i))%nat.
+      { destruct (Hself Hreg inhabitant) as [Hs _]. destruct (Htpin inhabitant) as (_ & Hf & _).
+        rewrite -(Hf i Hvi) /fslice /list_slice length_take (pctx_hole_offset_hoffset K _ (proj1 Htm)) (Hlh inhabitant) in Hs.
+        lia. }
+      iAssert (bk_wf (γ :: bk)) as "#BKγ"; [by iFrame "Sto BK"|].
+      iMod (IH with "BKγ Fr B") as "(%Hufit & Fr & B)"; [done..|].
+      rewrite !pctx_thin_ptr_hoffset // !shift_thin_ptr_assoc_nat.
+      have Hb := union_offset_bound UL 𝔄l i.
+      iEval (rewrite Nat.add_assoc) in "B".
+      iMod (fupd_mask_subseteq {[γ]}) as "Cl"; [set_solver|].
+      iMod (bkslots_xexch γ bk l fbsU _ (union_offset UL 𝔄l i + pctx_hoffset K + k) fbs with "Sto [$Sl $B]")
+        as "(%Hx & Sl & B)".
+      { rewrite HlU. lia. }
+      { intros k' n1 Hk Hf. rewrite /uslots in Hf. case_decide; [done|]. injection Hf as <-.
+        apply ucover_nosibs; [done|lia]. }
+      iEval (rewrite -Nat.add_assoc) in "B".
+      iMod "Cl" as "_". destruct Hx as [_ H1].
+      have Hlt : (fin_to_nat i < length Xs)%nat.
+      { rewrite /Xs length_ults_vexcl. apply fin_to_nat_lt. }
+      have Hsz : default 0%nat ((syn_bsize <$> 𝔄l) !! fin_to_nat i) = syn_bsize (𝔄l !!ₗ i).
+      { by rewrite list_lookup_fmap llookup_lookup'. }
+      have Hdisj : ∀ j, j < length fbs → (pctx_hoffset K + (k + j))%nat ∉ pctx_vexcl K y ζm q' (λ _, X0).
+      { intros j Hj Hin. have Hk := H1 (union_offset UL 𝔄l i + pctx_hoffset K + k + j)%nat ltac:(lia).
+        rewrite /uslots decide_True in Hk; [done|].
+        apply (elem_of_union_excl_insert UL 𝔄l Xs i [] (pctx_vexcl K y ζm q' (λ _, X0))
+          (λ e, e ∈ pctx_vexcl K y ζm q' (λ _, X0))); [done|set_solver|].
+        right. exists (pctx_hoffset K + (k + j))%nat. split; [done|]. split; [rewrite Hsz; lia|lia]. }
+      have Happ : pctx_vexcl K y ζm q' (λ _, X1) ≡ₚ
+          pctx_vexcl K y ζm q' (λ _, X0) ++ ((λ j, pctx_hoffset K + j)%nat <$> seq k (length fbs)).
+      { apply (pctx_svexcl_app None K y ζm q' X0 X1 _ nh); [done|done|done| |done|done].
+        intros j ?%elem_of_seq. lia. }
+      have Hmem : ∀ e, e ∈ pctx_vexcl K y ζm q' (λ _, X1) ↔ e ∈ pctx_vexcl K y ζm q' (λ _, X0) ∨
+          ∃ j, j ∈ seq k (length fbs) ∧ e = (pctx_hoffset K + j)%nat.
+      { intros e. rewrite Happ elem_of_app elem_of_list_fmap. naive_solver. }
+      have Hpure' : length fbsU = union_size UL 𝔄l ∧ thin_ptr_aligned l (syn_align (unionₛ UL 𝔄l)) ∧
+          union_tpin UL 𝔄l fbsU (uf_pat os i) tπs tπ ∧ union_frest UL 𝔄l x.1 (uf_pat os i) fbsU ∧
+          union_cpins UL x.1 (pset (uentries_rfn os ζm q x.2) i (Some (pctx_rfn K y ζm q' r))) tπ ∧
+          union_tdep 𝔄l (uf_pat os i) tπs tπ ∧
+          union_msep UL (pset (uentries_rfn os ζm q x.2) i (Some (pctx_rfn K y ζm q' r))) ∧
+          pctx_mplug K y ζm q' r pm (syn_bsize (𝔄l !!ₗ i)) tπh ∧
+          uxnd (uf_pat os i) (<[fin_to_nat i := pctx_vexcl K y ζm q' (λ _, X1)]> Xs).
+      { destruct Hpure as (P1 & P2 & P3 & P4 & P5 & P6 & P7 & P8 & P9). split_and!; try done.
+        apply (uxnd_insert _ _ _ (pctx_vexcl K y ζm q' (λ _, X0))); [|done]. intros _ Hnd.
+        rewrite Happ. apply NoDup_app. split_and!; [done| |].
+        - intros e He (j & -> & Hj%elem_of_seq)%elem_of_list_fmap. apply (Hdisj (j - k)); [lia|].
+          by rewrite (_ : (k + (j - k))%nat = j); [|lia].
+        - apply NoDup_fmap_2_strong; [|apply NoDup_seq]. intros ?? _ _. lia. }
+      iModIntro. iSplit; [iPureIntro; split; [done|done]|]. iFrame "B".
+      iSplit; [done|]. iSplit; [done|]. iExists γ, fbsU, tπs. iSplit; [done|]. iSplit; [done|].
+      iFrame "Sto Sibs Fr". iApply (bkslots_ext with "Sl"). intros kk Hk.
+      have HX' := elem_of_union_excl_insert UL 𝔄l Xs i (pctx_vexcl K y ζm q' (λ _, X0))
+        (pctx_vexcl K y ζm q' (λ _, X1)) (λ e, ∃ j, j ∈ seq k (length fbs) ∧ e = (pctx_hoffset K + j)%nat) kk Hlt Hmem.
+      rewrite /uslots /bytes_backend.in_range. rewrite Hsz in HX'.
+      destruct (decide (union_offset UL 𝔄l i + pctx_hoffset K + k ≤ kk < union_offset UL 𝔄l i + pctx_hoffset K + k + length fbs))
+        as [Hr|Hr].
+      + rewrite (bool_decide_true _ Hr). destruct (decide (kk ∈ _)) as [H3|H3]; [done|]. exfalso.
+        apply H3, HX'. right. exists (kk - union_offset UL 𝔄l i)%nat. split; [|lia].
+        exists (kk - union_offset UL 𝔄l i - pctx_hoffset K)%nat. split; [apply elem_of_seq; lia|lia].
+      + rewrite (bool_decide_false _ Hr).
+        destruct (decide (kk ∈ union_excl UL 𝔄l (<[fin_to_nat i:=pctx_vexcl K y ζm q' (λ _, X1)]> Xs)))
+          as [H3|H3];
+        destruct (decide (kk ∈ union_excl UL 𝔄l (<[fin_to_nat i:=pctx_vexcl K y ζm q' (λ _, X0)]> Xs))) as [H2|H2];
           try done; exfalso.
         * apply HX' in H3 as [H3|(e & (j & Hj%elem_of_seq & ->) & _ & ->)]; [done|]. apply Hr. lia.
         * apply H3, HX'. by left.
