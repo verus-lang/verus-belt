@@ -13494,6 +13494,35 @@ Definition sumany_col_wset {𝔄 𝔇 𝔅l} EL (Ke: pctx (enumₛ EL 𝔅l) �
   end.
 ```
 
+**`unblock_tctx_vplace_slice_col_sumany_own`** — the same column unblock through an enum at any variant in `Owned` mode (`pctx_box_tail K`: the pointee of `Box<[T]>`, its unsized tail, or a split part there), at a position reached by the fields of structs (`pctx_fields Ke`, `pctx_fields Kc`): as `unblock_tctx_vplace_slice_col_sumany`, and the bytes recorded for the slice in the box get the final bytes of the payloads at variant `j` (`vplace_sumany_col_finb`) *(typing/slice_enum_unblock_own.v:476)*
+```coq
+Lemma unblock_tctx_vplace_slice_col_sumany_own {𝔄 𝔅 𝔇 𝔅l 𝔄l 𝔄l'} `{!Sized 𝔄} `{!Sized 𝔇} p
+    (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} EL (Ke: pctx (enumₛ EL 𝔅l) 𝔄)
+    (lts lts': hlist lty 𝔅l) j (Kc: pctx 𝔇 (𝔅l !!ₗ j)) (ty: type 𝔇) κ
+    (T: tctx 𝔄l) (T': tctx 𝔄l') E L f :
+  pctx_fields Ke →
+  pctx_fields Kc →
+  lts +!! j = pctx_plug Kc (OfTy ty) →
+  lts' = hlist_set lts j (pctx_plug Kc (UniqBlocked ty κ)) →
+  pctx_hnsl K →
+  pctx_box_tail K = true →
+  lctx_lft_alive E L (pctx_lft K ⊓ ty_lft ty) →
+  unblock_tctx E L κ T T' f →
+  unblock_tctx E L κ
+    (p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (SumAnyLty EL lts'))) +:: T)
+    (p ◁ₗ pctx_plug K (SliceLty (pctx_plug Ke (SumAnyLty EL lts))) +:: T')
+    (λ π '(x -:: xl), λ '(x' -:: xl'), x'.2 = x.2 ∧
+      (∃ zs: list (option (~~𝔇 * list fbyte)), length zs = length (pctx_get K x.1) ∧
+        x'.1 = pctx_set K
+          (pctx_bset K x.1 0 (vplace_sumany_col_finb K EL Ke (sumany_tyl lts) j Kc x π))
+          (zip_with (sumany_col_wset EL Ke (sumany_tyl lts) j Kc) (pctx_get K x.1) zs) ∧
+        ∀ i y a, pctx_get K x.1 !! i = Some y → psum_proj j (pctx_get Ke y) = Some a →
+          ∃ z, zs !! i = Some (Some z) ∧
+            vπ z.1 π = place_rfn_den (blk_rfn (pctx_get Kc a) x.2
+              (pctx_path Kc (false :: pctx_path Ke (fcode i ++ pctx_vpath K)))) π) ∧
+      f π xl xl').
+```
+
 **`type_vplace_slice_share_absorb_sumany_instr`** — the share-absorb at a component of an enum at any variant: the focused element, whose position `Kc` (`pctx_cpos`) in the payload of variant `j` of the enum at `Ke` (`pctx_cpos`) is shared at `κ`, absorbed: `SliceAtLty (pctx_plug Ke (SumAnyLty EL lts)) px (pctx_plug Ke (SumAnyLty EL lts'))` to `SliceLty (pctx_plug Ke (SumAnyLty EL lts'))` with `lts +!! j = pctx_plug Kc (OfTy ty)` and `lts' = hlist_set lts j (pctx_plug Kc (ShrBlocked (OfTy ty) κ))`; the leaves at `Kc` of the other elements at variant `j` are shared at `κ` too, those at another variant are unchanged; the value, the refinement and the blocking map do not change; otherwise as `type_vplace_slice_share_absorb_instr` (a `Copy` leaf type) *(typing/slice_enum_share.v:419)*
 ```coq
 Lemma type_vplace_slice_share_absorb_sumany_instr {𝔄 𝔅 𝔇 𝔅l} `{!Sized 𝔄} `{!Sized 𝔇} E L I p
@@ -13729,7 +13758,7 @@ Lemma unblock_tctx_vplace_slice_col {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄}
       f π xl xl').
 ```
 
-**`unblock_tctx_vplace_slice_col_own`** — the same column unblock at the whole pointee of a box, at the unsized tail of a struct there or at a part of a split slice place there (`pctx_box_tail K = true`, below any steps, also below a unique borrow), in `Owned` mode: the bytes recorded for the slice in the box get the final bytes of the column (`vplace_col_finb`), the masks of the real lenders' leaves shrink *(typing/slice_unblock_own.v:754)*
+**`unblock_tctx_vplace_slice_col_own`** — the same column unblock at the whole pointee of a box, at the unsized tail of a struct there or at a part of a split slice place there (`pctx_box_tail K = true`, below any steps, also below a unique borrow), in `Owned` mode: the bytes recorded for the slice in the box get the final bytes of the column (`vplace_col_finb`), the masks of the real lenders' leaves shrink *(typing/slice_unblock_own.v:814)*
 ```coq
 Lemma unblock_tctx_vplace_slice_col_own {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄} `{!Sized 𝔇} p
     (K: pctx (sliceₛ 𝔄) 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Ke: pctx 𝔇 𝔄) (ty: type 𝔇) κ
@@ -13752,7 +13781,7 @@ Lemma unblock_tctx_vplace_slice_col_own {𝔄 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized �
       f π xl xl').
 ```
 
-**`unblock_tctx_vplace_slice_col_tail`** — the same column unblock at a slice reached from the whole referent of a unique borrow (`is_Some (pctx_uend K)`) by the tail fields of structs (`pctx_fat Kt true = true`; e.g. the unsized tail of `struct S { a: u64, t: [T] }` behind `&mut S`): the slice is in `Owned` mode there, below no box; the new value of the tail is written at `Kt` in the referent *(typing/slice_unblock_own.v:1090)*
+**`unblock_tctx_vplace_slice_col_tail`** — the same column unblock at a slice reached from the whole referent of a unique borrow (`is_Some (pctx_uend K)`) by the tail fields of structs (`pctx_fat Kt true = true`; e.g. the unsized tail of `struct S { a: u64, t: [T] }` behind `&mut S`): the slice is in `Owned` mode there, below no box; the new value of the tail is written at `Kt` in the referent *(typing/slice_unblock_own.v:1150)*
 ```coq
 Lemma unblock_tctx_vplace_slice_col_tail {𝔄 𝔉 𝔅 𝔇 𝔄l 𝔄l'} `{!Sized 𝔄} `{!Sized 𝔇} p
     (K: pctx 𝔉 𝔅) `{!PctxNoShr K} `{!PctxVRoot K} (Kt: pctx (sliceₛ 𝔄) 𝔉) (Ke: pctx 𝔇 𝔄)
@@ -16384,6 +16413,24 @@ Definition vplace_acol_finb {𝔄 𝔅 𝔇} {n} (K: pctx (arrayₛ n 𝔄) 𝔅
     end) (array_to_list (pctx_get K x.1))).
 ```
 
+**`vplace_sumany_col_finb`** — the bytes recorded for a slice place in a box after the unblock of a column inside the payload of the variant `j` of an enum at any variant: as `vplace_col_finb`, at the offset of the leaf in the payload (`pctx_app Ke (PSum EL tyl j a Kc)`) of every element at variant `j`; the other elements keep their bytes *(typing/slice_enum_unblock_own.v:442)*
+```coq
+Definition vplace_sumany_col_finb {𝔄 𝔅 𝔇 𝔅l} (K: pctx (sliceₛ 𝔄) 𝔅) EL (Ke: pctx (enumₛ EL 𝔅l) 𝔄)
+    (tyl: typel 𝔅l) (j: fin (length 𝔅l)) (Kc: pctx 𝔇 (𝔅l !!ₗ j)) (x: ~~ (vplaceₛ 𝔅))
+    : proph (list fbyte) := λ π,
+  let fb := default [] (pctx_bget K (length (pctx_get K x.1) * syn_bsize 𝔄) x.1) in
+  concat (imap (λ i y,
+    let c := list_slice (i * syn_bsize 𝔄) (syn_bsize 𝔄) fb in
+    match psum_proj j (pctx_get Ke y) with
+    | Some a =>
+        match blk_rfn (pctx_get Kc a) x.2 (pctx_path Kc (false :: pctx_path Ke (fcode i ++ pctx_vpath K))) with
+        | PlaceIn _ => c
+        | PlaceProph _ _ fbp => list_inserts (pctx_hole_offset (pctx_app Ke (PSum EL tyl j a Kc)) y) (fbp π) c
+        end
+    | None => c
+    end) (pctx_get K x.1)).
+```
+
 **`blk_split_rel`** — the blocking map of the parts of a split slice place, related to that of the whole: the entries below each element at the paths of the element in its part, the others unchanged *(typing/slice_split_place.v:27)*
 ```coq
 Definition blk_split_rel (q: lpath) (k: nat) (ζm ζm': blk_map) : Prop :=
@@ -17593,7 +17640,7 @@ Notation tctx_interp tid :=
 ## Status
 
 - Generated by `tools/interface/gen_interface.py` from `tools/interface/setup.txt` and `tools/interface/manifest.txt`; regenerate with `make interface` after a full build. Do not edit by hand. Statements and definitions are quoted from the sources (lemmas without their proofs; type definitions by their header only), so the `Context` of the enclosing section (`Σ`, `typeG Σ`, …) is not shown; locations come from Coq's `Locate`, the axioms from `Print Assumptions`. Locations are relative to `src/lambda_verus/`. This version has no links; `design_docs/interface.html` is the same report with the names linked to their entries.
-- Generated: 2027-01-02; branch `slice-leftovers-10`, HEAD `e2f55778 Round 10: the partial exchange at a union node (pctx_obgownb_xexchp), the absorb/focus/unfocus at the slice place of an array below union fields (slice_union_arr.v, not printed: not reached, wp_meta); handover Round 10 (2027-01-02)`.
-- VerusBelt sources (`src/lambda_verus`): 368 files (151 examples), 222861 lines, 8714 lemmas/theorems, 0 `Admitted`.
-- This report: 1605 items in 5 sections.
-- Axioms (`Print Assumptions` of the 380 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.
+- Generated: 2027-01-02; branch `slice-leftovers-11`, HEAD `d86db771 Merge branch 'slice-leftovers-10': vexcl example 2 (pick_at, slice element); partial exchange at a union node and the array-slice absorb/focus/unfocus below union fields (internal) (2027-01-02)`.
+- VerusBelt sources (`src/lambda_verus`): 370 files (152 examples), 224004 lines, 8737 lemmas/theorems, 0 `Admitted`.
+- This report: 1607 items in 5 sections.
+- Axioms (`Print Assumptions` of the 381 checked theorems together): `functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` and `Classical_Prop.classic`.

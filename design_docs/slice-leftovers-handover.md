@@ -1176,3 +1176,116 @@ checked theorems); every `!assumptions` module is in `!require-only`.
 No existing printed statement changed: the diff of `design_docs/interface.md` against `origin/main`
 has the status lines only (the count of checked theorems 379 to 380). The rules of
 slice_union_arr.v are not printed (see R10.2).
+
+## Round 11 (branch `slice-leftovers-11`, from `origin/main` d86db771)
+
+Scope (coordinator, 2027-01-02): the items that do not depend on the pending question on the
+metadata of the slice place of an array (`wp_meta` at `PAsSlice`; R8.2's array part and arrays
+as struct fields are not touched, nor `wpos_slice`, `pctx_gpos`, `lty_wknode`, `lty_wfg`), in
+order: the `Owned` form of `unblock_tctx_vplace_slice_col_sumany`; the rest of stage 9; the
+prophecy-dependent `&mut` referents in column form; the D3 (b) freeze; the `Owned` unblock at a
+split part below a unique borrow without a box; the split-part element-wise rules.
+
+### R11.1 The `Owned` form of `unblock_tctx_vplace_slice_col_sumany` (`Box<[(Option<u64>, u64)]>`) (done)
+
+slice_enum_unblock_own.v (new). The plan of round 7, with these internal choices:
+- `col_unblock_bytes_at` (slice_unblock_own.v, internal): the byte lemma of the `Owned` column
+  unblock for any element place types `lt`, `lt'`, with the offset `off j y`, the written bytes
+  `Fb j`, the old mask piece `Lo j y` (of the length of `Fb j`) and the mask with an unblocked
+  leaf `M0 j y` as parameters, the element masks given by `lty_rfn lt` and `lty_rfn lt'`.
+  `col_unblock_bytes_gen` is now its corollary (same statement; its proof of about a hundred
+  lines is replaced by the instantiation), so `col_unblock_bytes` and the union form are
+  unchanged.
+- The position of the column is reached by the fields of structs only (`pctx_fields Ke`,
+  `pctx_fields Kc`, no box below the column): every element at variant `j` has its leaf in the
+  region of the element, which is what the byte lemma needs. The `Uniq` rule keeps `pctx_cpos`
+  (boxes allowed); the `Owned` form with boxes inside the elements (out of the region the tree
+  of the element does not change, as `elem_col_unblock_cposs_gen` records) is a remaining item.
+- `elem_col_unblock_cposs_own` (the leaf at a `pctx_cposs` position in the region: the proof of
+  `elem_col_unblock_cposs_gen` keeping the old bytes `bπ` of the leaf and the byte facts of
+  `pctx_obgown_change`), `pctx_cposs_umsep`, `elem_bmask_leaf_cposs` (the mask plug law there).
+- Section `sumany_own`: `sumany_col_off` (the offset of the leaf of an element at variant `j`, `0`
+  otherwise), `sumany_col_lo`, `sumany_col_m0` (the masks of the byte lemma per element),
+  `elem_col_unblock_sumany_own` (at variant `j` through `obown_sumany_at` and
+  `elem_col_unblock_cposs_own`; at another variant nothing changes and nothing is written), the
+  list and node lemmas (`elems_col_unblock_sumany_own`, `slice_col_unblock_sumany_own`, with the
+  receipt `R` of the union form: `d' ≤ d ∨ m + S d' ≤ R'`, because the element at another variant
+  gives no receipt), `elem_bmask_sumany_old`/`_new`.
+- The equalizer of an element is on options of pairs (the final value and the old bytes of the
+  blocked leaf, at variant `j`); `big_sepL_omap_dep_pair` gives the dependency of the shared
+  values for `proph_eqzs_use_guarded_i`.
+- **New printed definition** (new item) `vplace_sumany_col_finb`: the bytes recorded for the slice
+  in the box after the unblock: as `vplace_col_finb`, at the offset of the leaf in the payload
+  (`pctx_hole_offset (pctx_app Ke (PSum EL tyl j a Kc)) y`) of every element at variant `j` whose
+  blocked leaf was lent from (`PlaceProph`); the other elements keep their bytes.
+- **New rule** (new item) `unblock_tctx_vplace_slice_col_sumany_own`: after `κ`, `SliceLty
+  (pctx_plug Ke (SumAnyLty EL lts'))` to `SliceLty (pctx_plug Ke (SumAnyLty EL lts))` at
+  `pctx_box_tail K = true`; premises `pctx_fields Ke`, `pctx_fields Kc`, `lts +!! j = pctx_plug Kc
+  (OfTy ty)`, `lts' = hlist_set lts j (pctx_plug Kc (UniqBlocked ty κ))`, `pctx_hnsl K`,
+  `pctx_lft K ⊓ ty_lft ty` alive, `Sized 𝔄`, `Sized 𝔇`; the spec of
+  `unblock_tctx_vplace_slice_col_sumany` with `pctx_bset K x.1 0 (vplace_sumany_col_finb …)`.
+  The proof is that of `unblock_tctx_vplace_slice_col_union_own` with the sumany pieces of the
+  `Uniq` rule (well-formedness, receipts, reservations, patterns, the ghost ownership split).
+- examples/slice_enum_unblock_own.v (new): `bump_some_box_type` (`fn bump_some_box<'a>(b: &'a mut
+  Box<[(Option<u64>, u64)]>, i: usize, k: usize) { 'β: { match b[i].0 { Some(ref mut x) => { b[k].1
+  = b[k].1.wrapping_add(1); *x = 5; } None => {} } } }`): the box unfolded, the column lifted,
+  the focus, `type_case_vplace_sumany_deep`; at `Some` the payload borrowed at `β`, the absorb
+  `type_vplace_slice_absorb_sumany_instr` at `pctx_ltail`, the write of `b[k].1`, `*x = 5`, the
+  unblock by the new rule, `b` given up with the column lifted; at `None` the unfocus and `b`
+  given up. RustHorn's specification on the slice in the box (at `Some` the element `i` has `5`
+  and the element `k` has `.1` incremented; at `None` unchanged).
+  Notes for such proofs: `simpl` on the whole final transformer does not finish within 50 minutes
+  (it did in the `Uniq` example); `cbn [compose id trans_upper trans_tail psepl psepr papp]`, the
+  destruct of the borrow, `cbn [Ol to_xsum phd psepr plookup compose id fin_S_inv]` at each
+  variant (the local definition `Ol` must be unfolded for `to_xsum`), then `fold (px_len
+  (VariableLength vk) 0) in H` (one hypothesis per `fold`) before `rewrite Hkk`; inside a bullet
+  `-`, nested bullets need `+`; `lia` does not identify `length ys` across the element types of
+  the rules and of the specification (`exact Hk`).
+
+### Stage 9, the rest: assessed, not started
+
+- The field-focused column unfold (`union_keep_only f`): no element-wise conversion framework
+  changes the value (`elem_conv`, `elem_convU`, `elem_convV`, `elem_conv_noview` keep it). The
+  column form of `vplace_conv_union_leaf_drop` (`y' = (y.1, pset y.2 j None)` per element, with
+  `syn_nocell (𝔄l !!ₗ j)`) needs a new framework `elem_conv` with a value function (in `Uniq` mode
+  the body of the borrow switched for every element, as the column fold does with
+  `cpd_rebody_gen`); then the invalidations of every field but `f` and
+  `type_vplace_slice_union_unfold_at_instr` at the mask of `f` give `union_keep_only f`. About a
+  round; the example is u1 with elements of different valid fields.
+- Shared fields through union columns (`&a[i].0.x`): the share-absorb at a `pctx_ucpos` position
+  (the shared leaf at the backend of the union field); not assessed further.
+
+### Remaining items (not done on `slice-leftovers-11`)
+
+1. Pending the user's decision on the metadata of the slice place of an array (`wp_meta` at
+   `PAsSlice`): R8.2's array part (slice_union_arr.v; the example, the partial `_xret`, the
+   manifest entries) and arrays that are struct fields (`&mut s.a[i].0`).
+2. The `Owned` form of the sumany column unblock with boxes inside the elements (`pctx_cpos Ke`,
+   `pctx_cpos Kc` instead of `pctx_fields`; below a box the tree of the element does not change).
+3. Stage 9, the rest (assessed above): the field-focused column unfold; shared fields through
+   union columns.
+4. Prophecy-dependent `&mut` referents in the column form (`syn_pindep 𝔇 = false`, the D3 (b)
+   phantom).
+5. The D3 (b) freeze (plan in `design_docs/slice-unfold-handover.md`).
+6. The column unblock at a split part in `Owned` mode below a unique borrow without a box (plan in
+   round 3).
+7. The split-part version of the element-wise rules (optional).
+
+### Closing of round 11 (2027-01-02)
+
+`make clean`, then `make -j16 vos`, `make -j16 vok` and `make -j16`: no errors, no "Solve
+Obligations tactic returned error"; no `Admitted`/`admit` in the sources. `make interface-axioms`:
+`functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`, `Classical_Prop.classic` (381
+checked theorems); every `!assumptions` module is in `!require-only`.
+`tools/interface/closure_check.py`: 0 missing. The regenerated interface is committed.
+
+#### Printed changes against `origin/main` (d86db771), final classification
+
+| items | change | class |
+|---|---|---|
+| `unblock_tctx_vplace_slice_col_sumany_own` | new rule (the column unblock through an enum at any variant in `Owned` mode) | new item |
+| `vplace_sumany_col_finb` | new definition (the bytes recorded in the box after that unblock) | new item |
+| `bump_some_box_type` (examples/slice_enum_unblock_own.v) | new example | new item |
+
+No existing printed statement changed: the diff of `design_docs/interface.md` against `origin/main`
+has the new items, two moved source locations (slice_unblock_own.v) and the status lines only.
